@@ -319,9 +319,8 @@ class Media_Offload_Copier {
 
 		global $wpdb;
 
-		if ( ! class_exists('MUCD_Data') || ! class_exists('MUCD_Option')) {
-			return;
-		}
+		// Defines MUCD_Data and MUCD_Option; a no-op when already loaded.
+		require_once WP_ULTIMO_PLUGIN_DIR . '/inc/duplication/duplicate.php';
 
 		$prefix = $wpdb->get_blog_prefix($to_blog_id);
 

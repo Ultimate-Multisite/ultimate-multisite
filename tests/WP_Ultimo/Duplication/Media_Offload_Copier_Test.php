@@ -189,8 +189,10 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString('sites/' . $this->to_blog_id . '/', $path);
 		$this->assertStringNotContainsString('sites/' . $this->from_blog_id . '/', $path);
 		$this->assertSame($this->attachment_id, (int) get_option('woocommerce_placeholder_image'));
-		$this->assertStringNotContainsString('sites/' . $this->from_blog_id . '/', wp_json_encode(get_option('theme_mods_test')));
-		$this->assertStringContainsString('sites/' . $this->to_blog_id . '/', wp_json_encode(get_option('theme_mods_test')));
+		$this->assertSame(
+			['logo' => 'https://cdn.example.com/sites/' . $this->to_blog_id . '/2026/11/image.jpg'],
+			get_option('theme_mods_test')
+		);
 
 		restore_current_blog();
 
