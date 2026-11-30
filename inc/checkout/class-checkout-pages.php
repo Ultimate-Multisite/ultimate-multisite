@@ -1183,7 +1183,8 @@ class Checkout_Pages {
 
 		$page = $this->get_signup_page($page_slug);
 
-		if ( ! $page) {
+		// Drafts, trashed and private pages are not reachable by visitors.
+		if ( ! $page || 'publish' !== $page->post_status) {
 			return false;
 		}
 
