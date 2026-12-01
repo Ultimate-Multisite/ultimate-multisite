@@ -2332,6 +2332,67 @@ class SSO_Coverage_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Redemption evaluates the request host, not the site's active URL.
+	 */
+	public function test_magic_link_access_evaluates_request_host_for_super_admin(): void {
+		$admin_id = self::factory()->user->create();
+		grant_super_admin($admin_id);
+
+		[$blog_id, $domain] = $this->create_customer_mapped_site('magic-secondary.example.net');
+
+		add_user_to_blog($blog_id, $admin_id, 'subscriber');
+
+		$magic = Magic_Link::get_instance();
+		$ref   = new \ReflectionMethod($magic, 'verify_user_site_access');
+
+		if (PHP_VERSION_ID < 80100) {
+			$ref->setAccessible(true);
+		}
+
+		try {
+			// Network-controlled request host is allowed; customer host is refused.
+			$network_host = strtolower((string) wp_parse_url(network_home_url(), PHP_URL_HOST));
+
+			$this->assertTrue($ref->invoke($magic, $admin_id, $blog_id, $network_host));
+			$this->assertFalse($ref->invoke($magic, $admin_id, $blog_id, 'magic-secondary.example.net'));
+		} finally {
+			revoke_super_admin($admin_id);
+			$this->delete_customer_mapped_site($domain);
+		}
+	}
+
+	/**
+	 * The WP Frontend Admin dashboard exception must not bypass the host policy for network admins.
+	 */
+	public function test_magic_link_dashboard_exception_respects_host_policy(): void {
+		$admin_id = self::factory()->user->create();
+		grant_super_admin($admin_id);
+
+		[$blog_id, $domain] = $this->create_customer_mapped_site('magic-dashboard.example.net');
+
+		if ( ! function_exists('WPFA_Global_Dashboard_Obj')) {
+			eval('function WPFA_Global_Dashboard_Obj() { return new class { public function get_dashboard_site_id() { return (int) $GLOBALS["wu_test_dashboard_site_id"]; } }; }'); // phpcs:ignore Squiz.PHP.Eval.Discouraged
+		}
+
+		$GLOBALS['wu_test_dashboard_site_id'] = $blog_id;
+
+		$magic = Magic_Link::get_instance();
+		$ref   = new \ReflectionMethod($magic, 'verify_user_site_access');
+
+		if (PHP_VERSION_ID < 80100) {
+			$ref->setAccessible(true);
+		}
+
+		try {
+			$this->assertFalse($ref->invoke($magic, $admin_id, $blog_id));
+		} finally {
+			unset($GLOBALS['wu_test_dashboard_site_id']);
+			revoke_super_admin($admin_id);
+			$this->delete_customer_mapped_site($domain);
+		}
+	}
+
+	/**
 	 * Deletes a mapped domain fixture and its lookup cache.
 	 *
 	 * @param \WP_Ultimo\Models\Domain $domain Domain fixture.

@@ -446,7 +446,7 @@ class Magic_Link {
 		if ( ! $user_id || ! $site_id || ! is_string($jti) || ! preg_match('/^[a-f0-9]{64}$/D', $jti)
 			|| ! $landing_path || $issued_at > $now || $expires <= $now
 			|| $expires - $issued_at > self::CHECKOUT_HANDOFF_EXPIRATION
-			|| get_current_blog_id() !== $site_id || ! $this->verify_user_site_access($user_id, $site_id) ) {
+			|| get_current_blog_id() !== $site_id || ! $this->verify_user_site_access($user_id, $site_id, $this->get_request_host()) ) {
 			return false;
 		}
 
@@ -793,11 +793,12 @@ class Magic_Link {
 	 *
 	 * @since 2.0.0
 	 *
-	 * @param int $user_id The user ID.
-	 * @param int $site_id The site ID.
+	 * @param int         $user_id The user ID.
+	 * @param int         $site_id The site ID.
+	 * @param string|null $host    Host the token is used on. Defaults to the site's active URL host (generation); pass the request host on redemption.
 	 * @return bool True if user has access, false otherwise.
 	 */
-	protected function verify_user_site_access($user_id, $site_id) {
+	protected function verify_user_site_access($user_id, $site_id, $host = null) {
 
 		$user = get_userdata($user_id);
 
@@ -805,7 +806,12 @@ class Magic_Link {
 			return false;
 		}
 
-		if ((is_super_admin($user_id) || is_user_member_of_blog($user_id, $site_id)) && $this->is_site_host_token_allowed($user_id, $site_id)) {
+		// The host policy always applies to network admins, including on the dashboard site.
+		if (is_super_admin($user_id) && ! $this->is_site_host_token_allowed($user_id, $site_id, $host)) {
+			return false;
+		}
+
+		if ((is_super_admin($user_id) || is_user_member_of_blog($user_id, $site_id)) && $this->is_site_host_token_allowed($user_id, $site_id, $host)) {
 			return true;
 		}
 		// Check if the site is the dashboard site in WP Frontend Admin which the user would not be a member of.
@@ -816,7 +822,18 @@ class Magic_Link {
 	}
 
 	/**
-	 * Apply the SSO host token policy to a site's host.
+	 * Get the host that received the current request.
+	 *
+	 * @since n.e.x.t
+	 * @return string Lowercase host without port.
+	 */
+	protected function get_request_host() {
+
+		return strtolower((string) wp_parse_url(home_url(), PHP_URL_HOST));
+	}
+
+	/**
+	 * Apply the SSO host token policy to a host.
 	 *
 	 * Login tokens must not be minted for, or redeemed on, customer-controlled
 	 * mapped domains for network administrators: whoever controls the domain's
@@ -824,21 +841,24 @@ class Magic_Link {
 	 *
 	 * @since n.e.x.t
 	 *
-	 * @param int $user_id User ID.
-	 * @param int $site_id Site ID.
-	 * @return bool True when a token may be used for the site's host.
+	 * @param int         $user_id User ID.
+	 * @param int         $site_id Site ID.
+	 * @param string|null $host    Host to check. Defaults to the site's active URL host.
+	 * @return bool True when a token may be used for the host.
 	 */
-	protected function is_site_host_token_allowed($user_id, $site_id) {
+	protected function is_site_host_token_allowed($user_id, $site_id, $host = null) {
 
-		$site = wu_get_site($site_id);
+		if (null === $host || '' === $host) {
+			$site = wu_get_site($site_id);
 
-		if ( ! $site) {
-			return false;
+			if ( ! $site) {
+				return false;
+			}
+
+			$host = (string) wp_parse_url($site->get_active_site_url(), PHP_URL_HOST);
 		}
 
-		$host = (string) wp_parse_url($site->get_active_site_url(), PHP_URL_HOST);
-
-		return SSO::get_instance()->can_use_cookie_less_sso_token((int) $user_id, $host);
+		return SSO::get_instance()->can_use_cookie_less_sso_token((int) $user_id, (string) $host);
 	}
 
 	/**
@@ -917,7 +937,7 @@ class Magic_Link {
 				$this->handle_invalid_token('User does not have access to this payment.');
 				return;
 			}
-		} elseif ( ! $this->verify_user_site_access($user_id, $site_id) ) {
+		} elseif ( ! $this->verify_user_site_access($user_id, $site_id, $this->get_request_host()) ) {
 			// Verify user still has access to the site.
 			$this->handle_invalid_token('User does not have access to this site.');
 			return;
