@@ -202,6 +202,40 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test a clone fails when an excluded option exists but cannot be deleted.
+	 */
+	public function test_duplication_fails_when_excluded_option_cannot_be_deleted() {
+		update_blog_option($this->template_site_id, 'woocommerce_share_key', 'template-share-key');
+
+		// Blocks the deletion while the copied option stays in the clone.
+		add_filter('pre_delete_option_woocommerce_share_key', '__return_false');
+
+		$result = Site_Duplicator::duplicate_site(
+			$this->template_site_id,
+			'New Site',
+			[
+				'domain' => 'undeletable.example.com',
+				'path'   => '/',
+				'title'  => 'New Site',
+			]
+		);
+
+		remove_filter('pre_delete_option_woocommerce_share_key', '__return_false');
+
+		$this->assertWPError($result);
+		$this->assertSame('site_clone_option_removal_failed', $result->get_error_code());
+
+		$failed_id = get_blog_id_from_url('undeletable.example.com', '/');
+
+		if ($failed_id) {
+			// The failed clone is left archived, never published with the template's key.
+			$this->assertSame('1', (string) get_blog_status($failed_id, 'archived'));
+
+			wpmu_delete_blog($failed_id, true);
+		}
+	}
+
+	/**
 	 * Test duplication preserves usermeta containing incomplete serialized objects.
 	 */
 	public function test_duplication_preserves_incomplete_serialized_user_meta() {

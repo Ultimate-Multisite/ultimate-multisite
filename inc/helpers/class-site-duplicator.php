@@ -235,9 +235,9 @@ class Site_Duplicator {
 	 *
 	 * @param int $to_site_id   Destination blog ID.
 	 * @param int $from_site_id Template blog ID.
-	 * @return void
+	 * @return true|\WP_Error True when no excluded option remains, WP_Error when one could not be deleted.
 	 */
-	private static function remove_excluded_options(int $to_site_id, int $from_site_id): void {
+	private static function remove_excluded_options(int $to_site_id, int $from_site_id) {
 
 		/**
 		 * Filters the options deleted from a site right after a template is copied into it.
@@ -254,16 +254,33 @@ class Site_Duplicator {
 		$options = apply_filters('wu_site_clone_excluded_options', self::CLONE_EXCLUDED_OPTIONS, $to_site_id, $from_site_id);
 
 		if ( ! is_array($options)) {
-			return;
+			return true;
 		}
+
+		// Default returned by get_blog_option() only when the option does not exist.
+		$absent = new \stdClass();
 
 		foreach ($options as $option_name) {
 			if ( ! is_string($option_name) || '' === $option_name) {
 				continue;
 			}
 
-			delete_blog_option($to_site_id, $option_name);
+			// delete_blog_option() also returns false for an option that is already
+			// absent, so only an option that is still there counts as a failure.
+			if (delete_blog_option($to_site_id, $option_name) || get_blog_option($to_site_id, $option_name, $absent) === $absent) {
+				continue;
+			}
+
+			wu_log_add(
+				'site-duplication',
+				sprintf('Site %d: could not delete the option %s copied from template %d.', $to_site_id, $option_name, $from_site_id),
+				LogLevel::ERROR
+			);
+
+			return new \WP_Error('site_clone_option_removal_failed', __('Could not remove a per-site option copied from the template.', 'ultimate-multisite'));
 		}
+
+		return true;
 	}
 
 	/**
@@ -778,7 +795,12 @@ class Site_Duplicator {
 			);
 
 			// Per-site identifiers must not be shared by every clone of a template.
-			self::remove_excluded_options((int) $args->to_site_id, (int) $args->from_site_id);
+			// A failure leaves the clone archived and failed, like a failed database copy.
+			$removed_options = self::remove_excluded_options((int) $args->to_site_id, (int) $args->from_site_id);
+			if (is_wp_error($removed_options)) {
+				self::set_clone_status($args->to_site_id, 'failed');
+				return $removed_options;
+			}
 
 			/*
 			* Resolve the real template source from wu_template_id site meta.
