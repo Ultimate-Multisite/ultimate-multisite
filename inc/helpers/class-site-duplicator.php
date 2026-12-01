@@ -257,8 +257,9 @@ class Site_Duplicator {
 			return true;
 		}
 
-		// Default returned by get_blog_option() only when the option does not exist.
-		$absent = new \stdClass();
+		global $wpdb;
+
+		$options_table = $wpdb->get_blog_prefix($to_site_id) . 'options';
 
 		foreach ($options as $option_name) {
 			if ( ! is_string($option_name) || '' === $option_name) {
@@ -266,8 +267,17 @@ class Site_Duplicator {
 			}
 
 			// delete_blog_option() also returns false for an option that is already
-			// absent, so only an option that is still there counts as a failure.
-			if (delete_blog_option($to_site_id, $option_name) || get_blog_option($to_site_id, $option_name, $absent) === $absent) {
+			// absent, so only an option that is still there counts as a failure. The
+			// check reads the table: after a failed delete, core has already marked the
+			// option as missing in the object cache, which would hide the failure.
+			if (delete_blog_option($to_site_id, $option_name)) {
+				continue;
+			}
+
+			$still_exists = $wpdb->get_var($wpdb->prepare('SELECT option_id FROM %i WHERE option_name = %s LIMIT 1', $options_table, $option_name)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+			// A database error is not proof the option is gone, so it counts as a failure too.
+			if (null === $still_exists && '' === $wpdb->last_error) {
 				continue;
 			}
 

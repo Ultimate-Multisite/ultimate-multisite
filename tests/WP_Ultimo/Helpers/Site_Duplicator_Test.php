@@ -207,20 +207,31 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 	public function test_duplication_fails_when_excluded_option_cannot_be_deleted() {
 		update_blog_option($this->template_site_id, 'woocommerce_share_key', 'template-share-key');
 
-		// Blocks the deletion while the copied option stays in the clone.
-		add_filter('pre_delete_option_woocommerce_share_key', '__return_false');
+		// An emptied query makes wpdb::query() return false, so the DELETE fails
+		// without an error while the copied option stays in the clone.
+		$block_delete = function ($query) {
+			return (false !== strpos($query, 'DELETE') && false !== strpos($query, 'woocommerce_share_key')) ? '' : $query;
+		};
 
-		$result = Site_Duplicator::duplicate_site(
-			$this->template_site_id,
-			'New Site',
-			[
-				'domain' => 'undeletable.example.com',
-				'path'   => '/',
-				'title'  => 'New Site',
-			]
-		);
+		add_filter('query', $block_delete);
 
-		remove_filter('pre_delete_option_woocommerce_share_key', '__return_false');
+		try {
+			$result = Site_Duplicator::duplicate_site(
+				$this->template_site_id,
+				'New Site',
+				[
+					'domain' => 'undeletable.example.com',
+					'path'   => '/',
+					'title'  => 'New Site',
+				]
+			);
+		} finally {
+			remove_filter('query', $block_delete);
+		}
+
+		if (is_int($result)) {
+			wpmu_delete_blog($result, true);
+		}
 
 		$this->assertWPError($result);
 		$this->assertSame('site_clone_option_removal_failed', $result->get_error_code());
