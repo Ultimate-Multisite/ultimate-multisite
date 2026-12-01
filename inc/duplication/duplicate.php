@@ -187,7 +187,7 @@ if ( ! class_exists('MUCD_Duplicate') ) {
 			 * Use it to copy only some users of the template, e.g. with `role__in`,
 			 * `role__not_in`, `include` or `exclude`. Return `['include' => [0]]`
 			 * to copy no users. The `blog_id` argument is always forced back to the
-			 * source site after filtering.
+			 * source site, and `fields` to `all`, after filtering.
 			 *
 			 * @since 2.20.1
 			 *
@@ -199,6 +199,7 @@ if ( ! class_exists('MUCD_Duplicate') ) {
 
 			$user_query_args            = is_array($user_query_args) ? $user_query_args : [];
 			$user_query_args['blog_id'] = (int) $from_site_id;
+			$user_query_args['fields']  = 'all';
 
 			$users = get_users($user_query_args);
 
