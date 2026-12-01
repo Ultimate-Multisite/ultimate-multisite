@@ -51,6 +51,21 @@ class Site_Duplicator {
 	private const CLONE_STATUS_TIMEOUT = 300;
 
 	/**
+	 * Options that identify one site and must not be inherited from a template.
+	 *
+	 * Each is removed from the clone rather than blanked: the owning plugin
+	 * creates a fresh value when it first needs one, while an empty value could
+	 * be matched by an empty request parameter.
+	 *
+	 * - woocommerce_share_key: random key behind WooCommerce's "Coming soon"
+	 *   private link. WooCommerce compares it with a strict equality, so a key
+	 *   shared by clones lets one store's link open every other clone.
+	 */
+	private const CLONE_EXCLUDED_OPTIONS = [
+		'woocommerce_share_key',
+	];
+
+	/**
 	 * Non-fatal database-copy errors of the last clone, keyed by table name.
 	 * The wu_clone_ prefix keeps it destination-owned: never copied from a template.
 	 */
@@ -206,6 +221,76 @@ class Site_Duplicator {
 
 		// translators: %s is the database table that could not be copied.
 		return new \WP_Error('site_clone_database_failed', sprintf(__('Could not copy the complete template database: the required table %s could not be copied.', 'ultimate-multisite'), $failed_table));
+	}
+
+	/**
+	 * Delete per-site options that the options-table copy brought over from the template.
+	 *
+	 * The options table is copied whole, so values that only make sense for one
+	 * site, such as WooCommerce's random "Coming soon" share key, would otherwise
+	 * be identical in every clone of a template. The options are deleted, not
+	 * emptied: the owning plugin generates a new value on first use.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $to_site_id   Destination blog ID.
+	 * @param int $from_site_id Template blog ID.
+	 * @return true|\WP_Error True when no excluded option remains, WP_Error when one could not be deleted.
+	 */
+	private static function remove_excluded_options(int $to_site_id, int $from_site_id) {
+
+		/**
+		 * Filters the options deleted from a site right after a template is copied into it.
+		 *
+		 * Use it to add options that hold a per-site secret or identifier, or to
+		 * return an empty array to keep every option the template had.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string[] $options      Option names to delete from the clone.
+		 * @param int      $to_site_id   Destination blog ID.
+		 * @param int      $from_site_id Template blog ID.
+		 */
+		$options = apply_filters('wu_site_clone_excluded_options', self::CLONE_EXCLUDED_OPTIONS, $to_site_id, $from_site_id);
+
+		if ( ! is_array($options)) {
+			return true;
+		}
+
+		global $wpdb;
+
+		$options_table = $wpdb->get_blog_prefix($to_site_id) . 'options';
+
+		foreach ($options as $option_name) {
+			if ( ! is_string($option_name) || '' === $option_name) {
+				continue;
+			}
+
+			// delete_blog_option() also returns false for an option that is already
+			// absent, so only an option that is still there counts as a failure. The
+			// check reads the table: after a failed delete, core has already marked the
+			// option as missing in the object cache, which would hide the failure.
+			if (delete_blog_option($to_site_id, $option_name)) {
+				continue;
+			}
+
+			$still_exists = $wpdb->get_var($wpdb->prepare('SELECT option_id FROM %i WHERE option_name = %s LIMIT 1', $options_table, $option_name)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+			// A database error is not proof the option is gone, so it counts as a failure too.
+			if (null === $still_exists && '' === $wpdb->last_error) {
+				continue;
+			}
+
+			wu_log_add(
+				'site-duplication',
+				sprintf('Site %d: could not delete the option %s copied from template %d.', $to_site_id, $option_name, $from_site_id),
+				LogLevel::ERROR
+			);
+
+			return new \WP_Error('site_clone_option_removal_failed', __('Could not remove a per-site option copied from the template.', 'ultimate-multisite'));
+		}
+
+		return true;
 	}
 
 	/**
@@ -718,6 +803,14 @@ class Site_Duplicator {
 			microtime(true) - $profile_stage,
 			array('from_site_id' => (int) $args->from_site_id)
 			);
+
+			// Per-site identifiers must not be shared by every clone of a template.
+			// A failure leaves the clone archived and failed, like a failed database copy.
+			$removed_options = self::remove_excluded_options((int) $args->to_site_id, (int) $args->from_site_id);
+			if (is_wp_error($removed_options)) {
+				self::set_clone_status($args->to_site_id, 'failed');
+				return $removed_options;
+			}
 
 			/*
 			* Resolve the real template source from wu_template_id site meta.
