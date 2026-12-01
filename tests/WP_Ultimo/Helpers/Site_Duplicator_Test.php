@@ -123,6 +123,85 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test clones do not inherit the template's WooCommerce share key.
+	 */
+	public function test_duplication_does_not_copy_woocommerce_share_key() {
+		update_blog_option($this->template_site_id, 'woocommerce_share_key', 'template-share-key');
+		update_blog_option($this->template_site_id, 'woocommerce_coming_soon', 'yes');
+
+		$result = Site_Duplicator::duplicate_site(
+			$this->template_site_id,
+			'New Site',
+			[
+				'domain' => 'sharekey.example.com',
+				'path'   => '/',
+				'title'  => 'New Site',
+			]
+		);
+
+		$this->assertIsInt($result);
+
+		// The option is deleted, not emptied, and other template options still copy.
+		$this->assertFalse(get_blog_option($result, 'woocommerce_share_key', false));
+		$this->assertSame('yes', get_blog_option($result, 'woocommerce_coming_soon'));
+		$this->assertSame('template-share-key', get_blog_option($this->template_site_id, 'woocommerce_share_key'));
+
+		wpmu_delete_blog($result, true);
+	}
+
+	/**
+	 * Test the excluded options filter can add options and keep the defaults out of the list.
+	 */
+	public function test_duplication_excluded_options_are_filterable() {
+		update_blog_option($this->template_site_id, 'woocommerce_share_key', 'template-share-key');
+		update_blog_option($this->template_site_id, 'um_test_per_site_token', 'template-token');
+
+		$add_option = function ($options) {
+			$options[] = 'um_test_per_site_token';
+
+			return $options;
+		};
+
+		add_filter('wu_site_clone_excluded_options', $add_option);
+
+		$added = Site_Duplicator::duplicate_site(
+			$this->template_site_id,
+			'New Site',
+			[
+				'domain' => 'filtered.example.com',
+				'path'   => '/',
+				'title'  => 'New Site',
+			]
+		);
+
+		remove_filter('wu_site_clone_excluded_options', $add_option);
+
+		$this->assertIsInt($added);
+		$this->assertFalse(get_blog_option($added, 'um_test_per_site_token', false));
+		$this->assertFalse(get_blog_option($added, 'woocommerce_share_key', false));
+
+		add_filter('wu_site_clone_excluded_options', '__return_empty_array');
+
+		$kept = Site_Duplicator::duplicate_site(
+			$this->template_site_id,
+			'New Site',
+			[
+				'domain' => 'unfiltered.example.com',
+				'path'   => '/',
+				'title'  => 'New Site',
+			]
+		);
+
+		remove_filter('wu_site_clone_excluded_options', '__return_empty_array');
+
+		$this->assertIsInt($kept);
+		$this->assertSame('template-share-key', get_blog_option($kept, 'woocommerce_share_key'));
+
+		wpmu_delete_blog($added, true);
+		wpmu_delete_blog($kept, true);
+	}
+
+	/**
 	 * Test duplication preserves usermeta containing incomplete serialized objects.
 	 */
 	public function test_duplication_preserves_incomplete_serialized_user_meta() {
