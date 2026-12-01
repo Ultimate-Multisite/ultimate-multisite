@@ -407,6 +407,17 @@ class Checkout_Pages {
 	public function maybe_handle_password_reset_errors($errors): void {
 
 		if ($errors->has_errors()) {
+			/*
+			 * Without a published custom login page, wp_login_url() falls
+			 * back to wp-login.php itself. Redirecting there again would
+			 * loop forever ("too many redirects") on links such as
+			 * wp-login.php?action=lostpassword&error=invalidkey, so let
+			 * WordPress render its own form with the error message.
+			 */
+			if ( ! $this->get_page_url('login')) {
+				return;
+			}
+
 			$url = add_query_arg(
 				[
 					'action'     => wu_request('action', ''),
@@ -1172,7 +1183,8 @@ class Checkout_Pages {
 
 		$page = $this->get_signup_page($page_slug);
 
-		if ( ! $page) {
+		// Drafts, trashed and private pages are not reachable by visitors.
+		if ( ! $page || 'publish' !== $page->post_status) {
 			return false;
 		}
 
