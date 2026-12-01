@@ -76,6 +76,14 @@ class Site_Manager extends Base_Manager {
 
 		add_action('wp', [$this, 'lock_site']);
 
+		add_action('admin_init', [$this, 'lock_backend'], 5);
+
+		add_filter('rest_pre_dispatch', [$this, 'lock_backend_rest'], 10, 3);
+
+		add_action('admin_notices', [$this, 'backend_lock_notice']);
+
+		add_action('wu_async_after_membership_update_products', [$this, 'handle_site_quota_downgrade']);
+
 		add_action('admin_init', [$this, 'add_no_index_warning']);
 
 		add_action('wp_head', [$this, 'prevent_site_template_indexing'], 0);
@@ -366,16 +374,23 @@ class Site_Manager extends Base_Manager {
 			];
 		}
 
+		if (in_array(wu_get_setting('block_sites_on_downgrade', 'none'), ['block-frontend', 'block-both'], true) && $this->is_site_over_quota($site)) {
+			return [
+				'locked'         => true,
+				'reason'         => 'downgrade_over_quota',
+				'use_block_page' => false,
+			];
+		}
+
 		$membership = $site->get_membership();
 		$status     = $membership ? $membership->get_status() : false;
 		$cancelled  = Membership_Status::CANCELLED === $status;
 		$inactive   = $status && ! $membership->is_active() && Membership_Status::TRIALING !== $status;
 
 		if ($cancelled || ($inactive && wu_get_setting('block_frontend', false))) {
-			$grace_period    = $cancelled ? 0 : (int) wu_get_setting('block_frontend_grace_period', 0);
-			$expiration_time = wu_date($membership->get_date_expiration())->getTimestamp() + $grace_period * DAY_IN_SECONDS;
+			$grace_period = $cancelled ? 0 : (int) wu_get_setting('block_frontend_grace_period', 0);
 
-			if ($expiration_time < wu_date()->getTimestamp()) {
+			if ($this->has_membership_lapsed($membership, $grace_period)) {
 				return [
 					'locked'         => true,
 					'reason'         => 'membership_inactive',
@@ -389,6 +404,329 @@ class Site_Manager extends Base_Manager {
 			'reason'         => 'none',
 			'use_block_page' => false,
 		];
+	}
+
+	/**
+	 * Checks if a membership expiration date, plus a grace period, is in the past.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership   The membership to inspect.
+	 * @param int                          $grace_period Number of days to wait after the expiration date.
+	 * @return bool
+	 */
+	protected function has_membership_lapsed($membership, $grace_period = 0) {
+
+		$expiration_time = wu_date($membership->get_date_expiration())->getTimestamp() + (int) $grace_period * DAY_IN_SECONDS;
+
+		return $expiration_time < wu_date()->getTimestamp();
+	}
+
+	/**
+	 * Evaluate site and membership states that restrict the site backend.
+	 *
+	 * The backend covers wp-admin, admin-ajax and the REST API. A backend is
+	 * restricted when:
+	 *
+	 * - the "Block Backend Access" setting is on and the membership expired or
+	 *   was cancelled (once its grace period is over), or
+	 * - the site is above the plan quota after a downgrade and "Block Sites on
+	 *   Downgrade" blocks the backend.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Site|false $site Site to inspect.
+	 * @return array{locked: bool, reason: string}
+	 */
+	public function evaluate_backend_lock($site) {
+
+		$result = [
+			'locked' => false,
+			'reason' => 'none',
+		];
+
+		if ( ! $site || ! $site->get_id()) {
+			return $result;
+		}
+
+		if (in_array(wu_get_setting('block_sites_on_downgrade', 'none'), ['block-backend', 'block-both'], true) && $this->is_site_over_quota($site)) {
+			$result = [
+				'locked' => true,
+				'reason' => 'downgrade_over_quota',
+			];
+		}
+
+		if ( ! $result['locked'] && wu_get_setting('block_backend', false)) {
+			$membership = $site->get_membership();
+			$status     = $membership ? $membership->get_status() : false;
+
+			if ($membership && in_array($status, [Membership_Status::EXPIRED, Membership_Status::CANCELLED], true) && ! $membership->is_active()) {
+				$grace_period = Membership_Status::CANCELLED === $status ? 0 : (int) wu_get_setting('block_backend_grace_period', 0);
+
+				if ($this->has_membership_lapsed($membership, $grace_period)) {
+					$result = [
+						'locked' => true,
+						'reason' => 'membership_inactive',
+					];
+				}
+			}
+		}
+
+		/**
+		 * Filters the backend lock evaluation for a site.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param array{locked: bool, reason: string} $result The evaluation result.
+		 * @param \WP_Ultimo\Models\Site              $site   The site being inspected.
+		 */
+		return apply_filters('wu_site_backend_lock', $result, $site);
+	}
+
+	/**
+	 * Site meta key flagging a site that is above its membership site quota.
+	 *
+	 * @since n.e.x.t
+	 * @var string
+	 */
+	const OVER_QUOTA_META = 'wu_over_site_quota';
+
+	/**
+	 * Checks if a site was flagged as being above the membership site quota.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Site $site The site to inspect.
+	 * @return bool
+	 */
+	public function is_site_over_quota($site) {
+
+		return (bool) $site->get_meta(self::OVER_QUOTA_META, false);
+	}
+
+	/**
+	 * Flags the sites of a membership that are above the site quota.
+	 *
+	 * The oldest sites (lowest site ID) stay within the quota; newer sites above
+	 * it are flagged. Sites are un-flagged again once the quota allows them. The
+	 * "Block Sites on Downgrade" setting decides what a flag does, so it is read
+	 * when the lock is evaluated, not here.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $membership_id The membership that was updated.
+	 * @return void
+	 */
+	public function handle_site_quota_downgrade($membership_id): void {
+
+		$membership = wu_get_membership($membership_id);
+
+		if ( ! $membership) {
+			return;
+		}
+
+		$sites_limit = $membership->get_limitations()->sites;
+		$quota       = $sites_limit->is_enabled() && wu_get_setting('enable_multiple_sites', false) ? (int) $sites_limit->get_limit() : 0;
+
+		$sites = $membership->get_sites(false);
+
+		usort($sites, fn($a, $b) => $a->get_id() <=> $b->get_id());
+
+		foreach ($sites as $index => $site) {
+			$over_quota = $quota > 0 && $index >= $quota;
+
+			if ($over_quota === $this->is_site_over_quota($site)) {
+				continue;
+			}
+
+			if ($over_quota) {
+				$site->update_meta(self::OVER_QUOTA_META, 1);
+			} else {
+				$site->delete_meta(self::OVER_QUOTA_META);
+			}
+
+			/**
+			 * Fires after a site is flagged, or un-flagged, as above the site quota.
+			 *
+			 * @since n.e.x.t
+			 *
+			 * @param \WP_Ultimo\Models\Site       $site       The site.
+			 * @param bool                         $over_quota Whether the site is now above the quota.
+			 * @param \WP_Ultimo\Models\Membership $membership The membership.
+			 */
+			do_action('wu_site_over_quota_changed', $site, $over_quota, $membership);
+		}
+	}
+
+	/**
+	 * Restricts the admin dashboard of sites with a locked backend.
+	 *
+	 * Customers are sent to their Account page, the only screen left open, and
+	 * can renew or change plans from there. Super admins are never restricted.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function lock_backend(): void {
+
+		if ( ! $this->should_check_backend_lock()) {
+			return;
+		}
+
+		$lock = $this->evaluate_backend_lock(wu_get_current_site());
+
+		if ( ! $lock['locked']) {
+			return;
+		}
+
+		if (wp_doing_ajax()) {
+			/**
+			 * Filters the admin-ajax actions that stay open on a locked backend.
+			 *
+			 * @since n.e.x.t
+			 *
+			 * @param string[] $actions Allowed admin-ajax action names.
+			 */
+			$allowed_actions = apply_filters('wu_backend_lock_allowed_ajax_actions', ['heartbeat', 'wu_form_display', 'wu_form_handler']);
+
+			if (in_array(wu_request('action'), $allowed_actions, true)) {
+				return;
+			}
+
+			wp_send_json_error(new \WP_Error('wu_backend_locked', $this->get_backend_lock_message($lock['reason'])), 403);
+		}
+
+		/**
+		 * Filters the admin pages (the `page` query arg) that stay open on a locked backend.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string[] $pages Allowed admin pages.
+		 */
+		$allowed_pages = apply_filters('wu_backend_lock_allowed_pages', ['account']);
+
+		global $pagenow;
+
+		if ('admin.php' === $pagenow && in_array(wu_request('page'), $allowed_pages, true)) {
+			return;
+		}
+
+		$is_get_request = 'GET' === strtoupper(sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')));
+
+		if ($is_get_request && current_user_can('wu_manage_membership')) { // phpcs:ignore WordPress.WP.Capabilities.Unknown
+			wp_safe_redirect(add_query_arg('page', 'account', admin_url('admin.php')));
+
+			exit;
+		}
+
+		wp_die(
+			esc_html($this->get_backend_lock_message($lock['reason'])),
+			esc_html__('Dashboard not available', 'ultimate-multisite'),
+			['response' => 403]
+		);
+	}
+
+	/**
+	 * Refuses REST requests from logged-in users of sites with a locked backend.
+	 *
+	 * Anonymous requests are not affected, they are covered by the frontend
+	 * lock. The Ultimate Multisite API (`wu/` namespace) is not affected either.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param mixed            $result  Response to replace the requested one. Null to dispatch normally.
+	 * @param \WP_REST_Server  $server  The REST server.
+	 * @param \WP_REST_Request $request The request.
+	 * @return mixed
+	 */
+	public function lock_backend_rest($result, $server, $request) {
+
+		if (null !== $result || ! $this->should_check_backend_lock()) {
+			return $result;
+		}
+
+		/**
+		 * Filters the REST route prefixes that stay open on a locked backend.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string[] $prefixes Allowed route prefixes.
+		 */
+		$allowed_prefixes = apply_filters('wu_backend_lock_allowed_rest_routes', ['/wu/']);
+
+		foreach ($allowed_prefixes as $prefix) {
+			if (0 === strpos($request->get_route(), $prefix)) {
+				return $result;
+			}
+		}
+
+		$lock = $this->evaluate_backend_lock(wu_get_current_site());
+
+		if ( ! $lock['locked']) {
+			return $result;
+		}
+
+		return new \WP_Error('wu_backend_locked', $this->get_backend_lock_message($lock['reason']), ['status' => 403]);
+	}
+
+	/**
+	 * Shows why the backend is restricted on the pages that stay open.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function backend_lock_notice(): void {
+
+		if ( ! $this->should_check_backend_lock()) {
+			return;
+		}
+
+		$lock = $this->evaluate_backend_lock(wu_get_current_site());
+
+		if ( ! $lock['locked']) {
+			return;
+		}
+
+		printf('<div class="notice notice-warning"><p>%s</p></div>', esc_html($this->get_backend_lock_message($lock['reason'])));
+	}
+
+	/**
+	 * Checks if the current request can be subject to the backend lock.
+	 *
+	 * Only logged-in users of customer sites are restricted. The main site, the
+	 * network admin and super admins are never restricted.
+	 *
+	 * @since n.e.x.t
+	 * @return bool
+	 */
+	protected function should_check_backend_lock() {
+
+		if (is_main_site() || is_network_admin() || ! is_user_logged_in() || is_super_admin()) {
+			return false;
+		}
+
+		if ( ! wu_get_setting('block_backend', false) && 'none' === wu_get_setting('block_sites_on_downgrade', 'none')) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the message shown when the backend is restricted.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $reason The lock reason.
+	 * @return string
+	 */
+	protected function get_backend_lock_message($reason) {
+
+		if ('downgrade_over_quota' === $reason) {
+			return __('This site is above the number of sites allowed by your current plan, so its dashboard is not available. Upgrade your plan to unlock it.', 'ultimate-multisite');
+		}
+
+		return __('Your membership is no longer active, so this dashboard is not available. Renew or change your plan on the Account page to unlock it.', 'ultimate-multisite');
 	}
 
 	/**

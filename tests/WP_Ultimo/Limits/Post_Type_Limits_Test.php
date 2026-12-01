@@ -199,6 +199,8 @@ class Post_Type_Limits_Test extends \WP_UnitTestCase {
 	 */
 	public function test_handle_downgrade_demotes_excess_posts_to_draft() {
 
+		wu_save_setting('move_posts_on_downgrade', 'draft');
+
 		$product = wu_create_product(
 			[
 				'name'  => 'Post Limit Plan',
@@ -298,6 +300,8 @@ class Post_Type_Limits_Test extends \WP_UnitTestCase {
 	 * Test handle_downgrade fires wu_post_type_downgrade_demoted action for each demoted post.
 	 */
 	public function test_handle_downgrade_fires_demoted_action() {
+
+		wu_save_setting('move_posts_on_downgrade', 'draft');
 
 		$demoted_post_ids = [];
 

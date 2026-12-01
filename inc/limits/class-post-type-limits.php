@@ -279,18 +279,27 @@ class Post_Type_Limits {
 	 * Handles post type enforcement after a membership product change (upgrade/downgrade).
 	 *
 	 * When a membership is downgraded to a plan with lower post-type quotas, any published
-	 * posts that now exceed the new limit are moved to draft status. This preserves the
-	 * content while preventing the site from exceeding its plan limits.
+	 * posts that now exceed the new limit are moved to the Trash or marked as drafts,
+	 * depending on the "Move Posts on Downgrade" setting. Drafts preserve the content
+	 * while preventing the site from exceeding its plan limits. Nothing is changed when
+	 * the setting is "none".
 	 *
 	 * Posts are demoted in ascending order of post ID (oldest first) so the most recent
 	 * content remains published up to the quota.
 	 *
 	 * @since 2.2.0
+	 * @since n.e.x.t Honors the "Move Posts on Downgrade" setting.
 	 *
 	 * @param int $membership_id The membership that was updated.
 	 * @return void
 	 */
 	public function handle_downgrade($membership_id): void {
+
+		$new_status = wu_get_setting( 'move_posts_on_downgrade', 'none' );
+
+		if ( ! in_array( $new_status, array('trash', 'draft'), true ) ) {
+			return;
+		}
 
 		$membership = wu_get_membership( $membership_id );
 
@@ -334,24 +343,30 @@ class Post_Type_Limits {
 				);
 
 				foreach ( $posts_to_demote as $post_id ) {
-					wp_update_post(
-						array(
-							'ID'          => $post_id,
-							'post_status' => 'draft',
-						)
-					);
+					if ( 'trash' === $new_status ) {
+						wp_trash_post( $post_id );
+					} else {
+						wp_update_post(
+							array(
+								'ID'          => $post_id,
+								'post_status' => 'draft',
+							)
+						);
+					}
 
 					/**
-					 * Fires after a post is demoted to draft due to a plan downgrade.
+					 * Fires after a post is demoted (drafted or trashed) due to a plan downgrade.
 					 *
 					 * @since 2.2.0
+					 * @since n.e.x.t Added the $new_status parameter.
 					 *
 					 * @param int    $post_id       The post ID that was demoted.
 					 * @param string $post_type     The post type.
 					 * @param int    $blog_id       The site ID.
 					 * @param int    $membership_id The membership ID.
+					 * @param string $new_status    Either `draft` or `trash`.
 					 */
-					do_action( 'wu_post_type_downgrade_demoted', $post_id, $post_type, $blog_id, $membership_id );
+					do_action( 'wu_post_type_downgrade_demoted', $post_id, $post_type, $blog_id, $membership_id, $new_status );
 				}
 			}
 
