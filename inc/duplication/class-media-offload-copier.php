@@ -336,5 +336,10 @@ class Media_Offload_Copier {
 				}
 			}
 		}
+
+		// The rewrite writes straight to the database. Drop the destination's cached
+		// options (the current blog) so reads in this request see the new URLs.
+		wp_cache_delete('alloptions', 'options');
+		wp_cache_delete('notoptions', 'options');
 	}
 }
