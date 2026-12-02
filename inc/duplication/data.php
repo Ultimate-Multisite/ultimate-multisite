@@ -307,8 +307,16 @@ if ( ! class_exists('MUCD_Data') ) {
 			// Registry-backed tables include required core/plugin tables hidden from INFORMATION_SCHEMA.
 			$from_site_table = array_unique(array_merge((array) $from_site_table, self::get_existing_blog_tables($from_site_id)));
 
+			// SQL views are recreated after every base table exists, never filled with rows.
+			$views = [];
+
 			foreach ($from_site_table as $table) {
 				$table_base_name = substr((string) $table, $from_site_prefix_length);
+
+				if (self::is_view($table)) {
+					$views[ $table ] = $table_base_name;
+					continue;
+				}
 
 				$copy_rows = self::should_copy_table($table, $table_base_name, $from_site_id, $to_site_id);
 
@@ -325,8 +333,8 @@ if ( ! class_exists('MUCD_Data') ) {
 
 				$wpdb->get_results('SET foreign_key_checks = 0'); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
-				// Drop table if exists
-				self::do_sql_query('DROP TABLE IF EXISTS `' . $table_name . '`');
+				// Drop table if exists (a view left by an earlier attempt is dropped as a view).
+				self::drop_destination($table_name);
 
 				// Create new table from source table
 				// self::do_sql_query('CREATE TABLE IF NOT EXISTS `' . $table_name . '` LIKE `' . $schema . '`.`' . $table . '`');
@@ -351,10 +359,108 @@ if ( ! class_exists('MUCD_Data') ) {
 				$wpdb->get_results('SET foreign_key_checks = 1'); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			}
 
+			foreach ($views as $view => $view_base_name) {
+				self::copy_view($view, $view_base_name, $from_site_prefix, $to_site_prefix, $from_site_id, $to_site_id);
+			}
+
 			// apply key options from new blog.
 			self::db_restore_data($to_site_id, $saved_options);
 
 			return $saved_options;
+		}
+
+		/**
+		 * Get the type of a table in the current database.
+		 *
+		 * @since n.e.x.t
+		 * @param string $table Full table name.
+		 * @return string 'BASE TABLE', 'VIEW', another server type, or '' when the table does not exist.
+		 */
+		private static function get_table_type($table) {
+
+			global $wpdb;
+
+			$row = self::do_sql_query($wpdb->prepare('SHOW FULL TABLES LIKE %s', $wpdb->esc_like((string) $table)), 'row_array', false, false);
+
+			return is_array($row) && isset($row[1]) ? strtoupper((string) $row[1]) : '';
+		}
+
+		/**
+		 * Whether a table is an SQL view.
+		 *
+		 * Plugins such as Uncanny Automator create per-site views (wp_N_uap_*_view).
+		 * A view holds no rows: copying it with INSERT ... SELECT fails with
+		 * "The target table ... is not insertable-into".
+		 *
+		 * @since n.e.x.t
+		 * @param string $table Full table name.
+		 * @return bool Whether the table is a view.
+		 */
+		public static function is_view($table) {
+
+			return 'VIEW' === self::get_table_type($table);
+		}
+
+		/**
+		 * Drop a destination table or view left by the destination site or an earlier attempt.
+		 *
+		 * DROP TABLE IF EXISTS silently ignores a view of the same name, so the
+		 * following CREATE fails with "Table ... already exists" on every retry.
+		 *
+		 * @since n.e.x.t
+		 * @param string $table_name Full destination table name.
+		 * @return void
+		 */
+		private static function drop_destination($table_name): void {
+
+			if (self::is_view($table_name)) {
+				self::do_sql_query('DROP VIEW IF EXISTS `' . $table_name . '`');
+				return;
+			}
+
+			self::do_sql_query('DROP TABLE IF EXISTS `' . $table_name . '`');
+		}
+
+		/**
+		 * Recreate a template view on the destination site, pointing at the destination tables.
+		 *
+		 * Views are created after all base tables so their referenced tables exist.
+		 * The DEFINER clause is removed so the view is owned by the current
+		 * database user, which may lack the privilege to set another definer.
+		 * No rows are copied: a view's rows come from its base tables.
+		 *
+		 * @since n.e.x.t
+		 * @param string $view             Full source view name.
+		 * @param string $view_base_name   View name without the blog prefix.
+		 * @param string $from_site_prefix Source site table prefix.
+		 * @param string $to_site_prefix   Destination site table prefix.
+		 * @param int    $from_site_id     Source site ID.
+		 * @param int    $to_site_id       Destination site ID.
+		 * @return void
+		 */
+		private static function copy_view($view, $view_base_name, $from_site_prefix, $to_site_prefix, $from_site_id, $to_site_id): void {
+
+			/** This filter is documented in inc/duplication/data.php (should_copy_table). */
+			if ( ! apply_filters('wu_mucd_should_copy_table', true, $view, $view_base_name, $from_site_id, $to_site_id)) {
+				return;
+			}
+
+			$view_name = $to_site_prefix . $view_base_name;
+
+			self::set_error_context('copy', $view_name, $view_base_name);
+
+			$create_statement = self::do_sql_query('SHOW CREATE VIEW `' . $view . '`', 'row_array');
+
+			if (empty($create_statement[1])) {
+				return;
+			}
+
+			$create_view_sql = str_replace($from_site_prefix, $to_site_prefix, (string) $create_statement[1]);
+			$create_view_sql = (string) preg_replace('/\s+DEFINER\s*=\s*(?:`[^`]*`|\'[^\']*\'|[^\s@]+)@(?:`[^`]*`|\'[^\']*\'|\S+)/i', '', $create_view_sql, 1);
+
+			self::drop_destination($view_name);
+
+			self::do_sql_query($create_view_sql);
 		}
 
 		/**
