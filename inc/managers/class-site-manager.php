@@ -864,8 +864,14 @@ class Site_Manager extends Base_Manager {
 					$errors->add('not-owner', __('You do not have the necessary permissions to add a site to this membership', 'ultimate-multisite'));
 				}
 
+				$site_domain = $errors->has_errors() ? false : $checkout->get_validated_site_domain();
+
+				if (is_wp_error($site_domain)) {
+					$errors->add($site_domain->get_error_code(), $site_domain->get_error_message());
+				}
+
 				if ($errors->has_errors() === false) {
-					$d = wu_get_site_domain_and_path(wu_request('site_url', ''), $checkout->request_or_session('site_domain'));
+					$d = wu_get_site_domain_and_path(wu_request('site_url', ''), $site_domain);
 
 					/*
 					 * Apply the wu_checkout_template_id filter so that
