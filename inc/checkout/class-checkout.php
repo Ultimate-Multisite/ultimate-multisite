@@ -1701,6 +1701,19 @@ class Checkout {
 		$d = wu_get_site_domain_and_path($site_url, $this->request_or_session('site_domain'));
 
 		/*
+		 * wpmu_validate_blog_signup() only checks the name against the
+		 * network domain. When another domain was selected, check the
+		 * exact domain/path pair, so a taken name fails here instead of
+		 * later in wp_insert_site(), after checkout.
+		 */
+		if (domain_exists($d->domain, $d->path)) {
+			return new \WP_Error(
+				'site_url_taken',
+				__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
+			);
+		}
+
+		/*
 		 * Validates the site url.
 		 */
 		$results = wpmu_validate_blog_signup($site_url, $site_title, $this->customer->get_user());
