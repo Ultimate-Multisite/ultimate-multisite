@@ -1114,8 +1114,99 @@ class Email_Manager extends Base_Manager {
 	 */
 	public function log_mailer_failure($error): void {
 
-		if (is_wp_error($error)) {
-			wu_log_add('mailer-errors', $error->get_error_message(), LogLevel::ERROR);
+		if (! is_wp_error($error)) {
+			return;
 		}
+
+		$message = $error->get_error_message();
+		$context = $this->get_mailer_failure_context($error);
+
+		if ($context) {
+			$message .= ' [' . implode('; ', $context) . ']';
+		}
+
+		wu_log_add('mailer-errors', $message, LogLevel::ERROR);
+	}
+
+	/**
+	 * Builds the extra details logged next to a mailer failure.
+	 *
+	 * PHPMailer's own message can be generic (e.g. "Could not instantiate mail
+	 * function."), so we add the recipients, subject and transport that the
+	 * `wp_mail_failed` payload and the PHPMailer instance expose. The message
+	 * body and attachments are intentionally left out.
+	 *
+	 * @since 2.20.1
+	 *
+	 * @param \WP_Error $error The error with the mailer.
+	 * @return array<int, string> Pieces formatted as "label: value".
+	 */
+	protected function get_mailer_failure_context($error): array {
+
+		$data = $error->get_error_data();
+		$data = is_array($data) ? $data : [];
+
+		$context = [];
+
+		$recipients = array_filter((array) ($data['to'] ?? []), 'is_scalar');
+
+		if ($recipients) {
+			$context[] = 'to: ' . implode(', ', $recipients);
+		}
+
+		$from = $this->get_from_header($data['headers'] ?? []);
+
+		if ($from) {
+			$context[] = 'from: ' . $from;
+		}
+
+		if (isset($data['subject']) && is_scalar($data['subject']) && '' !== (string) $data['subject']) {
+			$context[] = 'subject: ' . $data['subject'];
+		}
+
+		$mailer = $GLOBALS['phpmailer'] ?? null;
+
+		if (is_object($mailer) && ! empty($mailer->Mailer)) {
+			$context[] = 'mailer: ' . $mailer->Mailer;
+
+			if ('mail' === $mailer->Mailer) {
+				$sendmail_path = ini_get('sendmail_path');
+
+				if ($sendmail_path) {
+					$context[] = 'sendmail_path: ' . $sendmail_path;
+				}
+			} elseif ('smtp' === $mailer->Mailer && ! empty($mailer->Host)) {
+				$context[] = 'smtp_host: ' . $mailer->Host . (empty($mailer->Port) ? '' : ':' . $mailer->Port);
+			}
+		}
+
+		if (isset($data['phpmailer_exception_code'])) {
+			$context[] = 'code: ' . $data['phpmailer_exception_code'];
+		}
+
+		return $context;
+	}
+
+	/**
+	 * Extracts the From header value from the wp_mail headers argument.
+	 *
+	 * @since 2.20.1
+	 *
+	 * @param string|array $headers Headers as passed to wp_mail().
+	 * @return string The From value, or an empty string.
+	 */
+	protected function get_from_header($headers): string {
+
+		if (! is_array($headers)) {
+			$headers = explode("\n", str_replace("\r\n", "\n", (string) $headers));
+		}
+
+		foreach ($headers as $header) {
+			if (is_string($header) && 0 === stripos(trim($header), 'from:')) {
+				return trim(substr(trim($header), 5));
+			}
+		}
+
+		return '';
 	}
 }
