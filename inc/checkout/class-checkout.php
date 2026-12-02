@@ -3601,7 +3601,10 @@ class Checkout {
 		$fields = $this->checkout_form ? $this->checkout_form->get_all_fields_by_type('site_url') : [];
 
 		foreach ((array) $fields as $field) {
-			$allowed = array_merge($allowed, preg_split('/\R/', (string) ($field['available_domains'] ?? '')));
+			// `available_domains_multi` feeds the domain selector, so it is allowed too.
+			foreach (['available_domains', 'available_domains_multi'] as $key) {
+				$allowed = array_merge($allowed, preg_split('/\R/', (string) ($field[ $key ] ?? '')));
+			}
 		}
 
 		if (! $this->checkout_form) {

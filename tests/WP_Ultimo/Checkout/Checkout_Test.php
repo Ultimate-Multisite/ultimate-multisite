@@ -381,6 +381,83 @@ class Checkout_Test extends WP_UnitTestCase {
 	}
 
 	// -------------------------------------------------------------------------
+	// get_validated_site_domain
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Runs get_validated_site_domain() against a stub form with the given Site URL field.
+	 *
+	 * @param array  $field     Site URL field settings.
+	 * @param string $requested Requested site_domain.
+	 * @return string|false|\WP_Error
+	 */
+	private function validate_site_domain_with_field(array $field, string $requested) {
+
+		$checkout = Checkout::get_instance();
+
+		$previous_form = $checkout->checkout_form;
+
+		$checkout->checkout_form = new class($field) {
+			private $field;
+
+			public function __construct($field) {
+				$this->field = $field;
+			}
+
+			public function get_all_fields_by_type($type) {
+				return 'site_url' === $type ? [$this->field] : [];
+			}
+		};
+
+		$_REQUEST['site_domain'] = $requested;
+
+		try {
+			return $checkout->get_validated_site_domain();
+		} finally {
+			unset($_REQUEST['site_domain']);
+
+			$checkout->checkout_form = $previous_form;
+		}
+	}
+
+	/**
+	 * A domain from the domain selector (available_domains_multi) is accepted.
+	 */
+	public function test_get_validated_site_domain_accepts_multi_domain_option(): void {
+
+		$result = $this->validate_site_domain_with_field(
+			['available_domains_multi' => "example.com\nAlt.Example.net\n"],
+			'alt.example.net'
+		);
+
+		$this->assertSame('alt.example.net', $result);
+	}
+
+	/**
+	 * The single available_domains value is accepted.
+	 */
+	public function test_get_validated_site_domain_accepts_available_domain(): void {
+
+		$result = $this->validate_site_domain_with_field(['available_domains' => 'single.example.net'], 'single.example.net');
+
+		$this->assertSame('single.example.net', $result);
+	}
+
+	/**
+	 * A domain not configured on the form is rejected.
+	 */
+	public function test_get_validated_site_domain_rejects_unlisted_domain(): void {
+
+		$result = $this->validate_site_domain_with_field(
+			['available_domains_multi' => "example.com\nalt.example.net"],
+			'evil.example.org'
+		);
+
+		$this->assertWPError($result);
+		$this->assertSame('invalid_site_domain', $result->get_error_code());
+	}
+
+	// -------------------------------------------------------------------------
 	// handle_display_name
 	// -------------------------------------------------------------------------
 
