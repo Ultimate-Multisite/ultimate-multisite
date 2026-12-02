@@ -71,6 +71,9 @@ class Site_Duplicator {
 	 */
 	public const CLONE_WARNINGS_META = 'wu_clone_warnings';
 
+	/** @var array<string,mixed> Log-only diagnostics of the current or last failed clone. */
+	private static $failure_diagnostics = [];
+
 	/** Destination URLs retained outside the copied options table until success. */
 	private const CLONE_DESTINATION_URLS_META = 'wu_clone_destination_urls';
 
@@ -191,7 +194,9 @@ class Site_Duplicator {
 	 * Fail a clone on the fatal database-copy error recorded by MUCD_Data.
 	 *
 	 * The MySQL error is logged only: the returned message can reach customers
-	 * at checkout, so it names at most the failing table.
+	 * at checkout, so it names at most the failing table. The diagnostic
+	 * context (phase, MySQL error, failed query, environment) is attached as
+	 * error data so the network log line written by the caller carries it.
 	 *
 	 * @param int $site_id      Destination blog ID.
 	 * @param int $from_site_id Template blog ID.
@@ -199,28 +204,224 @@ class Site_Duplicator {
 	 */
 	private static function fail_database_copy(int $site_id, int $from_site_id): \WP_Error {
 
+		global $wpdb;
+
 		self::set_clone_status($site_id, 'failed');
 
 		$failed_table = \MUCD_Data::get_copy_error_table();
+		$details      = \MUCD_Data::get_copy_error_details();
+		$phase        = $details['phase'] ?? '';
+
+		$phase_labels = [
+			'list'   => 'reading the template table list from INFORMATION_SCHEMA',
+			'copy'   => 'creating or filling a core site table',
+			'update' => 'replacing template URLs',
+		];
+
+		$phase_hints = [
+			'list' => 'The database user could not list the template tables. Check that it can read INFORMATION_SCHEMA and that the MySQL server is not hitting resource limits (max_statement_time, open files, temporary space).',
+			'copy' => 'Check that the database user has CREATE, DROP, INSERT and SELECT on the site tables, and the database disk quota.',
+		];
+
+		$data = array_merge(
+			[
+				'template_site_id'    => $from_site_id,
+				'destination_site_id' => $site_id,
+				'template_prefix'     => $wpdb->get_blog_prefix($from_site_id),
+				'destination_prefix'  => $wpdb->get_blog_prefix($site_id),
+				'phase'               => $phase_labels[ $phase ] ?? ('' !== $phase ? $phase : 'unclassified'),
+				'failed_table'        => '' !== $failed_table ? $failed_table : 'none (not table-specific)',
+				'mysql_error'         => \MUCD_Data::get_copy_error(),
+				'failed_query'        => $details['query'] ?? '',
+				'hint'                => $phase_hints[ $phase ] ?? '',
+			],
+			self::get_environment_diagnostics()
+		);
 
 		wu_log_add(
 			'site-duplication',
 			sprintf(
-				'Site %d: copying template %d failed on %s: %s',
+				'Site %d: copying template %d failed on %s: %s | phase=%s; failed_query=%s',
 				$site_id,
 				$from_site_id,
 				'' !== $failed_table ? $failed_table : 'the template table list',
-				\MUCD_Data::get_copy_error()
+				\MUCD_Data::get_copy_error(),
+				$data['phase'],
+				$data['failed_query']
 			),
 			LogLevel::ERROR
 		);
 
 		if ('' === $failed_table) {
-			return new \WP_Error('site_clone_database_failed', __('Could not copy the complete template database.', 'ultimate-multisite'));
+			$error = new \WP_Error('site_clone_database_failed', __('Could not copy the complete template database.', 'ultimate-multisite'));
+		} else {
+			// translators: %s is the database table that could not be copied.
+			$error = new \WP_Error('site_clone_database_failed', sprintf(__('Could not copy the complete template database: the required table %s could not be copied.', 'ultimate-multisite'), $failed_table));
 		}
 
-		// translators: %s is the database table that could not be copied.
-		return new \WP_Error('site_clone_database_failed', sprintf(__('Could not copy the complete template database: the required table %s could not be copied.', 'ultimate-multisite'), $failed_table));
+		return self::add_error_context($error, $data);
+	}
+
+	/**
+	 * Server facts support needs to diagnose a failed clone.
+	 *
+	 * Contains no credentials. Logged for network administrators only.
+	 *
+	 * @return array<string,string> Diagnostic values keyed by name.
+	 */
+	private static function get_environment_diagnostics(): array {
+
+		global $wpdb;
+
+		$db_server = method_exists($wpdb, 'db_server_info') ? (string) $wpdb->db_server_info() : (string) $wpdb->db_version();
+
+		return [
+			'plugin_version'     => function_exists('wu_get_version') ? wu_get_version() : '',
+			'wp_version'         => (string) get_bloginfo('version'),
+			'php_version'        => PHP_VERSION,
+			'db_server'          => $db_server,
+			'db_last_error'      => (string) $wpdb->last_error,
+			'memory_limit'       => (string) ini_get('memory_limit'),
+			'memory_peak'        => size_format(memory_get_peak_usage(true)),
+			'max_execution_time' => (string) ini_get('max_execution_time'),
+			'request_elapsed'    => isset($_SERVER['REQUEST_TIME_FLOAT']) ? round(microtime(true) - (float) $_SERVER['REQUEST_TIME_FLOAT'], 2) . 's' : '',
+			'context'            => wp_doing_cron() ? 'cron' : (wp_doing_ajax() ? 'ajax' : (defined('WP_CLI') && WP_CLI ? 'wp-cli' : (defined('REST_REQUEST') && REST_REQUEST ? 'rest' : 'http'))),
+		];
+	}
+
+	/**
+	 * Render diagnostic data as a single log line segment.
+	 *
+	 * @param array<string,mixed> $data Diagnostic values keyed by name.
+	 * @return string Semicolon-separated key=value pairs, empty values omitted.
+	 */
+	private static function format_diagnostics(array $data): string {
+
+		$parts = [];
+
+		foreach ($data as $key => $value) {
+			if (is_array($value) || is_object($value)) {
+				$value = wp_json_encode($value);
+			}
+
+			$value = trim(preg_replace('/\s+/', ' ', (string) $value));
+
+			if ('' === $value) {
+				continue;
+			}
+
+			$parts[] = $key . '=' . $value;
+		}
+
+		return implode('; ', $parts);
+	}
+
+	/**
+	 * Build the log line of a failed duplication or override, with all known context.
+	 *
+	 * @param string    $message Human-readable failure summary.
+	 * @param \WP_Error $error   The failure.
+	 * @param array     $context Extra request context (destination domain, path...).
+	 * @return string Log line.
+	 */
+	private static function describe_failure(string $message, \WP_Error $error, array $context = []): string {
+
+		$data = $error->get_error_data();
+		$data = is_array($data) ? $data : (null !== $data ? ['error_data' => $data] : []);
+		$data = array_merge($data, self::$failure_diagnostics);
+
+		$details = self::format_diagnostics(array_merge(['error_code' => $error->get_error_code()], $context, $data));
+
+		// Other error messages, such as those added by wpmu_create_blog() validation.
+		$messages = $error->get_error_messages();
+		if (count($messages) > 1) {
+			$details .= '; all_errors=' . implode(' / ', $messages);
+		}
+
+		if ( ! isset($data['php_version'])) {
+			$details .= '; ' . self::format_diagnostics(self::get_environment_diagnostics());
+		}
+
+		return $message . ' | ' . $details;
+	}
+
+	/**
+	 * Diagnostic context of the last failed duplication or override.
+	 *
+	 * Log-only: holds raw MySQL errors, failed queries, file paths and traces,
+	 * so it is never attached to the returned WP_Error, which can reach REST
+	 * responses and customer-facing checkout messages.
+	 *
+	 * @since n.e.x.t
+	 * @return array<string,mixed> Diagnostic values keyed by name. Empty after a success.
+	 */
+	public static function get_last_failure_diagnostics() {
+
+		return self::$failure_diagnostics;
+	}
+
+	/**
+	 * Record diagnostic context for a failure without changing the error itself.
+	 *
+	 * @param \WP_Error           $error   The failure being returned.
+	 * @param array<string,mixed> $context Diagnostic values keyed by name.
+	 * @return \WP_Error The same error instance.
+	 */
+	private static function add_error_context(\WP_Error $error, array $context): \WP_Error {
+
+		self::$failure_diagnostics = array_merge(self::$failure_diagnostics, $context);
+
+		return $error;
+	}
+
+	/**
+	 * Explain why a site could not be created at a domain and path.
+	 *
+	 * Identifies an existing site at the requested address, including a clone
+	 * left behind by an earlier failed attempt, which wpmu_create_blog() only
+	 * reports as "Sorry, that site already exists!".
+	 *
+	 * @param string $domain     Requested domain.
+	 * @param string $path       Requested path.
+	 * @param int    $network_id Requested network.
+	 * @return array<string,mixed> Diagnostic values keyed by name.
+	 */
+	private static function get_site_creation_context(string $domain, string $path, int $network_id): array {
+
+		$context = [
+			'stage'            => 'creating the destination site (wpmu_create_blog)',
+			'requested_domain' => $domain,
+			'requested_path'   => $path,
+			'network_id'       => $network_id,
+		];
+
+		$existing_id = domain_exists($domain, $path, $network_id);
+
+		if ( ! $existing_id) {
+			return $context;
+		}
+
+		$existing = get_site($existing_id);
+
+		$context['existing_site_id'] = (int) $existing_id;
+
+		if ($existing) {
+			$context['existing_site_registered'] = $existing->registered;
+			$context['existing_site_flags']      = sprintf('archived=%d deleted=%d spam=%d', $existing->archived, $existing->deleted, $existing->spam);
+		}
+
+		$context['existing_site_clone_status'] = self::get_clone_status($existing_id);
+		$context['existing_site_template_id']  = get_site_meta($existing_id, 'wu_template_id', true);
+
+		$wu_site = function_exists('wu_get_site') ? wu_get_site($existing_id) : false;
+
+		if ($wu_site) {
+			$context['existing_site_type']          = $wu_site->get_type();
+			$context['existing_site_customer_id']   = $wu_site->get_customer_id();
+			$context['existing_site_membership_id'] = $wu_site->get_membership_id();
+		}
+
+		return $context;
 	}
 
 	/**
@@ -287,7 +488,16 @@ class Site_Duplicator {
 				LogLevel::ERROR
 			);
 
-			return new \WP_Error('site_clone_option_removal_failed', __('Could not remove a per-site option copied from the template.', 'ultimate-multisite'));
+			return self::add_error_context(
+				new \WP_Error('site_clone_option_removal_failed', __('Could not remove a per-site option copied from the template.', 'ultimate-multisite')),
+				[
+					'stage'               => 'removing per-site options copied from the template',
+					'template_site_id'    => $from_site_id,
+					'destination_site_id' => $to_site_id,
+					'option_name'         => $option_name,
+					'mysql_error'         => (string) $wpdb->last_error,
+				]
+			);
 		}
 
 		return true;
@@ -312,6 +522,8 @@ class Site_Duplicator {
 
 		$from_site = get_site($from_site_id);
 
+		self::$failure_diagnostics = [];
+
 		if ( ! $from_site) {
 			// translators: %d is the source template site ID.
 			$duplicate_site = new \WP_Error('source_template_site_not_found', sprintf(__('Source template site %d not found. Cannot duplicate site.', 'ultimate-multisite'), $from_site_id));
@@ -327,7 +539,15 @@ class Site_Duplicator {
 			// translators: %s id the template site id and %s is the error message returned.
 			$message = sprintf(__('Attempt to duplicate site %1$d failed: %2$s', 'ultimate-multisite'), $from_site_id, $duplicate_site->get_error_message());
 
-			wu_log_add('site-duplication', $message, LogLevel::ERROR);
+			$context = [
+				'requested_domain' => $args['domain'] ?? '',
+				'requested_path'   => $args['path'] ?? '',
+				'network_id'       => $args['network_id'] ?? get_current_network_id(),
+				'title'            => $title,
+				'user_id'          => $args['user_id'] ?? '',
+			];
+
+			wu_log_add('site-duplication', self::describe_failure($message, $duplicate_site, $context), LogLevel::ERROR);
 
 			return $duplicate_site;
 		}
@@ -465,9 +685,15 @@ class Site_Duplicator {
 		if (is_wp_error($duplicate_site_id)) {
 
 			// translators: %s id the template site id and %s is the error message returned.
-			$message = sprintf(__('Attempt to override site %1$d with data from site %2$d failed: %3$s', 'ultimate-multisite'), $from_site_id, $to_site_id, $duplicate_site_id->get_error_message());
+			$message = sprintf(__('Attempt to override site %1$d with data from site %2$d failed: %3$s', 'ultimate-multisite'), $to_site_id, $from_site_id, $duplicate_site_id->get_error_message());
 
-			wu_log_add('site-duplication', $message, LogLevel::ERROR);
+			$context = [
+				'destination_domain' => $to_site->get_domain(),
+				'destination_path'   => $to_site->get_path(),
+				'membership_id'      => $to_site_membership_id,
+			];
+
+			wu_log_add('site-duplication', self::describe_failure($message, $duplicate_site_id, $context), LogLevel::ERROR);
 
 			self::cleanup_override_context($to_site_id, $to_site_customer, $caller_blog_id);
 
@@ -492,9 +718,9 @@ class Site_Duplicator {
 
 		if (is_wp_error($saved)) {
 			// translators: %s id the template site id and %s is the error message returned.
-			$message = sprintf(__('Attempt to override site %1$d with data from site %2$d failed: %3$s', 'ultimate-multisite'), $from_site_id, $to_site_id, $saved->get_error_message());
+			$message = sprintf(__('Attempt to override site %1$d with data from site %2$d failed: %3$s', 'ultimate-multisite'), $to_site_id, $from_site_id, $saved->get_error_message());
 
-			wu_log_add('site-duplication', $message, LogLevel::ERROR);
+			wu_log_add('site-duplication', self::describe_failure($message, $saved, ['stage' => 'saving the overridden site record']), LogLevel::ERROR);
 
 			self::cleanup_override_context($to_site_id, $to_site_customer, $caller_blog_id);
 
@@ -682,6 +908,8 @@ class Site_Duplicator {
 
 		$profile_total = microtime(true);
 
+		self::$failure_diagnostics = [];
+
 		global $current_site, $wpdb;
 
 		$args = wp_parse_args(
@@ -716,7 +944,14 @@ class Site_Duplicator {
 		$user_id = ! empty($args->user_id) ? $args->user_id : self::create_admin($args->email, $site_domain);
 
 		if (is_wp_error($user_id)) {
-			return $user_id;
+			return self::add_error_context(
+				$user_id,
+				[
+					'stage'         => 'creating the site admin user',
+					'admin_login'   => $site_domain,
+					'email_on_file' => $args->email && email_exists($args->email) ? 'yes' : 'no',
+				]
+			);
 		}
 
 		if ( ! $args->to_site_id) {
@@ -737,12 +972,10 @@ class Site_Duplicator {
 			$wpdb->show_errors();
 		}
 
-		if (is_wp_error($args->to_site_id)) {
-			return $args->to_site_id;
-		}
+		if (is_wp_error($args->to_site_id) || ! is_numeric($args->to_site_id)) {
+			$error = is_wp_error($args->to_site_id) ? $args->to_site_id : new \WP_Error('site_creation_failed', __('An attempt to create a new site failed.', 'ultimate-multisite'));
 
-		if ( ! is_numeric($args->to_site_id)) {
-			return new \WP_Error('site_creation_failed', __('An attempt to create a new site failed.', 'ultimate-multisite'));
+			return self::add_error_context($error, self::get_site_creation_context($args->domain, $args->path, (int) $args->network_id));
 		}
 
 		$destination_urls = self::snapshot_destination_urls($args->to_site_id);
@@ -775,7 +1008,15 @@ class Site_Duplicator {
 				$copied_files  = \MUCD_Files::copy_files($args->from_site_id, $args->to_site_id);
 				if (is_wp_error($copied_files)) {
 					self::set_clone_status($args->to_site_id, 'failed');
-					return $copied_files;
+					return self::add_error_context(
+						$copied_files,
+						[
+							'stage'               => 'copying template media files',
+							'template_site_id'    => (int) $args->from_site_id,
+							'destination_site_id' => (int) $args->to_site_id,
+							'disk_free'           => function_exists('disk_free_space') ? size_format((float) @disk_free_space(wp_upload_dir()['basedir'])) : '', // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+						]
+					);
 				}
 				self::profile_sovereign_provisioning_stage(
 				(int) $args->to_site_id,
@@ -1006,7 +1247,17 @@ class Site_Duplicator {
 				);
 				if (true !== $result) {
 					self::set_clone_status($args->to_site_id, 'failed');
-					return is_wp_error($result) ? $result : new \WP_Error('site_clone_initialization_failed', __('Clone initialization did not complete.', 'ultimate-multisite'));
+					$error = is_wp_error($result) ? $result : new \WP_Error('site_clone_initialization_failed', __('Clone initialization did not complete.', 'ultimate-multisite'));
+
+					return self::add_error_context(
+						$error,
+						[
+							'stage'               => 'initializing the cloned site (wu_initialize_cloned_site)',
+							'template_site_id'    => (int) $args->from_site_id,
+							'destination_site_id' => (int) $args->to_site_id,
+							'returned_type'       => is_wp_error($result) ? 'WP_Error' : gettype($result),
+						]
+					);
 				}
 			} finally {
 				restore_current_blog();
@@ -1028,8 +1279,21 @@ class Site_Duplicator {
 			return $args->to_site_id;
 		} catch (\Throwable $error) {
 			self::set_clone_status($args->to_site_id, 'failed');
+
+			$data = [
+				'stage'               => 'unexpected exception during clone',
+				'template_site_id'    => (int) $args->from_site_id,
+				'destination_site_id' => (int) $args->to_site_id,
+				'exception'           => get_class($error),
+				'exception_message'   => $error->getMessage(),
+				'exception_location'  => $error->getFile() . ':' . $error->getLine(),
+				'trace'               => substr($error->getTraceAsString(), 0, 2000),
+			];
+
 			wu_log_add('site-duplication', $error->getMessage(), LogLevel::ERROR);
-			return new \WP_Error('site_clone_failed', __('The template clone could not be completed.', 'ultimate-multisite'));
+
+			// The caller's "Attempt to ... failed" log line carries these details.
+			return self::add_error_context(new \WP_Error('site_clone_failed', __('The template clone could not be completed.', 'ultimate-multisite')), $data);
 		} finally {
 			remove_filter('send_site_admin_email_change_email', '__return_false');
 			$remaining_switches = count($GLOBALS['_wp_switched_stack'] ?? []) - $switch_depth;

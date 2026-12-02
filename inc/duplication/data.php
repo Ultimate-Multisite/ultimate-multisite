@@ -39,9 +39,28 @@ if ( ! class_exists('MUCD_Data') ) {
 		/** @var string Table of the first fatal SQL failure, empty when not table-specific. */
 		private static $copy_error_table = '';
 
+		/** @var array<string,string> Diagnostic context of the first fatal SQL failure. */
+		private static $copy_error_details = [];
+
+		/** Maximum length of a failed query kept for diagnostics. */
+		private const ERROR_QUERY_MAX_LENGTH = 1000;
+
 		/** @return string First fatal database-copy error, or an empty string. */
 		public static function get_copy_error() {
 			return self::$copy_error;
+		}
+
+		/**
+		 * Diagnostic context of the fatal failure of the last copy.
+		 *
+		 * Meant for logs read by network administrators and support, never for
+		 * customer-facing messages: it contains the raw MySQL error and query.
+		 *
+		 * @since n.e.x.t
+		 * @return array<string,string> Keys: phase, table, table_base_name, error, query. Empty when the copy did not fail.
+		 */
+		public static function get_copy_error_details() {
+			return self::$copy_error_details;
 		}
 
 		/**
@@ -79,6 +98,8 @@ if ( ! class_exists('MUCD_Data') ) {
 			self::$copy_error       = '';
 			self::$copy_error_table = '';
 			self::$copy_warnings    = [];
+
+			self::$copy_error_details = [];
 
 			try {
 				// Copy
@@ -161,17 +182,31 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * Record a SQL failure of the current copy as fatal or as a warning.
 		 *
 		 * @since 2.19.0
+		 * @since n.e.x.t Accepts the failed query and keeps it with the fatal error details.
 		 * @param string $sql_error MySQL error message.
+		 * @param string $sql_query The query that failed.
 		 * @return void
 		 */
-		private static function record_copy_error(string $sql_error): void {
+		private static function record_copy_error(string $sql_error, string $sql_query = ''): void {
 
 			$table = self::$error_context['table'];
 
 			if (self::is_fatal_copy_error($sql_error)) {
 				if ('' === self::$copy_error) {
-					self::$copy_error       = $sql_error;
-					self::$copy_error_table = $table;
+					global $wpdb;
+
+					// Show '%' rather than the placeholder escape hash added by $wpdb->prepare().
+					$sql_query = $wpdb->remove_placeholder_escape($sql_query);
+
+					self::$copy_error         = $sql_error;
+					self::$copy_error_table   = $table;
+					self::$copy_error_details = [
+						'phase'           => self::$error_context['phase'],
+						'table'           => $table,
+						'table_base_name' => self::$error_context['base'],
+						'error'           => $sql_error,
+						'query'           => strlen($sql_query) > self::ERROR_QUERY_MAX_LENGTH ? substr($sql_query, 0, self::ERROR_QUERY_MAX_LENGTH) . '...' : $sql_query,
+					];
 				}
 
 				return;
@@ -1124,7 +1159,7 @@ if ( ! class_exists('MUCD_Data') ) {
 			if ('' !== $wpdb->last_error) {
 				$last_error = $wpdb->last_error;
 				if ($capture_copy_error) {
-					self::record_copy_error($last_error);
+					self::record_copy_error($last_error, (string) $sql_query);
 				}
 
 				self::sql_error($sql_query, $last_error);
