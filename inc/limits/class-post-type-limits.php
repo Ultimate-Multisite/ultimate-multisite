@@ -111,8 +111,18 @@ class Post_Type_Limits {
 		unset($route);
 		unset($handler);
 
-		if ( null !== $dispatch_result || is_main_site() || 'POST' !== $request->get_method() || ! preg_match('#^/wp/v2/media(?:/\d+/edit)?/?$#', $request->get_route()) ) {
+		$request_route = $request->get_route();
+
+		if ( null !== $dispatch_result || is_main_site() || 'POST' !== $request->get_method() || ! preg_match('#^/wp/v2/media(?:/\d+/edit)?/?$#i', $request_route) ) {
 			return $dispatch_result;
+		}
+
+		if ( preg_match('#^/wp/v2/media/\d+/edit/?$#i', $request_route) && ! is_upload_space_available() ) {
+			return new \WP_Error(
+				'rest_upload_space_limit_reached',
+				__('You have used your space quota. Please delete files before uploading.', 'ultimate-multisite'),
+				array('status' => 403)
+			);
 		}
 
 		return $this->get_rest_limit_error('attachment') ?: $dispatch_result;
@@ -121,9 +131,9 @@ class Post_Type_Limits {
 	/**
 	 * Prevents REST requests from creating content above a plan limit.
 	 *
-	 * Existing published posts remain editable and trashable. Existing drafts are
-	 * only checked when a REST request attempts to publish them, so Gutenberg can
-	 * continue autosaving a draft that was created while the site was under quota.
+	 * Existing counted posts remain editable and trashable. Existing drafts are
+	 * only checked when a REST request attempts to publish or privatize them, so
+	 * Gutenberg can continue autosaving a draft that was created under quota.
 	 *
 	 * @since n.e.x.t
 	 *
@@ -140,13 +150,13 @@ class Post_Type_Limits {
 		$post_id = (int) $request->get_param('id');
 
 		if ( $post_id ) {
-			if ( 'publish' === get_post_status($post_id) ) {
+			if ( in_array(get_post_status($post_id), array('publish', 'private'), true) ) {
 				return $prepared_post;
 			}
 
 			$status = $request->get_param('status') ?: ($prepared_post->post_status ?? '');
 
-			if ( 'publish' !== $status ) {
+			if ( ! in_array($status, array('publish', 'private'), true) ) {
 				return $prepared_post;
 			}
 		}
@@ -157,7 +167,7 @@ class Post_Type_Limits {
 			return $prepared_post;
 		}
 
-		return $this->get_rest_limit_error($post_type) ?: $prepared_post;
+		return $this->get_rest_limit_error($post_type, true, $post_id) ?: $prepared_post;
 	}
 
 	/**
@@ -166,9 +176,11 @@ class Post_Type_Limits {
 	 * @since n.e.x.t
 	 *
 	 * @param string $post_type Post type to check.
+	 * @param bool   $include_drafts Whether drafts should count toward the quota.
+	 * @param int    $excluded_post_id Existing post to exclude from the count.
 	 * @return false|\WP_Error
 	 */
-	private function get_rest_limit_error($post_type) {
+	private function get_rest_limit_error($post_type, $include_drafts = false, $excluded_post_id = 0) {
 
 		$post_type_limits = wu_get_current_site()->get_limitations()->post_types;
 
@@ -180,7 +192,11 @@ class Post_Type_Limits {
 			return new \WP_Error('rest_post_limit_reached', $message, array('status' => 403));
 		}
 
-		if ( $post_type_limits->is_post_above_limit($post_type) ) {
+		$is_above_limit = $include_drafts
+			? $this->is_rest_post_above_limit($post_type, $excluded_post_id)
+			: $post_type_limits->is_post_above_limit($post_type);
+
+		if ( $is_above_limit ) {
 			$message = 'attachment' === $post_type
 				? __('You reached your media upload limit.', 'ultimate-multisite')
 				: __('You reached your plan\'s post limit.', 'ultimate-multisite');
@@ -189,6 +205,37 @@ class Post_Type_Limits {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Checks a REST post admission against published, private, and draft counts.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $post_type Post type to check.
+	 * @param int    $excluded_post_id Existing post to exclude from the count.
+	 * @return bool
+	 */
+	private function is_rest_post_above_limit($post_type, $excluded_post_id = 0) {
+
+		$post_counts   = wp_count_posts($post_type);
+		$post_statuses = apply_filters('wu_post_count_statuses', array('publish', 'private', 'draft'), $post_type);
+		$post_count    = 0;
+
+		foreach ( $post_statuses as $post_status ) {
+			if ( isset($post_counts->{$post_status}) ) {
+				$post_count += (int) $post_counts->{$post_status};
+			}
+		}
+
+		if ( $excluded_post_id && get_post_type($excluded_post_id) === $post_type && in_array(get_post_status($excluded_post_id), $post_statuses, true) ) {
+			--$post_count;
+		}
+
+		$post_count = apply_filters('wu_post_count', $post_count, $post_counts, $post_type);
+		$quota      = wu_get_current_site()->get_limitations()->post_types->{$post_type}->number;
+
+		return apply_filters('wu_limits_is_post_above_limit', $quota > 0 && $post_count >= $quota);
 	}
 
 	/**

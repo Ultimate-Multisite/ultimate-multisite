@@ -335,6 +335,12 @@ class Post_Type_Limits_Test extends \WP_UnitTestCase {
 
 		$this->assertWPError($instance->limit_rest_insert($prepared_post, $publish_request));
 
+		$private_request = new \WP_REST_Request('PUT', "/wp/v2/pages/{$draft_id}");
+		$private_request->set_param('id', $draft_id);
+		$private_request->set_param('status', 'private');
+
+		$this->assertWPError($instance->limit_rest_insert($prepared_post, $private_request));
+
 		$autosave_request = new \WP_REST_Request('PUT', "/wp/v2/pages/{$draft_id}");
 		$autosave_request->set_param('id', $draft_id);
 		$autosave_request->set_param('status', 'draft');
@@ -346,6 +352,42 @@ class Post_Type_Limits_Test extends \WP_UnitTestCase {
 		$update_request->set_param('status', 'trash');
 
 		$this->assertSame($prepared_post, $instance->limit_rest_insert($prepared_post, $update_request));
+
+		restore_current_blog();
+	}
+
+	/**
+	 * Test REST admission counts drafts without double-counting an updated draft.
+	 */
+	public function test_rest_create_counts_drafts_and_excludes_updated_draft() {
+
+		$site = $this->create_limited_site([
+			'page' => [
+				'enabled' => true,
+				'number'  => 1,
+			],
+		]);
+
+		switch_to_blog($site->get_id());
+
+		$draft_id       = self::factory()->post->create([
+			'post_type'   => 'page',
+			'post_status' => 'draft',
+		]);
+		$prepared_post  = (object) [
+			'post_type'   => 'page',
+			'post_status' => 'draft',
+		];
+		$instance       = $this->get_instance();
+		$create_request = new \WP_REST_Request('POST', '/wp/v2/pages');
+
+		$this->assertWPError($instance->limit_rest_insert($prepared_post, $create_request));
+
+		$publish_request = new \WP_REST_Request('PUT', "/wp/v2/pages/{$draft_id}");
+		$publish_request->set_param('id', $draft_id);
+		$publish_request->set_param('status', 'publish');
+
+		$this->assertSame($prepared_post, $instance->limit_rest_insert($prepared_post, $publish_request));
 
 		restore_current_blog();
 	}
@@ -408,6 +450,23 @@ class Post_Type_Limits_Test extends \WP_UnitTestCase {
 		$edit_request = new \WP_REST_Request('POST', '/wp/v2/media/123/edit');
 
 		$this->assertWPError($instance->limit_rest_media_dispatch(null, $edit_request, '', []));
+
+		$case_insensitive_request = new \WP_REST_Request('POST', '/wp/v2/Media/123/edit');
+
+		$this->assertWPError($instance->limit_rest_media_dispatch(null, $case_insensitive_request, '', []));
+
+		$exhausted_space = fn() => -1;
+
+		add_filter('site_option_upload_space_check_disabled', '__return_false');
+		add_filter('get_space_allowed', $exhausted_space);
+
+		$disk_limit_result = $instance->limit_rest_media_dispatch(null, $edit_request, '', []);
+
+		$this->assertWPError($disk_limit_result);
+		$this->assertSame('rest_upload_space_limit_reached', $disk_limit_result->get_error_code());
+
+		remove_filter('site_option_upload_space_check_disabled', '__return_false');
+		remove_filter('get_space_allowed', $exhausted_space);
 
 		restore_current_blog();
 	}
