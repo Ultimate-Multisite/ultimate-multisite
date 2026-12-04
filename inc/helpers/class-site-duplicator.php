@@ -74,6 +74,9 @@ class Site_Duplicator {
 	/** @var array<string,mixed> Log-only diagnostics of the current or last failed clone. */
 	private static $failure_diagnostics = [];
 
+	/** Maximum length of one diagnostic value written to the log. */
+	private const DIAGNOSTIC_VALUE_MAX_LENGTH = 2000;
+
 	/** Destination URLs retained outside the copied options table until success. */
 	private const CLONE_DESTINATION_URLS_META = 'wu_clone_destination_urls';
 
@@ -195,8 +198,8 @@ class Site_Duplicator {
 	 *
 	 * The MySQL error is logged only: the returned message can reach customers
 	 * at checkout, so it names at most the failing table. The diagnostic
-	 * context (phase, MySQL error, failed query, environment) is attached as
-	 * error data so the network log line written by the caller carries it.
+	 * context (phase, MySQL error, failed query, environment) is retained
+	 * separately so the network log line written by the caller carries it.
 	 *
 	 * @param int $site_id      Destination blog ID.
 	 * @param int $from_site_id Template blog ID.
@@ -245,9 +248,9 @@ class Site_Duplicator {
 				$site_id,
 				$from_site_id,
 				'' !== $failed_table ? $failed_table : 'the template table list',
-				\MUCD_Data::get_copy_error(),
-				$data['phase'],
-				$data['failed_query']
+				self::sanitize_diagnostic_value(\MUCD_Data::get_copy_error()),
+				self::sanitize_diagnostic_value($data['phase']),
+				self::sanitize_diagnostic_value($data['failed_query'])
 			),
 			LogLevel::ERROR
 		);
@@ -300,11 +303,7 @@ class Site_Duplicator {
 		$parts = [];
 
 		foreach ($data as $key => $value) {
-			if (is_array($value) || is_object($value)) {
-				$value = wp_json_encode($value);
-			}
-
-			$value = trim(preg_replace('/\s+/', ' ', (string) $value));
+			$value = self::sanitize_diagnostic_value($value);
 
 			if ('' === $value) {
 				continue;
@@ -317,6 +316,29 @@ class Site_Duplicator {
 	}
 
 	/**
+	 * Redact common credential forms and bound a diagnostic value's length.
+	 *
+	 * @param mixed $value Diagnostic value.
+	 * @return string Safe value for a log line.
+	 */
+	private static function sanitize_diagnostic_value($value): string {
+
+		if (is_array($value) || is_object($value)) {
+			$value = wp_json_encode($value);
+		}
+
+		$value = trim(preg_replace('/\s+/', ' ', (string) $value));
+		$value = (string) preg_replace('/\b(authorization|password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key)(\s*[:=]\s*)(?:bearer\s+)?[^\s;,]+/i', '$1$2[redacted]', $value);
+		$value = (string) preg_replace('#(https?://)[^/@\s]+@#i', '$1[redacted]@', $value);
+
+		if (strlen($value) > self::DIAGNOSTIC_VALUE_MAX_LENGTH) {
+			$value = substr($value, 0, self::DIAGNOSTIC_VALUE_MAX_LENGTH) . '...';
+		}
+
+		return $value;
+	}
+
+	/**
 	 * Build the log line of a failed duplication or override, with all known context.
 	 *
 	 * @param string    $message Human-readable failure summary.
@@ -326,23 +348,21 @@ class Site_Duplicator {
 	 */
 	private static function describe_failure(string $message, \WP_Error $error, array $context = []): string {
 
-		$data = $error->get_error_data();
-		$data = is_array($data) ? $data : (null !== $data ? ['error_data' => $data] : []);
-		$data = array_merge($data, self::$failure_diagnostics);
+		$data = self::$failure_diagnostics;
 
-		$details = self::format_diagnostics(array_merge(['error_code' => $error->get_error_code()], $context, $data));
+		$diagnostics = array_merge(['error_code' => $error->get_error_code()], $context, $data);
 
 		// Other error messages, such as those added by wpmu_create_blog() validation.
 		$messages = $error->get_error_messages();
 		if (count($messages) > 1) {
-			$details .= '; all_errors=' . implode(' / ', $messages);
+			$diagnostics['all_errors'] = implode(' / ', $messages);
 		}
 
 		if ( ! isset($data['php_version'])) {
-			$details .= '; ' . self::format_diagnostics(self::get_environment_diagnostics());
+			$diagnostics = array_merge($diagnostics, self::get_environment_diagnostics());
 		}
 
-		return $message . ' | ' . $details;
+		return $message . ' | ' . self::format_diagnostics($diagnostics);
 	}
 
 	/**
@@ -410,8 +430,15 @@ class Site_Duplicator {
 			$context['existing_site_flags']      = sprintf('archived=%d deleted=%d spam=%d', $existing->archived, $existing->deleted, $existing->spam);
 		}
 
-		$context['existing_site_clone_status'] = self::get_clone_status($existing_id);
-		$context['existing_site_template_id']  = get_site_meta($existing_id, 'wu_template_id', true);
+		$clone_status = (string) get_site_meta($existing_id, self::CLONE_STATUS_META, true);
+		$started_at   = (int) get_site_meta($existing_id, self::CLONE_STATUS_STARTED_AT_META, true);
+
+		$context['existing_site_clone_status']     = $clone_status;
+		$context['existing_site_clone_started_at'] = $started_at;
+		if ('copying' === $clone_status) {
+			$context['existing_site_clone_expired'] = 0 === $started_at || time() - $started_at >= self::CLONE_STATUS_TIMEOUT ? 'yes' : 'no';
+		}
+		$context['existing_site_template_id'] = get_site_meta($existing_id, 'wu_template_id', true);
 
 		$wu_site = function_exists('wu_get_site') ? wu_get_site($existing_id) : false;
 
@@ -475,10 +502,12 @@ class Site_Duplicator {
 				continue;
 			}
 
+			$delete_error = (string) $wpdb->last_error;
 			$still_exists = $wpdb->get_var($wpdb->prepare('SELECT option_id FROM %i WHERE option_name = %s LIMIT 1', $options_table, $option_name)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$verify_error = (string) $wpdb->last_error;
 
 			// A database error is not proof the option is gone, so it counts as a failure too.
-			if (null === $still_exists && '' === $wpdb->last_error) {
+			if (null === $still_exists && '' === $verify_error) {
 				continue;
 			}
 
@@ -495,7 +524,8 @@ class Site_Duplicator {
 					'template_site_id'    => $from_site_id,
 					'destination_site_id' => $to_site_id,
 					'option_name'         => $option_name,
-					'mysql_error'         => (string) $wpdb->last_error,
+					'delete_mysql_error'  => $delete_error,
+					'verify_mysql_error'  => $verify_error,
 				]
 			);
 		}
@@ -720,6 +750,15 @@ class Site_Duplicator {
 			// translators: %s id the template site id and %s is the error message returned.
 			$message = sprintf(__('Attempt to override site %1$d with data from site %2$d failed: %3$s', 'ultimate-multisite'), $to_site_id, $from_site_id, $saved->get_error_message());
 
+			self::add_error_context(
+				$saved,
+				[
+					'stage'               => 'saving the overridden site record',
+					'template_site_id'    => (int) $from_site_id,
+					'destination_site_id' => (int) $to_site_id,
+				]
+			);
+
 			wu_log_add('site-duplication', self::describe_failure($message, $saved, ['stage' => 'saving the overridden site record']), LogLevel::ERROR);
 
 			self::cleanup_override_context($to_site_id, $to_site_customer, $caller_blog_id);
@@ -887,6 +926,48 @@ class Site_Duplicator {
 	}
 
 	/**
+	 * Read available upload-disk space without creating an upload directory.
+	 *
+	 * @param int $site_id Destination blog ID.
+	 * @return string Formatted byte count, or an empty string when unavailable.
+	 */
+	private static function get_disk_free_diagnostic($site_id): string {
+
+		if ( ! function_exists('disk_free_space')) {
+			return '';
+		}
+
+		switch_to_blog($site_id);
+		try {
+			$upload_dir = wp_get_upload_dir();
+			$disk_free  = empty($upload_dir['error']) && ! empty($upload_dir['basedir']) ? @disk_free_space($upload_dir['basedir']) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		} finally {
+			restore_current_blog();
+		}
+
+		return false === $disk_free ? '' : size_format((float) $disk_free);
+	}
+
+	/**
+	 * Build an exception trace without function arguments.
+	 *
+	 * @param \Throwable $error Exception raised during cloning.
+	 * @return string Bounded trace containing only location and callable names.
+	 */
+	private static function get_safe_exception_trace(\Throwable $error): string {
+
+		$lines = [];
+
+		foreach ($error->getTrace() as $index => $frame) {
+			$location = isset($frame['file']) ? $frame['file'] . ':' . ($frame['line'] ?? '?') : '[internal function]';
+			$callable = ($frame['class'] ?? '') . ($frame['type'] ?? '') . ($frame['function'] ?? 'unknown') . '()';
+			$lines[]  = sprintf('#%d %s: %s', $index, $location, $callable);
+		}
+
+		return substr(implode("\n", $lines), 0, self::DIAGNOSTIC_VALUE_MAX_LENGTH);
+	}
+
+	/**
 	 * Processes a site duplication.
 	 *
 	 * @since 2.0.0
@@ -1014,7 +1095,7 @@ class Site_Duplicator {
 							'stage'               => 'copying template media files',
 							'template_site_id'    => (int) $args->from_site_id,
 							'destination_site_id' => (int) $args->to_site_id,
-							'disk_free'           => function_exists('disk_free_space') ? size_format((float) @disk_free_space(wp_upload_dir()['basedir'])) : '', // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+							'disk_free'           => self::get_disk_free_diagnostic((int) $args->to_site_id),
 						]
 					);
 				}
@@ -1287,7 +1368,7 @@ class Site_Duplicator {
 				'exception'           => get_class($error),
 				'exception_message'   => $error->getMessage(),
 				'exception_location'  => $error->getFile() . ':' . $error->getLine(),
-				'trace'               => substr($error->getTraceAsString(), 0, 2000),
+				'trace'               => self::get_safe_exception_trace($error),
 			];
 
 			wu_log_add('site-duplication', $error->getMessage(), LogLevel::ERROR);

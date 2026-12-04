@@ -440,8 +440,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		 */
 		private static function copy_view($view, $view_base_name, $from_site_prefix, $to_site_prefix, $from_site_id, $to_site_id): void {
 
-			/** This filter is documented in inc/duplication/data.php (should_copy_table). */
-			if ( ! apply_filters('wu_mucd_should_copy_table', true, $view, $view_base_name, $from_site_id, $to_site_id)) {
+			if ( ! self::should_copy_table($view, $view_base_name, $from_site_id, $to_site_id)) {
 				return;
 			}
 
@@ -458,7 +457,11 @@ if ( ! class_exists('MUCD_Data') ) {
 			$create_view_sql = str_replace($from_site_prefix, $to_site_prefix, (string) $create_statement[1]);
 			$create_view_sql = (string) preg_replace('/\s+DEFINER\s*=\s*(?:`[^`]*`|\'[^\']*\'|[^\s@]+)@(?:`[^`]*`|\'[^\']*\'|\S+)/i', '', $create_view_sql, 1);
 
-			self::drop_destination($view_name);
+			if ('VIEW' === self::get_table_type($view_name)) {
+				$create_view_sql = (string) preg_replace('/^CREATE\s+/i', 'CREATE OR REPLACE ', $create_view_sql, 1);
+			} else {
+				self::drop_destination($view_name);
+			}
 
 			self::do_sql_query($create_view_sql);
 		}
