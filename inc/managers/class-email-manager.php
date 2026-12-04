@@ -101,6 +101,22 @@ class Email_Manager extends Base_Manager {
 	protected $pending_invoice_attachments = [];
 
 	/**
+	 * Sender captured before WordPress parses the current mail attempt's headers.
+	 *
+	 * @since n.e.x.t
+	 * @var string
+	 */
+	protected $mail_attempt_from = '';
+
+	/**
+	 * PHPMailer instance initialized for the current mail attempt.
+	 *
+	 * @since n.e.x.t
+	 * @var object|null
+	 */
+	protected $mail_attempt_mailer;
+
+	/**
 	 * Key in a secondary network's setup state marking its default system emails as created.
 	 *
 	 * Stored in Table::NETWORK_TABLE_VERSIONS_OPTION, which is already loaded on
@@ -138,6 +154,8 @@ class Email_Manager extends Base_Manager {
 		/*
 		 * Create a log when a mail send fails.
 		 */
+		add_filter('wp_mail', [$this, 'capture_mail_attempt'], PHP_INT_MAX);
+		add_action('phpmailer_init', [$this, 'capture_mailer_for_attempt'], PHP_INT_MAX);
 		add_action('wp_mail_failed', [$this, 'log_mailer_failure']);
 
 		add_action('wp_ajax_wu_get_event_payload_placeholders', [$this, 'get_event_placeholders']);
@@ -1129,6 +1147,35 @@ class Email_Manager extends Base_Manager {
 	}
 
 	/**
+	 * Captures details that WordPress removes while parsing mail headers.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $mail The current wp_mail() arguments.
+	 * @return array Unchanged wp_mail() arguments.
+	 */
+	public function capture_mail_attempt($mail): array {
+
+		$this->mail_attempt_from   = $this->get_from_header($mail['headers'] ?? []);
+		$this->mail_attempt_mailer = null;
+
+		return $mail;
+	}
+
+	/**
+	 * Records that PHPMailer initialization belongs to the current mail attempt.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param object $mailer The PHPMailer instance.
+	 * @return void
+	 */
+	public function capture_mailer_for_attempt($mailer): void {
+
+		$this->mail_attempt_mailer = $mailer;
+	}
+
+	/**
 	 * Builds the extra details logged next to a mailer failure.
 	 *
 	 * PHPMailer's own message can be generic (e.g. "Could not instantiate mail
@@ -1154,29 +1201,42 @@ class Email_Manager extends Base_Manager {
 			$context[] = 'to: ' . implode(', ', $recipients);
 		}
 
-		$from = $this->get_from_header($data['headers'] ?? []);
+		$from = $this->mail_attempt_from ?: $this->get_from_header($data['headers'] ?? []);
 
 		if ($from) {
 			$context[] = 'from: ' . $from;
 		}
 
 		if (isset($data['subject']) && is_scalar($data['subject']) && '' !== (string) $data['subject']) {
-			$context[] = 'subject: ' . $data['subject'];
+			$context[] = 'subject: ' . preg_replace('/[\r\n]+/', ' ', (string) $data['subject']);
 		}
 
-		$mailer = $GLOBALS['phpmailer'] ?? null;
+		$mailer      = $this->mail_attempt_mailer;
+		$mailer_type = '';
+		$smtp_host   = '';
+		$smtp_port   = null;
 
-		if (is_object($mailer) && ! empty($mailer->Mailer)) {
-			$context[] = 'mailer: ' . $mailer->Mailer;
+		if (is_object($mailer)) {
+			$mailer_type = $mailer->Mailer; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+			$smtp_host   = $mailer->Host; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+			$smtp_port   = $mailer->Port; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+		}
 
-			if ('mail' === $mailer->Mailer) {
+		if (! empty($mailer_type)) {
+			$context[] = 'mailer: ' . $mailer_type;
+
+			if ('mail' === $mailer_type) {
 				$sendmail_path = ini_get('sendmail_path');
 
 				if ($sendmail_path) {
 					$context[] = 'sendmail_path: ' . $sendmail_path;
 				}
-			} elseif ('smtp' === $mailer->Mailer && ! empty($mailer->Host)) {
-				$context[] = 'smtp_host: ' . $mailer->Host . (empty($mailer->Port) ? '' : ':' . $mailer->Port);
+			} elseif ('smtp' === $mailer_type && ! empty($smtp_host)) {
+				$context[] = 'smtp_host: ' . $smtp_host;
+
+				if (! empty($smtp_port)) {
+					$context[] = 'smtp_port: ' . $smtp_port;
+				}
 			}
 		}
 
