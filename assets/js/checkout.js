@@ -799,9 +799,12 @@
 
 						});
 
+						// Field-specific messages (e.g. "Please choose a template.") win over generic ones.
+						const customMessages = (typeof wu_checkout !== 'undefined' && wu_checkout.validation_messages) ? wu_checkout.validation_messages : {};
+
 						if (! alreadyHas) {
 
-							errors.push({ code: field, message });
+							errors.push({ code: field, message: customMessages[ field ] || message });
 
 						}
 
@@ -811,6 +814,13 @@
 
 						const fieldRules = rules[ field ];
 						const fieldVal = val(field);
+
+						// Like the server-side validator, "min" compares the value (not its length) for integer fields.
+						const isInteger = fieldRules.some(function(ruleObj) {
+
+							return ruleObj.rule === 'integer';
+
+						});
 
 						fieldRules.forEach(function(ruleObj) {
 
@@ -874,7 +884,15 @@
 
 									const minLen = parseInt(param, 10);
 
-									if (! isNaN(minLen) && fieldVal.length > 0 && fieldVal.length < minLen) {
+									if (isInteger && /^\d+$/.test(fieldVal.trim())) {
+
+										if (! isNaN(minLen) && parseInt(fieldVal, 10) < minLen) {
+
+											addError(field, formatMessage(i18n.field_min_value || '%1$s must be at least %2$d.', label(field), minLen));
+
+										}
+
+									} else if (! isNaN(minLen) && fieldVal.length > 0 && fieldVal.length < minLen) {
 
 										addError(field, formatMessage(i18n.field_min_length || '%s must be at least %d characters.', label(field), minLen));
 
@@ -1928,6 +1946,16 @@
 				gateway(new_value, old_value) {
 
 					this.on_change_gateway(new_value, old_value);
+
+				},
+				template_id(new_value) {
+
+					// Clear the "Please choose a template" error once a template is picked.
+					if (parseInt(new_value, 10) > 0) {
+
+						this.remove_field_error('template_id');
+
+					} // end if;
 
 				},
 				country(new_value, old_value) {
