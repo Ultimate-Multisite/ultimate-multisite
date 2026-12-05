@@ -458,6 +458,534 @@ class Checkout_Test extends WP_UnitTestCase {
 	}
 
 	// -------------------------------------------------------------------------
+	// validate_site_availability_before_customer_creation / selected-domain collisions
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Alternate base domain accepted by the domain-selection tests.
+	 */
+	const ALT_SITE_DOMAIN = 'alt-domain.example.net';
+
+	/**
+	 * Request keys set by the site availability tests.
+	 */
+	const SITE_REQUEST_KEYS = [
+		'site_url',
+		'site_title',
+		'site_domain',
+		'auto_generate_site_url',
+		'auto_generate_username',
+		'auto_generate_password',
+		'email_address',
+		'first_name',
+		'last_name',
+		'username',
+		'password',
+		'password_conf',
+		'products',
+		'gateway',
+	];
+
+	/**
+	 * Adds ALT_SITE_DOMAIN to the accepted site domains.
+	 *
+	 * @param array $allowed Allowed domains.
+	 * @return array
+	 */
+	public function allow_alt_site_domain($allowed) {
+
+		$allowed[] = self::ALT_SITE_DOMAIN;
+
+		return $allowed;
+	}
+
+	/**
+	 * Creates a site at the domain/path the checkout would build for a slug.
+	 *
+	 * @param string       $slug        Site URL slug.
+	 * @param string|false $base_domain Selected base domain, false for the network domain.
+	 * @return int Blog ID.
+	 */
+	private function create_site_for_slug(string $slug, $base_domain = false): int {
+
+		$d = wu_get_site_domain_and_path($slug, $base_domain);
+
+		$blog_id = self::factory()->blog->create(
+			[
+				'domain' => $d->domain,
+				'path'   => trailingslashit($d->path),
+			]
+		);
+
+		$this->assertIsInt($blog_id);
+		$this->assertNotEmpty(domain_exists($d->domain, $d->path, get_current_network_id()), 'Fixture site was not created.');
+
+		return $blog_id;
+	}
+
+	/**
+	 * Runs the pre-customer site availability check with the given request data.
+	 *
+	 * @param array  $request Request values.
+	 * @param string $type    Checkout type.
+	 * @return true|\WP_Error
+	 */
+	private function run_site_availability_preflight(array $request, string $type = 'new') {
+
+		$checkout   = Checkout::get_instance();
+		$reflection = new \ReflectionClass($checkout);
+		$method     = $reflection->getMethod('validate_site_availability_before_customer_creation');
+		$type_prop  = $reflection->getProperty('type');
+
+		if (PHP_VERSION_ID < 80100) {
+			$method->setAccessible(true);
+			$type_prop->setAccessible(true);
+		}
+
+		$previous_type = $type_prop->getValue($checkout);
+		$previous_form = $checkout->checkout_form;
+
+		$this->ensure_session($checkout);
+
+		$checkout->checkout_form = null;
+		$type_prop->setValue($checkout, $type);
+
+		foreach ($request as $key => $value) {
+			$_REQUEST[ $key ] = $value;
+		}
+
+		add_filter('wu_checkout_allowed_site_domains', [$this, 'allow_alt_site_domain']);
+
+		try {
+			return $method->invoke($checkout);
+		} finally {
+			remove_filter('wu_checkout_allowed_site_domains', [$this, 'allow_alt_site_domain']);
+
+			foreach (self::SITE_REQUEST_KEYS as $key) {
+				unset($_REQUEST[ $key ]);
+			}
+
+			$type_prop->setValue($checkout, $previous_type);
+			$checkout->checkout_form = $previous_form;
+		}
+	}
+
+	/**
+	 * Non-new checkouts (upgrades, downgrades, ...) do not create sites, so they are skipped.
+	 */
+	public function test_site_preflight_skips_non_new_checkouts(): void {
+
+		$this->create_site_for_slug('preflight-upgrade', self::ALT_SITE_DOMAIN);
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'    => 'preflight-upgrade',
+				'site_domain' => self::ALT_SITE_DOMAIN,
+			],
+			'upgrade'
+		);
+
+		$this->assertTrue($result);
+	}
+
+	/**
+	 * A checkout without a site URL has nothing to check.
+	 */
+	public function test_site_preflight_passes_without_site_url(): void {
+
+		$this->assertTrue($this->run_site_availability_preflight([]));
+	}
+
+	/**
+	 * A free manual site URL on the selected domain passes.
+	 */
+	public function test_site_preflight_passes_for_free_manual_url_on_selected_domain(): void {
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'    => 'preflight-free-name',
+				'site_domain' => self::ALT_SITE_DOMAIN,
+			]
+		);
+
+		$this->assertTrue($result);
+	}
+
+	/**
+	 * Regression: a manual site URL already used on the selected domain is rejected.
+	 *
+	 * The unique_site rule (wpmu_validate_blog_signup()) only checks the network
+	 * domain, so this collision previously surfaced in wp_insert_site() after checkout.
+	 */
+	public function test_site_preflight_rejects_manual_url_taken_on_selected_domain(): void {
+
+		$this->create_site_for_slug('preflight-taken', self::ALT_SITE_DOMAIN);
+
+		$this->assertFalse(
+			wpmu_validate_blog_signup('preflight-taken', 'Preflight Taken')['errors']->has_errors(),
+			'The network-domain validation should not see the selected-domain collision.'
+		);
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'    => 'preflight-taken',
+				'site_domain' => self::ALT_SITE_DOMAIN,
+			]
+		);
+
+		$this->assertWPError($result);
+		$this->assertSame('site_url_taken', $result->get_error_code());
+	}
+
+	/**
+	 * The check is scoped to the selected domain, not to the name alone.
+	 */
+	public function test_site_preflight_checks_only_the_selected_domain(): void {
+
+		$this->create_site_for_slug('preflight-network-only');
+		$this->create_site_for_slug('preflight-alt-only', self::ALT_SITE_DOMAIN);
+
+		// Taken on the network domain, free on the selected domain.
+		$this->assertTrue(
+			$this->run_site_availability_preflight(
+				[
+					'site_url'    => 'preflight-network-only',
+					'site_domain' => self::ALT_SITE_DOMAIN,
+				]
+			)
+		);
+
+		// Taken on the alternate domain, free on the network domain (no domain selected).
+		$this->assertTrue(
+			$this->run_site_availability_preflight(['site_url' => 'preflight-alt-only'])
+		);
+	}
+
+	/**
+	 * A manual site URL taken on the network domain is rejected when no domain is selected.
+	 */
+	public function test_site_preflight_rejects_manual_url_taken_on_network_domain(): void {
+
+		$this->create_site_for_slug('preflight-net-taken');
+
+		$result = $this->run_site_availability_preflight(['site_url' => 'preflight-net-taken']);
+
+		$this->assertWPError($result);
+		$this->assertSame('site_url_taken', $result->get_error_code());
+	}
+
+	/**
+	 * A site_domain not accepted for the form is rejected before any customer is created.
+	 */
+	public function test_site_preflight_rejects_unlisted_site_domain(): void {
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'    => 'preflight-any',
+				'site_domain' => 'evil.example.org',
+			]
+		);
+
+		$this->assertWPError($result);
+		$this->assertSame('invalid_site_domain', $result->get_error_code());
+	}
+
+	/**
+	 * With site_url=autogenerate, the URL comes from the title and a taken base URL is rejected.
+	 */
+	public function test_site_preflight_rejects_autogenerated_url_from_taken_title(): void {
+
+		$this->create_site_for_slug('preflighttitletaken', self::ALT_SITE_DOMAIN);
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'    => 'autogenerate',
+				'site_title'  => 'Preflight Title Taken',
+				'site_domain' => self::ALT_SITE_DOMAIN,
+			]
+		);
+
+		$this->assertWPError($result);
+		$this->assertSame('site_url_taken', $result->get_error_code());
+	}
+
+	/**
+	 * With auto_generate_site_url=site_title, the submitted site_url is ignored and the title URL is checked.
+	 */
+	public function test_site_preflight_uses_title_url_when_generating_from_site_title(): void {
+
+		$this->create_site_for_slug('preflightfromtitle', self::ALT_SITE_DOMAIN);
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'               => 'preflight-unused-manual-url',
+				'site_title'             => 'Preflight From Title',
+				'auto_generate_site_url' => 'site_title',
+				'site_domain'            => self::ALT_SITE_DOMAIN,
+			]
+		);
+
+		$this->assertWPError($result);
+		$this->assertSame('site_url_taken', $result->get_error_code());
+	}
+
+	/**
+	 * With auto_generate_site_url=username, a unique URL is generated later, so a taken manual URL is ignored.
+	 */
+	public function test_site_preflight_skips_username_generated_urls(): void {
+
+		$this->create_site_for_slug('preflight-username-mode', self::ALT_SITE_DOMAIN);
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'               => 'preflight-username-mode',
+				'auto_generate_site_url' => 'username',
+				'site_domain'            => self::ALT_SITE_DOMAIN,
+			]
+		);
+
+		$this->assertTrue($result);
+	}
+
+	/**
+	 * With site_url=autogenerate and no title, there is no predictable URL to check.
+	 */
+	public function test_site_preflight_skips_autogenerate_without_title(): void {
+
+		$this->assertTrue($this->run_site_availability_preflight(['site_url' => 'autogenerate']));
+	}
+
+	/**
+	 * An autogenerated title for a guest comes from the username derived from the email.
+	 */
+	public function test_site_preflight_derives_autogenerated_title_from_email_username(): void {
+
+		wp_set_current_user(0);
+
+		$this->assertFalse(username_exists('preflightderived'), 'Fixture username must be free.');
+
+		$this->create_site_for_slug('preflightderived', self::ALT_SITE_DOMAIN);
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'               => 'autogenerate',
+				'site_title'             => 'autogenerate',
+				'auto_generate_username' => 'email',
+				'email_address'          => 'preflightderived@example.com',
+				'site_domain'            => self::ALT_SITE_DOMAIN,
+			]
+		);
+
+		$this->assertWPError($result);
+		$this->assertSame('site_url_taken', $result->get_error_code());
+	}
+
+	/**
+	 * An autogenerated title for a guest falls back to the submitted username.
+	 */
+	public function test_site_preflight_derives_autogenerated_title_from_submitted_username(): void {
+
+		wp_set_current_user(0);
+
+		$this->create_site_for_slug('preflightsubmitted', self::ALT_SITE_DOMAIN);
+
+		$result = $this->run_site_availability_preflight(
+			[
+				'site_url'    => 'autogenerate',
+				'site_title'  => 'autogenerate',
+				'username'    => 'preflightsubmitted',
+				'site_domain' => self::ALT_SITE_DOMAIN,
+			]
+		);
+
+		$this->assertWPError($result);
+		$this->assertSame('site_url_taken', $result->get_error_code());
+	}
+
+	/**
+	 * An autogenerated title for a logged-in customer comes from their username.
+	 */
+	public function test_site_preflight_derives_autogenerated_title_from_current_customer(): void {
+
+		wp_set_current_user(self::$customer->get_user_id());
+
+		try {
+			if ( ! wu_get_current_customer()) {
+				$this->markTestSkipped('Customer lookup unavailable in this test environment.');
+			}
+
+			$slug = wu_generate_site_url_from_title(self::$customer->get_username());
+
+			$this->create_site_for_slug($slug, self::ALT_SITE_DOMAIN);
+
+			$result = $this->run_site_availability_preflight(
+				[
+					'site_url'    => 'autogenerate',
+					'site_title'  => 'autogenerate',
+					'username'    => 'preflight-ignored-username',
+					'site_domain' => self::ALT_SITE_DOMAIN,
+				]
+			);
+
+			$this->assertWPError($result);
+			$this->assertSame('site_url_taken', $result->get_error_code());
+		} finally {
+			wp_set_current_user(0);
+		}
+	}
+
+	/**
+	 * Regression: process_order() rejects a taken selected-domain site before creating the user.
+	 *
+	 * With an auto-generated password, user creation sends an account-setup email that the
+	 * checkout transaction cannot roll back, so no user or email may be created.
+	 */
+	public function test_process_order_rejects_taken_site_before_creating_customer(): void {
+
+		wp_set_current_user(0);
+
+		$plan = wu_create_product(
+			[
+				'name'          => 'Site Preflight Plan',
+				'slug'          => 'site-preflight-plan-' . wp_rand(1000, 9999),
+				'amount'        => 0,
+				'recurring'     => false,
+				'duration'      => 1,
+				'duration_unit' => 'month',
+				'type'          => 'plan',
+				'pricing_type'  => 'free',
+				'active'        => true,
+			]
+		);
+
+		$this->assertNotWPError($plan);
+
+		$this->create_site_for_slug('preflight-order-taken', self::ALT_SITE_DOMAIN);
+
+		$checkout   = Checkout::get_instance();
+		$reflection = new \ReflectionClass($checkout);
+		$setup_prop = $reflection->getProperty('already_setup');
+
+		if (PHP_VERSION_ID < 80100) {
+			$setup_prop->setAccessible(true);
+		}
+
+		$previous_form = $checkout->checkout_form;
+
+		$setup_prop->setValue($checkout, true);
+		$this->ensure_session($checkout);
+
+		$checkout->checkout_form = null;
+		$checkout->step          = ['fields' => []];
+		$checkout->steps         = [];
+		$checkout->step_name     = null;
+
+		$_REQUEST['products']               = [$plan->get_id()];
+		$_REQUEST['gateway']                = 'free';
+		$_REQUEST['email_address']          = 'preflight-order@example.com';
+		$_REQUEST['username']               = 'preflightorder';
+		$_REQUEST['auto_generate_password'] = '1';
+		$_REQUEST['site_url']               = 'preflight-order-taken';
+		$_REQUEST['site_title']             = 'Preflight Order';
+		$_REQUEST['site_domain']            = self::ALT_SITE_DOMAIN;
+
+		add_filter('wu_checkout_allowed_site_domains', [$this, 'allow_alt_site_domain']);
+
+		reset_phpmailer_instance();
+
+		try {
+			$result = $checkout->process_order();
+
+			$this->assertWPError($result);
+			$this->assertSame('site_url_taken', $result->get_error_code());
+			$this->assertFalse(get_user_by('email', 'preflight-order@example.com'), 'No user may be created for a rejected site.');
+			$this->assertFalse(tests_retrieve_phpmailer_instance()->get_sent(), 'No account email may be sent for a rejected site.');
+		} finally {
+			remove_filter('wu_checkout_allowed_site_domains', [$this, 'allow_alt_site_domain']);
+			reset_phpmailer_instance();
+
+			$setup_prop->setValue($checkout, false);
+			$checkout->checkout_form = $previous_form;
+
+			foreach (self::SITE_REQUEST_KEYS as $key) {
+				unset($_REQUEST[ $key ]);
+			}
+
+			$plan->delete();
+		}
+	}
+
+	/**
+	 * Regression: maybe_create_site() rejects a manual URL taken on the selected domain.
+	 *
+	 * Direct callers skip the process_order() preflight, so the site-creation path
+	 * must check the selected domain/path itself.
+	 */
+	public function test_maybe_create_site_rejects_manual_url_taken_on_selected_domain(): void {
+
+		$customer = self::$customer;
+
+		$membership = wu_create_membership(
+			[
+				'customer_id' => $customer->get_id(),
+				'plan_id'     => 0,
+				'status'      => Membership_Status::ACTIVE,
+			]
+		);
+
+		$this->assertNotWPError($membership);
+
+		$this->create_site_for_slug('preflight-create-taken', self::ALT_SITE_DOMAIN);
+
+		$checkout   = Checkout::get_instance();
+		$reflection = new \ReflectionClass($checkout);
+		$method     = $reflection->getMethod('maybe_create_site');
+
+		$membership_prop = $reflection->getProperty('membership');
+		$customer_prop   = $reflection->getProperty('customer');
+
+		if (PHP_VERSION_ID < 80100) {
+			$method->setAccessible(true);
+			$membership_prop->setAccessible(true);
+			$customer_prop->setAccessible(true);
+		}
+
+		$previous_form = $checkout->checkout_form;
+
+		$membership_prop->setValue($checkout, $membership);
+		$customer_prop->setValue($checkout, $customer);
+		$checkout->checkout_form = null;
+
+		$this->ensure_session($checkout);
+
+		$_REQUEST['site_url']    = 'preflight-create-taken';
+		$_REQUEST['site_title']  = 'Preflight Create Taken';
+		$_REQUEST['site_domain'] = self::ALT_SITE_DOMAIN;
+
+		add_filter('wu_checkout_allowed_site_domains', [$this, 'allow_alt_site_domain']);
+
+		try {
+			$result = $method->invoke($checkout);
+
+			$this->assertWPError($result);
+			$this->assertSame('site_url_taken', $result->get_error_code());
+			$this->assertEmpty($membership->get_pending_site(), 'No pending site may be stored for a taken URL.');
+		} finally {
+			remove_filter('wu_checkout_allowed_site_domains', [$this, 'allow_alt_site_domain']);
+
+			foreach (self::SITE_REQUEST_KEYS as $key) {
+				unset($_REQUEST[ $key ]);
+			}
+
+			$membership_prop->setValue($checkout, null);
+			$customer_prop->setValue($checkout, null);
+			$checkout->checkout_form = $previous_form;
+
+			$membership->delete();
+		}
+	}
+
+	// -------------------------------------------------------------------------
 	// handle_display_name
 	// -------------------------------------------------------------------------
 

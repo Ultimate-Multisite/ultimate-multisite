@@ -417,6 +417,16 @@ class Checkout {
 			$this->session = wu_get_session('signup');
 		}
 
+		// Drop stale step data that belongs to a different checkout form.
+		$stored_form_slug = $this->session->get('signup_form_slug');
+
+		if ($checkout_form_slug && $stored_form_slug && (string) $stored_form_slug !== (string) $checkout_form_slug) {
+			$this->session->set('signup', []);
+			$this->session->set('draft_payment_id', null);
+			$this->session->set('signup_form_slug', null);
+			$this->session->commit();
+		}
+
 		// Handle resume checkout from URL
 		$resume_hash = wu_request('resume_checkout');
 		if ($resume_hash) {
@@ -962,6 +972,17 @@ class Checkout {
 		 */
 		if (is_wp_error($validation)) {
 			return $validation;
+		}
+
+		/*
+		 * Site collision checks must run before customer creation. A new user
+		 * with an auto-generated password receives an account-setup email during
+		 * creation, which cannot be rolled back if the requested site is taken.
+		 */
+		$site_availability = $this->validate_site_availability_before_customer_creation();
+
+		if (is_wp_error($site_availability)) {
+			return $site_availability;
 		}
 
 		/*
@@ -1568,6 +1589,70 @@ class Checkout {
 	}
 
 	/**
+	 * Checks site availability before creating a customer account.
+	 *
+	 * The regular site-creation path repeats these checks immediately before
+	 * creating the pending site to protect direct callers and reduce races.
+	 * Running the predictable collision checks here prevents a rejected
+	 * checkout from sending an account-setup email for a user that is rolled
+	 * back with the transaction.
+	 *
+	 * @since n.e.x.t
+	 * @return true|\WP_Error
+	 */
+	protected function validate_site_availability_before_customer_creation() {
+
+		if ('new' !== $this->type) {
+			return true;
+		}
+
+		$site_url          = $this->request_or_session('site_url');
+		$site_title        = $this->request_or_session('site_title');
+		$auto_generate_url = $this->request_or_session('auto_generate_site_url');
+
+		if ('autogenerate' === $site_title) {
+			$customer = wu_get_current_customer();
+
+			if ($customer) {
+				$site_title = $customer->get_username();
+			} elseif ('email' === $this->request_or_session('auto_generate_username')) {
+				$site_title = wu_username_from_email(
+					$this->request_or_session('email_address'),
+					[
+						'first_name' => $this->request_or_session('first_name', ''),
+						'last_name'  => $this->request_or_session('last_name', ''),
+					]
+				);
+			} else {
+				$site_title = $this->request_or_session('username');
+			}
+		}
+
+		if (('autogenerate' === $site_url || 'site_title' === $auto_generate_url) && $site_title) {
+			$site_url = wu_generate_site_url_from_title($site_title);
+		} elseif ( ! $site_url || 'autogenerate' === $site_url || 'username' === $auto_generate_url) {
+			return true;
+		}
+
+		$site_domain = $this->get_validated_site_domain();
+
+		if (is_wp_error($site_domain)) {
+			return $site_domain;
+		}
+
+		$d = wu_get_site_domain_and_path($site_url, $site_domain);
+
+		if (domain_exists($d->domain, $d->path, get_current_network_id())) {
+			return new \WP_Error(
+				'site_url_taken',
+				__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
+			);
+		}
+
+		return true;
+	}
+
+	/**
 	 * Checks if a pending site exists, otherwise, creates a new one.
 	 *
 	 * @since 2.0.0
@@ -1646,7 +1731,7 @@ class Checkout {
 			$base_url = wu_generate_site_url_from_title($site_title);
 			$d_check  = wu_get_site_domain_and_path($base_url, $site_domain);
 
-			if (domain_exists($d_check->domain, $d_check->path)) {
+			if (domain_exists($d_check->domain, $d_check->path, get_current_network_id())) {
 				return new \WP_Error(
 					'site_url_taken',
 					__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
@@ -1689,7 +1774,7 @@ class Checkout {
 				$base_url = wu_generate_site_url_from_title($site_title);
 				$d_check  = wu_get_site_domain_and_path($base_url, $site_domain);
 
-				if (domain_exists($d_check->domain, $d_check->path)) {
+				if (domain_exists($d_check->domain, $d_check->path, get_current_network_id())) {
 					return new \WP_Error(
 						'site_url_taken',
 						__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
@@ -1710,6 +1795,19 @@ class Checkout {
 		}
 
 		$d = wu_get_site_domain_and_path($site_url, $site_domain);
+
+		/*
+		 * wpmu_validate_blog_signup() only checks the name against the
+		 * network domain. When another domain was selected, check the
+		 * exact domain/path pair, so a taken name fails here instead of
+		 * later in wp_insert_site(), after checkout.
+		 */
+		if (domain_exists($d->domain, $d->path, get_current_network_id())) {
+			return new \WP_Error(
+				'site_url_taken',
+				__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
+			);
+		}
 
 		/*
 		 * Validates the site url.
@@ -3988,6 +4086,12 @@ class Checkout {
 
 		if ( ! empty($to_save)) {
 			$this->session->add_values('signup', $to_save);
+
+			$form_slug = wu_request('checkout_form');
+
+			if ($form_slug && is_scalar($form_slug)) {
+				$this->session->set('signup_form_slug', (string) $form_slug);
+			}
 
 			$needs_commit = true;
 		}
