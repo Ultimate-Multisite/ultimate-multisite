@@ -302,8 +302,16 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 
 		$checkout_fields = [];
 
+		/*
+		 * The hidden template_id input carries the customer's choice. It is
+		 * flagged as required so the checkout validation (server and client)
+		 * rejects a step submission when no template was chosen. The `id` key
+		 * lets Checkout::get_validation_rules() match it to the template_id rule.
+		 */
 		$checkout_fields['template_id'] = [
+			'id'        => 'template_id',
 			'type'      => 'hidden',
+			'required'  => (bool) wu_get_isset($attributes, 'required', true),
 			'html_attr' => [
 				'v-model' => 'template_id',
 			],
@@ -347,6 +355,13 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 
 		// Remove inactive sites
 		$sites = array_filter($sites, fn($site) => $site->is_active());
+
+		/*
+		 * Nothing to choose from: do not block the signup on an empty list.
+		 */
+		if (empty($sites)) {
+			$checkout_fields['template_id']['required'] = false;
+		}
 
 		$template_attributes = [
 			'sites'          => $sites,

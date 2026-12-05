@@ -2357,6 +2357,8 @@ class Checkout {
 			'field_invalid_email'  => __('%s must be a valid email address.', 'ultimate-multisite'),
 			/* translators: 1: field label, 2: minimum character count */
 			'field_min_length'     => __('%1$s must be at least %2$d characters.', 'ultimate-multisite'),
+			/* translators: 1: field label, 2: minimum numeric value */
+			'field_min_value'      => __('%1$s must be at least %2$d.', 'ultimate-multisite'),
 			/* translators: 1: field label, 2: maximum character count */
 			'field_max_length'     => __('%1$s must not exceed %2$d characters.', 'ultimate-multisite'),
 			/* translators: %s: field label */
@@ -2570,6 +2572,15 @@ class Checkout {
 		$variables['field_labels'] = $field_labels;
 
 		/*
+		 * Field-specific client-side error messages. These replace the generic
+		 * rule messages for fields where "X is required" is unclear, such as the
+		 * hidden template_id input behind the template selection cards.
+		 */
+		$variables['validation_messages'] = [
+			'template_id' => __('Please choose a template.', 'ultimate-multisite'),
+		];
+
+		/*
 		 * Build a step_fields map (step_id => [field_ids]) so the JS validator
 		 * can restrict client-side validation to only the fields on the current
 		 * step. Without this, required fields on later steps (e.g. email/username
@@ -2763,6 +2774,14 @@ class Checkout {
 		}
 
 		/*
+		 * Mirror the server-side required template check so the template
+		 * step shows an inline error instead of advancing with template_id=0.
+		 */
+		if (isset($raw_rules['template_id']) && $this->form_has_required_template_selection()) {
+			$raw_rules['template_id'] .= '|required|min:1';
+		}
+
+		/*
 		 * Rules that require a database lookup or complex server-side logic.
 		 * These are skipped for client-side validation.
 		 */
@@ -2829,6 +2848,39 @@ class Checkout {
 		 * @return array
 		 */
 		return apply_filters('wu_checkout_js_validation_rules', $js_rules, $this);
+	}
+
+	/**
+	 * Returns true when a visible step has a template selection field that
+	 * requires the customer to choose a template.
+	 *
+	 * The field builds its own hidden template_id input and flags it as
+	 * required unless no templates are available, so we ask the field itself.
+	 *
+	 * @since n.e.x.t
+	 * @return bool
+	 */
+	protected function form_has_required_template_selection(): bool {
+
+		if ( ! $this->checkout_form) {
+			return false;
+		}
+
+		foreach ($this->checkout_form->get_steps_to_show() as $step) {
+			foreach ((array) wu_get_isset($step, 'fields', []) as $field) {
+				if ('template_selection' !== wu_get_isset($field, 'type')) {
+					continue;
+				}
+
+				$created_fields = wu_create_checkout_fields([$field]);
+
+				if ( ! empty($created_fields['template_id']['required'])) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
