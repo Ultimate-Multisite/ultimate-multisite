@@ -417,6 +417,16 @@ class Checkout {
 			$this->session = wu_get_session('signup');
 		}
 
+		// Drop stale step data that belongs to a different checkout form.
+		$stored_form_slug = $this->session->get('signup_form_slug');
+
+		if ($checkout_form_slug && $stored_form_slug && (string) $stored_form_slug !== (string) $checkout_form_slug) {
+			$this->session->set('signup', []);
+			$this->session->set('draft_payment_id', null);
+			$this->session->set('signup_form_slug', null);
+			$this->session->commit();
+		}
+
 		// Handle resume checkout from URL
 		$resume_hash = wu_request('resume_checkout');
 		if ($resume_hash) {
@@ -4076,6 +4086,12 @@ class Checkout {
 
 		if ( ! empty($to_save)) {
 			$this->session->add_values('signup', $to_save);
+
+			$form_slug = wu_request('checkout_form');
+
+			if ($form_slug && is_scalar($form_slug)) {
+				$this->session->set('signup_form_slug', (string) $form_slug);
+			}
 
 			$needs_commit = true;
 		}
