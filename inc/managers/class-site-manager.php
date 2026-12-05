@@ -913,6 +913,13 @@ class Site_Manager extends Base_Manager {
 					wp_send_json_error($errors);
 				}
 
+				// Do not leak add-new-site data into later signups.
+				$signup_session = wu_get_session('signup');
+				$signup_session->set('signup', []);
+				$signup_session->set('draft_payment_id', null);
+				$signup_session->set('signup_form_slug', null);
+				$signup_session->commit();
+
 				wp_send_json_success([]);
 			} else {
 				$validation = $checkout->validate($rules);
