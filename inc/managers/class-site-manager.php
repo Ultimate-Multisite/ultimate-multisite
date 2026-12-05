@@ -864,6 +864,10 @@ class Site_Manager extends Base_Manager {
 					$errors->add('not-owner', __('You do not have the necessary permissions to add a site to this membership', 'ultimate-multisite'));
 				}
 
+				if ( ! $errors->has_errors() && ! $membership->has_remaining_sites()) {
+					$errors->add('site-limit-reached', __('You have reached the maximum number of sites for your plan.', 'ultimate-multisite'));
+				}
+
 				$site_domain = $errors->has_errors() ? false : $checkout->get_validated_site_domain();
 
 				if (is_wp_error($site_domain)) {
