@@ -346,22 +346,6 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 		$this->membership->set_gateway_customer_id($s_customer->id);
 		$this->membership->set_gateway($this->get_id());
 
-		$type = $this->order->get_cart_type();
-
-		/*
-		 * Let's deal with upgrades, downgrades and addons.
-		 *
-		 * Here we just need to make sure we process
-		 * a membership swap.
-		 */
-		if ('upgrade' === $type || 'addon' === $type) {
-			$this->membership->swap($this->order);
-		} elseif ('downgrade' === $type) {
-			$this->membership->schedule_swap($this->order);
-		}
-
-		$this->membership->save();
-
 		$intent_args = [
 			'customer'    => $s_customer->id,
 			'metadata'    => $this->get_customer_metadata(),
@@ -709,6 +693,10 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 		$payment_completed = $is_setup_intent || ('succeeded' === $payment_intent->status && ! empty($payment_intent->latest_charge));
 
 		$subscription = false;
+
+		if ($payment_completed) {
+			$this->apply_membership_swap_after_payment($payment, $membership, $cart);
+		}
 
 		if ($payment_completed && $should_auto_renew && $is_recurring) {
 			$subscription = $this->create_recurring_payment($membership, $cart, $payment_method, $s_customer);
