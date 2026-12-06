@@ -306,7 +306,7 @@ if ( ! class_exists('MUCD_Data') ) {
 
 				$create_statement_sql = str_replace($from_site_prefix, $to_site_prefix, (string) $create_statement[1]);
 
-				$created = self::do_sql_query($create_statement_sql);
+				$created = self::create_table($create_statement_sql, $table_name);
 
 				// Populate database with data from source table
 				if ($copy_rows && false !== $created) {
@@ -320,6 +320,47 @@ if ( ! class_exists('MUCD_Data') ) {
 			self::db_restore_data($to_site_id, $saved_options);
 
 			return $saved_options;
+		}
+
+		/**
+		 * Create a destination table, retrying a concurrent table-exists race once.
+		 *
+		 * Another request can initialize a new site's plugin tables after the clone
+		 * drops them but before it recreates them. MySQL reports error 1050 in that
+		 * case. Drop the concurrently created table and retry with the template schema.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string $create_statement CREATE TABLE statement from the source table.
+		 * @param string $table_name       Destination table name.
+		 * @return int|bool Number of affected rows, true for successful DDL, or false on failure.
+		 */
+		private static function create_table($create_statement, $table_name) {
+			global $wpdb;
+
+			$created = self::do_sql_query($create_statement, '', true, false, false);
+
+			if (false !== $created) {
+				return $created;
+			}
+
+			$create_error = $wpdb->last_error;
+			$sql_errors   = self::do_sql_query('SHOW ERRORS', 'results', false, false, false);
+			$error_code   = isset($sql_errors[0]['Code']) ? (int) $sql_errors[0]['Code'] : 0;
+
+			$wpdb->last_error = $create_error;
+
+			if (1050 === $error_code) {
+				$dropped = self::do_sql_query('DROP TABLE IF EXISTS `' . $table_name . '`');
+
+				return false === $dropped ? false : self::do_sql_query($create_statement);
+			}
+
+			self::record_copy_error($create_error);
+			self::sql_error($create_statement, $create_error);
+			$wpdb->last_error = $create_error;
+
+			return false;
 		}
 
 		/**
@@ -1088,9 +1129,10 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * @param  string $type      Type of result to return.
 		 * @param  bool   $log       Whether to log the query.
 		 * @param  bool   $capture_copy_error Whether to retain a query failure as a fatal copy error.
+		 * @param  bool   $report_sql_error Whether to write a query failure to the duplication error log.
 		 * @return mixed  Results of the query.
 		 */
-		public static function do_sql_query($sql_query, $type = '', $log = true, $capture_copy_error = true) {
+		public static function do_sql_query($sql_query, $type = '', $log = true, $capture_copy_error = true, $report_sql_error = true) {
 			global $wpdb;
 
 			$wpdb->suppress_errors();
@@ -1127,7 +1169,9 @@ if ( ! class_exists('MUCD_Data') ) {
 					self::record_copy_error($last_error);
 				}
 
-				self::sql_error($sql_query, $last_error);
+				if ($report_sql_error) {
+					self::sql_error($sql_query, $last_error);
+				}
 
 				$wpdb->last_error = $last_error;
 			}

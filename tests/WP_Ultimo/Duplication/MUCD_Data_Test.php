@@ -708,6 +708,51 @@ class MUCD_Data_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test table copies recover when another request recreates a dropped table.
+	 */
+	public function test_db_copy_tables_retries_concurrent_table_creation() {
+		global $wpdb;
+
+		$from_site_id = self::factory()->blog->create();
+		$to_site_id   = self::factory()->blog->create();
+		$to_options   = $wpdb->get_blog_prefix($to_site_id) . 'options';
+		$injected     = false;
+		$created      = false;
+
+		update_blog_option($from_site_id, 'wu_concurrent_create_marker', 'copied-value');
+
+		$table_filter = static function ($copy, $table, $table_base_name) {
+			return 'options' === $table_base_name;
+		};
+		$query_filter = static function ($query) use (&$injected, &$created, $to_options, $wpdb) {
+			$create_query_prefix = 'CREATE TABLE `' . $to_options . '`';
+
+			if ( ! $injected && 0 === strpos($query, $create_query_prefix)) {
+				$injected = true;
+				$created  = $wpdb->query($query); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- Simulate a concurrent table initializer.
+			}
+
+			return $query;
+		};
+
+		add_filter('wu_mucd_should_copy_table', $table_filter, 10, 3);
+		add_filter('query', $query_filter);
+
+		try {
+			\MUCD_Data::db_copy_tables($from_site_id, $to_site_id);
+
+			$this->assertTrue($injected, 'The simulated concurrent table creation must run before the clone creates the table.');
+			$this->assertNotFalse($created, 'The concurrent request must create the destination table so the clone receives MySQL error 1050.');
+			$this->assertSame('copied-value', get_blog_option($to_site_id, 'wu_concurrent_create_marker'));
+		} finally {
+			remove_filter('query', $query_filter);
+			remove_filter('wu_mucd_should_copy_table', $table_filter, 10);
+			wpmu_delete_blog($from_site_id, true);
+			wpmu_delete_blog($to_site_id, true);
+		}
+	}
+
+	/**
 	 * Test runtime-only tables are excluded from template copies by default.
 	 */
 	public function test_should_copy_table_skips_runtime_tables() {
