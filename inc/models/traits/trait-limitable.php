@@ -70,7 +70,9 @@ trait Limitable {
 			$this->meta = [];
 		}
 
-		if (did_action('muplugins_loaded') === false) {
+		if (array_key_exists('wu_limitations', $this->meta)) {
+			$modules_data = $this->meta['wu_limitations'];
+		} elseif (did_action('muplugins_loaded') === false) {
 			$modules_data = $this->get_meta('wu_limitations', []);
 		} else {
 			$modules_data = Limitations::early_get_limitations($this->model, $this->get_id());
@@ -200,7 +202,7 @@ trait Limitable {
 	}
 
 	/**
-	 * Merges limitations on top of the module defaults.
+	 * Normalizes limitations to their effective runtime values.
 	 *
 	 * @since n.e.x.t
 	 *
@@ -209,7 +211,13 @@ trait Limitable {
 	 */
 	protected function normalize_limitations_baseline($limitations) {
 
-		return new Limitations(array_replace_recursive(Limitations::get_empty()->to_array(), $limitations->to_array()));
+		$normalized = [];
+
+		foreach (Limitations::repository() as $limitation_id => $class_name) {
+			$normalized[ $limitation_id ] = $limitations->{$limitation_id}->to_array();
+		}
+
+		return new Limitations($normalized);
 	}
 
 	/**

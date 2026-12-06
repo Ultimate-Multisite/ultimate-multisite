@@ -89,7 +89,12 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 
 		$plan = $this->create_saved_product();
 
-		$plan->update_meta('wu_limitations', ['sites' => ['enabled' => true, 'limit' => $sites]]);
+		$plan->update_meta('wu_limitations', [
+			'sites' => [
+				'enabled' => true,
+				'limit'   => $sites,
+			],
+		]);
 
 		return $plan;
 	}
@@ -136,10 +141,16 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 		$modules = [];
 
 		foreach (Limitations::get_empty()->to_array() as $id => $default) {
-			$modules[ $id ] = ['enabled' => (int) $default['enabled'], 'limit' => $default['limit']];
+			$modules[ $id ] = [
+				'enabled' => (int) $default['enabled'],
+				'limit'   => $default['limit'],
+			];
 		}
 
-		$modules['sites'] = ['enabled' => 1, 'limit' => 5];
+		$modules['sites'] = [
+			'enabled' => 1,
+			'limit'   => 5,
+		];
 
 		$this->submit_modules($modules);
 
@@ -159,10 +170,16 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 		$modules = [];
 
 		foreach (Limitations::get_empty()->to_array() as $id => $default) {
-			$modules[ $id ] = ['enabled' => (int) $default['enabled'], 'limit' => $default['limit']];
+			$modules[ $id ] = [
+				'enabled' => (int) $default['enabled'],
+				'limit'   => $default['limit'],
+			];
 		}
 
-		$modules['sites'] = ['enabled' => 1, 'limit' => 9];
+		$modules['sites'] = [
+			'enabled' => 1,
+			'limit'   => 9,
+		];
 
 		$this->submit_modules($modules);
 
@@ -181,7 +198,12 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 
 		$membership = $this->create_membership_on_plan($plan_a);
 
-		$membership->update_meta('wu_limitations', ['sites' => ['enabled' => true, 'limit' => 1]]);
+		$membership->update_meta('wu_limitations', [
+			'sites' => [
+				'enabled' => true,
+				'limit'   => 1,
+			],
+		]);
 
 		$cart = new \WP_Ultimo\Checkout\Cart(
 			[
@@ -191,6 +213,9 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 		);
 
 		$membership->swap($cart);
+
+		$this->assertEquals(20, $membership->get_limitations()->sites->get_limit());
+
 		$membership->save();
 
 		$fresh = wu_get_membership($membership->get_id());
@@ -198,10 +223,79 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 		$this->assertEquals(20, $fresh->get_limitations()->sites->get_limit());
 	}
 
+	public function test_scheduled_swap_preview_compares_against_new_plan(): void {
+
+		$plan_a = $this->create_plan_with_sites_limit(5);
+		$plan_b = $this->create_plan_with_sites_limit(20);
+
+		$membership = $this->create_membership_on_plan($plan_a);
+
+		$cart = new \WP_Ultimo\Checkout\Cart(
+			[
+				'cart_type' => 'upgrade',
+				'products'  => [$plan_b->get_id()],
+			]
+		);
+
+		$membership->swap($cart);
+
+		$modules = [];
+
+		foreach (Limitations::get_empty()->to_array() as $id => $default) {
+			$modules[ $id ] = [
+				'enabled' => (int) $default['enabled'],
+				'limit'   => $default['limit'],
+			];
+		}
+
+		$modules['sites'] = [
+			'enabled' => 1,
+			'limit'   => 20,
+		];
+
+		$this->submit_modules($modules);
+		$_REQUEST['preview-swap'] = 1;
+
+		$membership->handle_limitations();
+
+		$this->assertArrayNotHasKey('sites', $membership->meta['wu_limitations']);
+	}
+
+	public function test_disabling_sparse_inherited_limit_preserves_override(): void {
+
+		$plan       = $this->create_saved_product();
+		$membership = $this->create_membership_on_plan($plan);
+
+		$modules = [];
+
+		foreach (Limitations::get_empty()->to_array() as $id => $default) {
+			$modules[ $id ] = [
+				'enabled' => (int) $default['enabled'],
+				'limit'   => $default['limit'],
+			];
+		}
+
+		$modules['sites'] = [
+			'enabled' => 0,
+			'limit'   => 5,
+		];
+
+		$this->submit_modules($modules);
+
+		$membership->handle_limitations();
+
+		$this->assertFalse($membership->meta['wu_limitations']['sites']['enabled']);
+
+		$membership->save();
+
+		$fresh = wu_get_membership($membership->get_id());
+
+		$this->assertFalse($fresh->get_limitations()->sites->is_enabled());
+	}
+
 	public function tearDown(): void {
 
-		unset($_POST['modules'], $_REQUEST['modules']);
-
+		unset($_POST['modules'], $_REQUEST['modules'], $_REQUEST['preview-swap']);
 
 		$products = Product::get_all();
 

@@ -3082,9 +3082,9 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 	/**
 	 * Returns the limitations submitted values are compared against on save.
 	 *
-	 * When the plan is changed in the same request, the submitted form still
-	 * reflects the previous plan's limits, so we compare against those to avoid
-	 * storing the old plan's values as overrides of the new plan.
+	 * When the plan is changed in the same request, the submitted form usually
+	 * reflects the previous plan's limits. Scheduled-swap previews are rendered
+	 * after the swap, however, so those values use the new plan as their baseline.
 	 *
 	 * @since n.e.x.t
 	 * @return \WP_Ultimo\Objects\Limitations
@@ -3093,7 +3093,7 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 
 		$original = $this->get_id() ? $this->_get_original() : [];
 
-		if (empty($original) || ! isset($original['plan_id']) || absint($original['plan_id']) === absint($this->get_plan_id())) {
+		if (wu_request('preview-swap') || empty($original) || ! isset($original['plan_id']) || absint($original['plan_id']) === absint($this->get_plan_id())) {
 			return $this->normalize_limitations_baseline($this->get_limitations(true, true));
 		}
 
