@@ -252,6 +252,10 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 == Changelog ==
 
+= n.e.x.t =
+Version [n.e.x.t] - Released on 2026-XX-XX
+- New: Network admins can optionally enforce plan post-type and media limits for WordPress REST API requests.
+
 = 2.20.0 =
 Version [2.20.0] - Released on 2026-11-21
 - New: Domain mapping instructions cover root and www records, conflicting records, Cloudflare, and DNS and SSL propagation, and a new Recommended DNS Target setting with a %DNS_TARGET% placeholder sets the hostname customers point their domains to.
