@@ -1752,6 +1752,48 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	public function process_checkout($payment, $membership, $customer, $cart, $type) {}
 
 	/**
+	 * Apply a membership swap after Stripe confirms the payment.
+	 *
+	 * The payment meta marker prevents the synchronous checkout and webhook paths
+	 * from applying the same addon or plan change twice.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Payment    $payment The confirmed payment.
+	 * @param Membership $membership The membership being changed.
+	 * @param Cart       $cart The original checkout cart.
+	 * @return void
+	 * @throws \Exception When the membership change cannot be persisted.
+	 */
+	protected function apply_membership_swap_after_payment($payment, $membership, $cart) {
+		if ( ! is_a($cart, Cart::class) || $payment->get_meta('stripe_membership_swap_processed')) {
+			return;
+		}
+
+		$type = $cart->get_cart_type();
+
+		if ('upgrade' === $type || 'addon' === $type) {
+			$result = $membership->swap($cart);
+		} elseif ('downgrade' === $type) {
+			$result = $membership->schedule_swap($cart);
+		} else {
+			return;
+		}
+
+		if (is_wp_error($result)) {
+			throw new \Exception(esc_html($result->get_error_message()));
+		}
+
+		$result = $membership->save();
+
+		if (is_wp_error($result)) {
+			throw new \Exception(esc_html($result->get_error_message()));
+		}
+
+		$payment->update_meta('stripe_membership_swap_processed', true);
+	}
+
+	/**
 	 * Create a recurring subscription in Stripe.
 	 *
 	 * @param Membership    $membership The membership.
@@ -3149,10 +3191,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				}
 
 				$this->payment = $payment;
+				$cart          = $payment->get_meta('wu_original_cart');
+
+				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
 
 				if ('charge' === $payment_event->object && ! $subscription && $this->get_id() === 'stripe') {
-					$cart = $payment->get_meta('wu_original_cart');
-
 					$payment_intent_id = (string) $payment->get_meta('stripe_payment_intent_id');
 
 					// We handle setup intents from process_checkout.
@@ -4102,6 +4145,13 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			$gateway_payment_id = $is_setup_intent
 				? $intent->id
 				: ($intent->latest_charge ?? $intent->id);
+			$membership         = $payment->get_membership();
+
+			if ($membership) {
+				$cart = $payment->get_meta('wu_original_cart');
+
+				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
+			}
 
 			$payment->set_status(Payment_Status::COMPLETED);
 			$payment->set_gateway($this->get_id());
@@ -4109,8 +4159,6 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			$payment->save();
 
 			// Trigger payment processed
-			$membership = $payment->get_membership();
-
 			if ($membership) {
 				$this->trigger_payment_processed($payment, $membership);
 			}
