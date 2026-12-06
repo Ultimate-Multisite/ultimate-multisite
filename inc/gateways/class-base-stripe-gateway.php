@@ -2412,6 +2412,142 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Checks whether a paid Stripe invoice is a subscription renewal.
+	 *
+	 * The first invoice of a subscription (`subscription_create`) is recorded by
+	 * the checkout flow, and proration invoices belong to plan changes, so only
+	 * billing-cycle invoices create renewal payments from webhooks.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \Stripe\Invoice $invoice The Stripe invoice.
+	 * @return bool
+	 */
+	protected function is_subscription_renewal_invoice($invoice) {
+
+		/**
+		 * Filters the Stripe invoice billing reasons treated as membership renewals.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string[]        $billing_reasons The renewal billing reasons.
+		 * @param \Stripe\Invoice $invoice         The Stripe invoice.
+		 */
+		$billing_reasons = (array) apply_filters('wu_stripe_renewal_invoice_billing_reasons', ['subscription_cycle'], $invoice);
+
+		return in_array((string) ($invoice->billing_reason ?? ''), $billing_reasons, true);
+	}
+
+	/**
+	 * Resolves the ID of the charge that paid a Stripe invoice.
+	 *
+	 * Since Stripe API 2025-03-31.basil, invoices no longer expose `charge` and
+	 * charges no longer expose `invoice`; the link is the invoice's
+	 * InvoicePayment records.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \Stripe\Invoice $invoice The Stripe invoice.
+	 * @return string The charge ID, or an empty string when none can be resolved.
+	 */
+	protected function get_invoice_charge_id($invoice) {
+
+		$legacy_charge = $invoice->charge ?? null;
+
+		if (is_object($legacy_charge)) {
+			$legacy_charge = $legacy_charge->id ?? null;
+		}
+
+		if (is_string($legacy_charge) && '' !== $legacy_charge) {
+			return $legacy_charge;
+		}
+
+		if (empty($invoice->id)) {
+			return '';
+		}
+
+		try {
+			$invoice_payments = $this->get_stripe_client()->invoicePayments->all(['invoice' => $invoice->id]);
+
+			foreach ($invoice_payments->data as $invoice_payment) {
+				if ('paid' !== ($invoice_payment->status ?? '')) {
+					continue;
+				}
+
+				$payment_details = $invoice_payment->payment ?? null;
+
+				if (empty($payment_details)) {
+					continue;
+				}
+
+				if ('charge' === ($payment_details->type ?? '') && ! empty($payment_details->charge)) {
+					return is_object($payment_details->charge) ? (string) $payment_details->charge->id : (string) $payment_details->charge;
+				}
+
+				$payment_intent = $payment_details->payment_intent ?? null;
+
+				if (empty($payment_intent)) {
+					continue;
+				}
+
+				if (is_string($payment_intent)) {
+					$payment_intent = $this->get_stripe_client()->paymentIntents->retrieve($payment_intent);
+				}
+
+				$latest_charge = $payment_intent->latest_charge ?? null;
+
+				if (is_object($latest_charge)) {
+					$latest_charge = $latest_charge->id ?? null;
+				}
+
+				if (is_string($latest_charge) && '' !== $latest_charge) {
+					return $latest_charge;
+				}
+			}
+		} catch (\Throwable $e) {
+			wu_log_add('stripe', sprintf('Could not resolve the charge for invoice %s: %s', $invoice->id, $e->getMessage()));
+		}
+
+		return '';
+	}
+
+	/**
+	 * Builds Ultimate Multisite payment totals from a Stripe invoice.
+	 *
+	 * Supports both the Basil invoice shape (`total_taxes`) and the legacy
+	 * `tax` field.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \Stripe\Invoice $invoice The Stripe invoice.
+	 * @return array{total: float, subtotal: float, tax_total: float}
+	 */
+	protected function get_payment_totals_from_invoice($invoice) {
+
+		$multiplier = wu_stripe_get_currency_multiplier(strtoupper((string) ($invoice->currency ?? 'USD')));
+
+		$tax_amount = 0;
+
+		if ( ! empty($invoice->total_taxes)) {
+			foreach ($invoice->total_taxes as $total_tax) {
+				$tax_amount += (int) ($total_tax->amount ?? 0);
+			}
+		} elseif (isset($invoice->tax)) {
+			$tax_amount = (int) $invoice->tax;
+		}
+
+		$total = (int) ($invoice->total ?? 0);
+
+		$subtotal = isset($invoice->total_excluding_tax) ? (int) $invoice->total_excluding_tax : $total - $tax_amount;
+
+		return [
+			'total'     => $total / $multiplier,
+			'subtotal'  => $subtotal / $multiplier,
+			'tax_total' => $tax_amount / $multiplier,
+		];
+	}
+
+	/**
 	 * Saves a payment method to a customer on Stripe.
 	 *
 	 * @since 2.0.0
@@ -3043,15 +3179,8 @@ class Base_Stripe_Gateway extends Base_Gateway {
 					* Subscription payment received.
 					*/
 				} else {
-					$invoice_currency                   = strtoupper($invoice->currency ?? 'USD');
-					$payment_data['total']              = $invoice->total / wu_stripe_get_currency_multiplier($invoice_currency);
-					$payment_data['subtotal']           = ($invoice->total_excluding_tax / wu_stripe_get_currency_multiplier($invoice_currency)) - $payment_data['discount_total'];
-					$payment_data['tax_total']          = $invoice->tax / wu_stripe_get_currency_multiplier($invoice_currency);
+					$payment_data                       = array_merge($payment_data, $this->get_payment_totals_from_invoice($invoice));
 					$payment_data['gateway_payment_id'] = $payment_event->id;
-
-					if ( ! empty($payment_event->discount)) {
-						$payment_data['discount_code'] = $payment_event->discount->coupon_id;
-					}
 				}
 			}
 
@@ -3062,7 +3191,32 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			 */
 			$gateway_payment_id = $payment_event->id;
 
+			/*
+			 * Since Stripe API 2025-03-31.basil, charges no longer reference their
+			 * invoice, so subscription renewals can only be recognised from the paid
+			 * invoice. Record those payments with the charge ID when it can be
+			 * resolved (matching payments recorded at checkout), falling back to the
+			 * invoice ID, and look up both to avoid duplicates.
+			 */
+			$is_renewal_invoice = false;
+
+			if ('invoice.payment_succeeded' === $event->type && ! empty($subscription) && ! empty($invoice)) {
+				$is_renewal_invoice = $this->is_subscription_renewal_invoice($invoice);
+
+				$charge_id = $this->get_invoice_charge_id($invoice);
+
+				if ('' !== $charge_id) {
+					$gateway_payment_id = $charge_id;
+				}
+
+				$payment_data['gateway_payment_id'] = $gateway_payment_id;
+			}
+
 			$payment = wu_get_payment_by('gateway_payment_id', $gateway_payment_id);
+
+			if ( ! $payment && $gateway_payment_id !== $payment_event->id) {
+				$payment = wu_get_payment_by('gateway_payment_id', $payment_event->id);
+			}
 
 			$expiration = false;
 
@@ -3118,11 +3272,20 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				if ( ! empty($pending_payment)) {
 					/*
 					 * Completing a pending payment.
+					 * Keep a gateway reference recorded at checkout.
 					 */
+					if ('' !== (string) $pending_payment->get_gateway_payment_id()) {
+						unset($payment_data['gateway_payment_id']);
+					}
+
 					$pending_payment->attributes($payment_data);
 
 					$payment = $pending_payment;
-				} elseif ('charge.succeeded' === $event->type) {
+				} elseif ('charge.succeeded' === $event->type || $is_renewal_invoice) {
+					if ($is_renewal_invoice) {
+						$payment_data = array_merge($payment_data, $this->get_payment_totals_from_invoice($invoice));
+					}
+
 					/**
 					 * These must be retrieved after the status
 					 * is set to active in order for upgrades to work properly
