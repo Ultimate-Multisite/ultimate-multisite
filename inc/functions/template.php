@@ -59,6 +59,7 @@ function wu_get_template($view, $args = [], $default_view = false) {
 			'emails',
 			'forms',
 			'checkout',
+			'site-lock',
 		]
 	);
 

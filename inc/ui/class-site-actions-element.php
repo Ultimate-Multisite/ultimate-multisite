@@ -379,6 +379,21 @@ class Site_Actions_Element extends Base_Element {
 
 		$actions = [];
 
+		if (wu_membership_can_be_renewed($this->membership)) {
+			$actions['resubscribe_membership'] = [
+				'label'        => __('Resubscribe', 'ultimate-multisite'),
+				'icon_classes' => 'dashicons-wu-refresh wu-align-middle',
+				'classes'      => 'wubox wu-text-green-600',
+				'href'         => wu_get_form_url(
+					'resubscribe_membership',
+					[
+						'membership'   => $this->membership->get_hash(),
+						'redirect_url' => $this->get_encoded_current_url(),
+					]
+				),
+			];
+		}
+
 		$all_blogs = get_blogs_of_user(get_current_user_id());
 
 		$is_template_switching_enabled = wu_get_setting('allow_template_switching', true);
@@ -500,7 +515,11 @@ class Site_Actions_Element extends Base_Element {
 			);
 		}
 
-		if ($this->membership && $this->membership->is_recurring() && $this->membership->get_status() !== Membership_Status::CANCELLED) {
+		/*
+		 * A lapsed membership (expired, cancelled, on hold) has nothing left to
+		 * cancel; its customer is offered to resubscribe instead.
+		 */
+		if ($this->membership && $this->membership->is_recurring() && ! wu_membership_can_be_renewed($this->membership)) {
 			$actions = array_merge(
 				[
 					'cancel_membership' => [
@@ -509,26 +528,6 @@ class Site_Actions_Element extends Base_Element {
 						'classes'      => 'wubox wu-text-red-500',
 						'href'         => wu_get_form_url(
 							'cancel_membership',
-							[
-								'membership'   => $this->membership->get_hash(),
-								'redirect_url' => $this->get_encoded_current_url(),
-							]
-						),
-					],
-				],
-				$actions
-			);
-		}
-
-		if ($this->membership && $this->membership->get_status() === Membership_Status::CANCELLED) {
-			$actions = array_merge(
-				[
-					'resubscribe_membership' => [
-						'label'        => __('Resubscribe', 'ultimate-multisite'),
-						'icon_classes' => 'dashicons-wu-refresh wu-align-middle',
-						'classes'      => 'wubox wu-text-green-600',
-						'href'         => wu_get_form_url(
-							'resubscribe_membership',
 							[
 								'membership'   => $this->membership->get_hash(),
 								'redirect_url' => $this->get_encoded_current_url(),
