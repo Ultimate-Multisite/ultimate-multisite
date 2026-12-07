@@ -306,6 +306,8 @@ class SSO {
 
 		add_action('init', [$this, 'handle_cookie_less_sso_token'], 4);
 
+		add_action('init', [$this, 'handle_main_site_sso_logout_return'], 5);
+
 		add_action('init', [$this, 'convert_bearer_into_auth_cookies']);
 
 		add_filter('removable_query_args', [$this, 'add_sso_removable_query_args']);
@@ -869,6 +871,44 @@ class SSO {
 
 		$this->set_sso_denied_cookie();
 		$this->send_sso_logout_response($response_type, 200, 'logged-out');
+	}
+
+	/**
+	 * Clear the main SSO session when a customer-site logout lands on the main site.
+	 *
+	 * Customer-site logouts carry a logout token to the logged-out page, where
+	 * a script calls the main-site logout endpoint. When that page is on the
+	 * main site itself (for example the network login page served from the
+	 * main site's mapped domain), the script is never enqueued, so the main
+	 * session would survive the logout. The main site is the SSO server, so
+	 * it consumes the token directly instead.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function handle_main_site_sso_logout_return(): void {
+
+		if ( ! is_main_site() || ! $this->input('wu_sso_logout')) {
+			return;
+		}
+
+		$token = $this->input('wu_sso_logout_token', '');
+
+		if ( ! is_string($token) || '' === $token) {
+			return;
+		}
+
+		$result = $this->validate_sso_logout_token($token);
+
+		if ( ! is_wp_error($result) && get_current_user_id() === (int) $result['user_id']) {
+			wp_logout();
+			delete_site_transient('wu_sso_logout_' . $result['jti']);
+		}
+
+		nocache_headers();
+
+		wp_safe_redirect(remove_query_arg(['wu_sso_logout', 'wu_sso_logout_token'], $this->get_current_url()), 302, 'WP-Ultimo-SSO');
+		exit;
 	}
 
 	/**

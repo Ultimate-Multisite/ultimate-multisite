@@ -1421,6 +1421,38 @@ class SSO_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A customer-site logout that lands on a main-site page clears the main
+	 * SSO session there, since no logout script runs on the main site.
+	 */
+	public function test_main_site_logout_return_clears_main_session(): void {
+		$user_id  = self::factory()->user->create();
+		$sso      = SSO::get_instance();
+		$generate = new \ReflectionMethod($sso, 'generate_sso_logout_token');
+
+		$generate->setAccessible(true);
+		wp_set_current_user($user_id);
+
+		$token = $generate->invoke($sso, $user_id);
+
+		[$redirect_url] = $this->run_as_request(
+			wp_parse_url(home_url(), PHP_URL_HOST),
+			'/login/?loggedout=true&wu_sso_logout=1&wu_sso_logout_token=' . $token,
+			[
+				'loggedout'           => 'true',
+				'wu_sso_logout'       => '1',
+				'wu_sso_logout_token' => $token,
+			],
+			static function (SSO $sso) {
+				$sso->handle_main_site_sso_logout_return();
+			}
+		);
+
+		$this->assertSame(0, get_current_user_id(), 'The main-site session must be cleared.');
+		$this->assertNotSame('', $redirect_url);
+		$this->assertStringNotContainsString('wu_sso_logout_token', $redirect_url);
+	}
+
+	/**
 	 * Test handle_requests normalizes sso-grant URLs before dispatching.
 	 */
 	public function test_handle_requests_source_normalizes_sso_grant_to_server_action(): void {
