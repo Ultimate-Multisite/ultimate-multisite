@@ -133,24 +133,32 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 		$_REQUEST['modules'] = $modules;
 	}
 
+	/**
+	 * Builds the module values the edit form would display (and re-submit unchanged).
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 */
+	protected function get_form_modules($membership): array {
+
+		$effective = $membership->get_limitations();
+		$modules   = [];
+
+		foreach (array_keys(Limitations::repository()) as $id) {
+			$modules[ $id ] = [
+				'enabled' => (int) $effective->{$id}->is_enabled(),
+				'limit'   => $effective->{$id}->get_limit(),
+			];
+		}
+
+		return $modules;
+	}
+
 	public function test_saving_unchanged_limits_stores_no_overrides(): void {
 
 		$plan       = $this->create_plan_with_sites_limit(5);
 		$membership = $this->create_membership_on_plan($plan);
 
-		$modules = [];
-
-		foreach (Limitations::get_empty()->to_array() as $id => $default) {
-			$modules[ $id ] = [
-				'enabled' => (int) $default['enabled'],
-				'limit'   => $default['limit'],
-			];
-		}
-
-		$modules['sites'] = [
-			'enabled' => 1,
-			'limit'   => 5,
-		];
+		$modules = $this->get_form_modules($membership);
 
 		$this->submit_modules($modules);
 
@@ -167,19 +175,9 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 		$plan       = $this->create_plan_with_sites_limit(5);
 		$membership = $this->create_membership_on_plan($plan);
 
-		$modules = [];
+		$modules = $this->get_form_modules($membership);
 
-		foreach (Limitations::get_empty()->to_array() as $id => $default) {
-			$modules[ $id ] = [
-				'enabled' => (int) $default['enabled'],
-				'limit'   => $default['limit'],
-			];
-		}
-
-		$modules['sites'] = [
-			'enabled' => 1,
-			'limit'   => 9,
-		];
+		$modules['sites']['limit'] = 9;
 
 		$this->submit_modules($modules);
 
