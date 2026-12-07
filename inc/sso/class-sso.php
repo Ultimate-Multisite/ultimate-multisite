@@ -1717,14 +1717,26 @@ class SSO {
 		$host    = strtolower((string) wp_parse_url($admin_url, PHP_URL_HOST));
 		$site_id = '' !== $host ? $this->get_site_id_for_sso_host($host) : 0;
 
-		if ($site_id <= 0 || is_main_site($site_id)) {
+		$site = $site_id > 0 && ! is_main_site($site_id) ? get_site($site_id) : null;
+
+		if ( ! $site instanceof \WP_Site) {
 			return '';
 		}
 
-		$network_url  = wu_restore_original_url($admin_url, $site_id);
+		/*
+		 * Build the URL from the site's network domain and path, keeping the
+		 * requested dashboard path and query. Mapped domains (primary,
+		 * secondary or www) serve the site at their root, so the requested
+		 * path is relative to the site's network path.
+		 */
+		$path  = ltrim((string) wp_parse_url($admin_url, PHP_URL_PATH), '/');
+		$query = (string) wp_parse_url($admin_url, PHP_URL_QUERY);
+
+		$network_url  = set_url_scheme('http://' . $site->domain . trailingslashit($site->path) . $path);
+		$network_url .= '' !== $query ? '?' . $query : '';
 		$network_host = strtolower((string) wp_parse_url($network_url, PHP_URL_HOST));
 
-		if ($network_url === $admin_url || '' === $network_host || $network_host === $host) {
+		if ('' === $network_host || $network_host === $host) {
 			return '';
 		}
 

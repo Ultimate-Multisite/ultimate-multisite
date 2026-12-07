@@ -1322,23 +1322,53 @@ class SSO_Test extends \WP_UnitTestCase {
 		$sso                = SSO::get_instance();
 		$method             = new \ReflectionMethod($sso, 'get_network_address_admin_sso_url');
 
+		$secondary_name = 'sso-fallback-alias.example.net';
+		$secondary      = wu_create_domain(
+			[
+				'blog_id'        => $blog_id,
+				'domain'         => $secondary_name,
+				'active'         => true,
+				'primary_domain' => false,
+				'secure'         => true,
+				'stage'          => \WP_Ultimo\Database\Domains\Domain_Stage::DONE,
+			]
+		);
+
+		if (is_wp_error($secondary)) {
+			$this->markTestSkipped('Could not create secondary mapped domain fixture.');
+		}
+
+		wp_cache_delete('domain:' . $secondary_name, 'domain_mappings');
+		wp_cache_delete('domain:www.' . $secondary_name, 'domain_mappings');
+
 		$method->setAccessible(true);
 		grant_super_admin($user_id);
 
 		try {
-			$fallback  = $method->invoke($sso, 'https://' . $domain_name . '/wp-admin/edit.php', $user_id);
+			$targets   = [
+				'primary'   => $method->invoke($sso, 'https://' . $domain_name . '/wp-admin/edit.php?post_type=page', $user_id),
+				'secondary' => $method->invoke($sso, 'https://' . $secondary_name . '/wp-admin/edit.php?post_type=page', $user_id),
+				'www'       => $method->invoke($sso, 'https://www.' . $domain_name . '/wp-admin/edit.php?post_type=page', $user_id),
+			];
 			$front_end = $method->invoke($sso, 'https://' . $domain_name . '/about/', $user_id);
 		} finally {
 			revoke_super_admin($user_id);
+			$secondary->delete();
 			$domain->delete();
 			wp_cache_delete('domain:' . $domain_name, 'domain_mappings');
+			wp_cache_delete('domain:' . $secondary_name, 'domain_mappings');
 		}
 
-		$site = get_site($blog_id);
+		$site     = get_site($blog_id);
+		$expected = untrailingslashit($site->path) . '/wp-admin/edit.php';
 
-		$this->assertNotSame('', $fallback);
-		$this->assertSame($site->domain, wp_parse_url($fallback, PHP_URL_HOST));
-		$this->assertStringContainsString(untrailingslashit($site->path) . '/wp-admin/edit.php', $fallback);
+		foreach ($targets as $kind => $fallback) {
+			$this->assertNotSame('', $fallback, "{$kind} mapped target must get a fallback.");
+			$this->assertSame($site->domain, wp_parse_url($fallback, PHP_URL_HOST), "{$kind} fallback must use the network domain.");
+			$this->assertSame($expected, wp_parse_url($fallback, PHP_URL_PATH), "{$kind} fallback must keep the dashboard path.");
+			$this->assertSame('post_type=page', wp_parse_url($fallback, PHP_URL_QUERY), "{$kind} fallback must keep the query.");
+		}
+
 		$this->assertSame('', $front_end, 'Only admin targets get the network-address fallback.');
 	}
 
