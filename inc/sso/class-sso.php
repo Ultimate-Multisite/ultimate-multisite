@@ -592,17 +592,6 @@ class SSO {
 
 		$return_type = wp_is_jsonp_request() ? 'jsonp' : 'redirect';
 
-		/*
-		 * A mapped host does not turn the network main site into an SSO broker.
-		 * Routing these requests to handle_server() makes an anonymous denial
-		 * bounce back to the same host, where it is treated as a fresh server
-		 * request and loops forever. End the round trip on this host instead.
-		 */
-		if (is_main_site() && ! wu_is_same_domain()) {
-			$this->handle_mapped_main_site_request($return_type);
-			return;
-		}
-
 		$action = (string) preg_replace('/-grant\/?$/', '', $action);
 
 		$action = str_replace($this->get_url_path(), 'sso', $action);
@@ -618,55 +607,6 @@ class SSO {
 		} else {
 			do_action("wu_sso_handle_{$action}", $return_type, $this);
 		}
-	}
-
-	/**
-	 * End an SSO request received on a mapped host for the network main site.
-	 *
-	 * The canonical main-site host remains the SSO server. A mapped host cannot
-	 * broker against itself, so mark this attempt as denied and return the visitor
-	 * to a clean page on the mapped host without another server round trip.
-	 *
-	 * @since n.e.x.t
-	 *
-	 * @param string $response_type Redirect or jsonp.
-	 * @return void
-	 */
-	private function handle_mapped_main_site_request(string $response_type): void {
-
-		nocache_headers();
-		$this->set_sso_denied_cookie();
-
-		if ('jsonp' === $response_type) {
-			header('Content-Type: application/javascript; charset=utf-8');
-			printf('wu.sso(%s, %d);', wp_json_encode(['code' => 0]), 200);
-			status_header(200);
-			exit;
-		}
-
-		$redirect_to = (string) $this->input('redirect_to', '');
-
-		if ('' !== $redirect_to && $this->is_admin_redirect_url($redirect_to)) {
-			$return_url = wp_login_url($redirect_to, true);
-		} else {
-			$return_url = (string) $this->input('return_url', get_home_url());
-
-			if ($this->is_sso_handoff_url($return_url)) {
-				$return_url = get_home_url();
-			}
-		}
-
-		$return_url = remove_query_arg(
-			[
-				$this->get_url_path(),
-				$this->get_url_path() . '_verify',
-				'return_url',
-			],
-			$return_url
-		);
-
-		wp_safe_redirect($return_url, 302, 'WP-Ultimo-SSO');
-		exit;
 	}
 
 	/**
@@ -776,6 +716,16 @@ class SSO {
 	 * @return void
 	 */
 	private function redirect_with_sso_denial(string $broker_url): void {
+		/*
+		 * Nothing on the SSO server consumes a denial. When the "broker" is
+		 * this host (the main site served from a mapped domain, or a bounced
+		 * denial landing back here), the redirect would be handled as a fresh
+		 * server request and loop /sso <-> ?sso_verify=invalid forever (#2195).
+		 * End the round trip here instead.
+		 */
+		if ($this->is_current_host_url($broker_url)) {
+			$this->finish_local_sso_denial($broker_url);
+		}
 
 		$denial_args = [
 			'sso_verify' => 'invalid',
@@ -832,10 +782,19 @@ class SSO {
 
 		/*
 		 * No token was attached to a cross-domain target: the SSO policy
-		 * refused this user on that host. Deny like an anonymous visitor so
+		 * refused this user on that host. A network admin heading to a customer
+		 * dashboard is sent to the same dashboard on the network address, where
+		 * the policy allows SSO. Otherwise deny like an anonymous visitor so
 		 * the broker stops retrying, instead of looping back here.
 		 */
 		if ($url === $return_url && $this->is_cross_domain_url($return_url)) {
+			$fallback_url = $this->get_network_address_admin_sso_url($redirect_to, get_current_user_id());
+
+			if ('' !== $fallback_url) {
+				wp_safe_redirect($fallback_url, 303, 'WP-Ultimo-SSO');
+				exit;
+			}
+
 			$this->redirect_with_sso_denial((string) ($this->input('return_url', '') ?: $return_url));
 		}
 
@@ -1663,10 +1622,181 @@ class SSO {
 		}
 
 		// Generate token and redirect to subsite.
+		$redirect_to  = $this->get_sso_redirect_to($return_url);
 		$redirect_url = $this->add_cookie_less_sso_token($return_url, get_current_user_id());
-		$redirect_url = add_query_arg('redirect_to', $this->get_sso_redirect_to($return_url), $redirect_url);
+
+		/*
+		 * The policy refused a token for this user on that host (a network
+		 * admin on a customer domain, GHSA-qh2w-5cww-9wxr). Sending them back
+		 * to a protected admin page would only bounce them here again, forever:
+		 * the customer domain redirects to this login page, which redirects
+		 * back. Use the network-address dashboard instead, or stop and explain.
+		 */
+		if ($redirect_url === $return_url && $this->is_admin_redirect_url($redirect_to)) {
+			$fallback_url = $this->get_network_address_admin_sso_url($redirect_to, get_current_user_id());
+
+			if ('' !== $fallback_url) {
+				wp_safe_redirect($fallback_url, 302, 'WP-Ultimo-SSO');
+				exit;
+			}
+
+			$this->die_sso_refused_for_host($redirect_to);
+		}
+
+		$redirect_url = add_query_arg('redirect_to', $redirect_to, $redirect_url);
 
 		wp_safe_redirect($redirect_url, 302, 'WP-Ultimo-SSO');
+		exit;
+	}
+
+	/**
+	 * Build an SSO URL for a customer dashboard on the site's network address.
+	 *
+	 * Cookie-less SSO tokens are never issued to network administrators on
+	 * customer-controlled mapped domains (GHSA-qh2w-5cww-9wxr). The same
+	 * dashboard is reachable on the site's original network address, which the
+	 * network owner controls, unless admin access is forced onto the mapped
+	 * domain.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $admin_url Admin URL on the mapped domain.
+	 * @param int    $user_id   User being signed in.
+	 * @return string SSO URL on the network address, or an empty string when unavailable.
+	 */
+	private function get_network_address_admin_sso_url(string $admin_url, int $user_id): string {
+
+		if ($user_id <= 0 || '' === $admin_url || ! $this->is_admin_redirect_url($admin_url)) {
+			return '';
+		}
+
+		if ('force_map' === wu_get_setting('force_admin_redirect', 'both')) {
+			return '';
+		}
+
+		$host    = strtolower((string) wp_parse_url($admin_url, PHP_URL_HOST));
+		$site_id = '' !== $host ? $this->get_site_id_for_sso_host($host) : 0;
+
+		if ($site_id <= 0 || is_main_site($site_id)) {
+			return '';
+		}
+
+		$network_url  = wu_restore_original_url($admin_url, $site_id);
+		$network_host = strtolower((string) wp_parse_url($network_url, PHP_URL_HOST));
+
+		if ($network_url === $admin_url || '' === $network_host || $network_host === $host) {
+			return '';
+		}
+
+		// Same host as the SSO server: the current session already applies there.
+		if ( ! $this->is_cross_domain_url($network_url)) {
+			return $network_url;
+		}
+
+		$sso_url = $this->add_cookie_less_sso_token($network_url, $user_id);
+
+		if ($sso_url === $network_url) {
+			return '';
+		}
+
+		return add_query_arg('redirect_to', $network_url, $sso_url);
+	}
+
+	/**
+	 * Stop an SSO login that the cookie-less token policy refused.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $target_url URL the user was trying to reach.
+	 * @return void
+	 */
+	private function die_sso_refused_for_host(string $target_url): void {
+
+		$host        = (string) wp_parse_url($target_url, PHP_URL_HOST);
+		$can_network = current_user_can('manage_network');
+
+		wp_die(
+			esc_html(
+				sprintf(
+					// translators: %s is the domain the user tried to sign in to.
+					__('For security reasons, this account cannot sign in to %s with single sign-on.', 'ultimate-multisite'),
+					$host
+				)
+			),
+			esc_html__('Single sign-on not available', 'ultimate-multisite'),
+			[
+				'response'  => 403,
+				'link_url'  => esc_url($can_network ? network_admin_url('sites.php') : home_url('/')),
+				'link_text' => $can_network ? esc_html__('Go to Network Admin', 'ultimate-multisite') : esc_html__('Go back', 'ultimate-multisite'),
+			]
+		);
+	}
+
+	/**
+	 * Check whether a URL points at the host serving the current request.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $url URL to check.
+	 * @return bool
+	 */
+	private function is_current_host_url(string $url): bool {
+
+		$host         = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
+		$port         = (int) wp_parse_url($url, PHP_URL_PORT);
+		$current_url  = $this->get_current_url();
+		$current_host = strtolower((string) wp_parse_url($current_url, PHP_URL_HOST));
+		$current_port = (int) wp_parse_url($current_url, PHP_URL_PORT);
+
+		return '' !== $host && $host === $current_host && $port === $current_port;
+	}
+
+	/**
+	 * End a denied SSO round trip on the SSO server's own host.
+	 *
+	 * Sets the denial cookie on this host, then sends the visitor once to the
+	 * clean target page (or the login form for admin targets).
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $return_url URL the denial would have bounced to.
+	 * @return void
+	 */
+	private function finish_local_sso_denial(string $return_url): void {
+
+		nocache_headers();
+		$this->set_sso_denied_cookie();
+
+		$sso_path    = $this->get_url_path();
+		$redirect_to = (string) $this->input('redirect_to', '');
+
+		if ('' !== $redirect_to && $this->is_admin_redirect_url($redirect_to)) {
+			wp_safe_redirect(wp_login_url($redirect_to), 302, 'WP-Ultimo-SSO');
+			exit;
+		}
+
+		// A local /sso handoff URL carries the real page in its return_url.
+		if ($this->is_sso_handoff_url($return_url)) {
+			$query = (string) wp_parse_url($return_url, PHP_URL_QUERY);
+			$args  = [];
+
+			parse_str($query, $args);
+
+			$nested     = isset($args['return_url']) ? esc_url_raw((string) $args['return_url']) : '';
+			$return_url = ('' !== $nested && ! $this->is_sso_handoff_url($nested)) ? $nested : home_url('/');
+		}
+
+		$return_url = remove_query_arg(
+			[
+				$sso_path,
+				"{$sso_path}-grant",
+				"{$sso_path}_verify",
+				'return_url',
+			],
+			$return_url
+		);
+
+		wp_safe_redirect($return_url, 302, 'WP-Ultimo-SSO');
 		exit;
 	}
 
