@@ -2065,7 +2065,16 @@ class SSO_Coverage_Test extends \WP_UnitTestCase {
 	public function test_handle_server_redirects_anonymous_request_with_invalid_verify(): void {
 		$sso = SSO::get_instance();
 
-		$_REQUEST['return_url'] = home_url('/page');
+		// A broker on another host; same-host denials end locally (GH#2195).
+		$_REQUEST['return_url'] = 'https://customer.example.com/page';
+
+		add_filter(
+			'allowed_redirect_hosts',
+			static function ($hosts) {
+				$hosts[] = 'customer.example.com';
+				return $hosts;
+			}
+		);
 
 		// Use wp_redirect filter to throw an exception before exit().
 		$redirect_url = null;
