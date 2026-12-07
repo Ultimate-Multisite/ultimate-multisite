@@ -1076,6 +1076,91 @@ class SSO_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test mapped main-site SSO requests terminate with a clean redirect.
+	 *
+	 * @dataProvider mapped_main_site_sso_request_provider
+	 */
+	public function test_handle_requests_terminates_sso_on_mapped_main_site(string $request_uri, array $request): void {
+		global $current_site;
+
+		$this->assertTrue(is_main_site(), 'Test expects to run on the main site');
+
+		$sso = SSO::get_instance();
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Restored verbatim after the test.
+		$original_host = $_SERVER['HTTP_HOST'] ?? null;
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Restored verbatim after the test.
+		$original_request_uri = $_SERVER['REQUEST_URI'] ?? null;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Test fixture preserves the request superglobal.
+		$original_request        = $_REQUEST;
+		$determine_user_priority = has_filter('determine_current_user', [$sso, 'determine_current_user']);
+
+		$_SERVER['HTTP_HOST']   = 'mapped-' . $current_site->domain;
+		$_SERVER['REQUEST_URI'] = $request_uri;
+		$_REQUEST               = $request;
+
+		$redirect_url    = '';
+		$redirect_status = 0;
+		$redirect_filter = static function ($location, $status) use (&$redirect_url, &$redirect_status) {
+			$redirect_url    = esc_url_raw($location);
+			$redirect_status = (int) $status;
+			throw new \RuntimeException('Redirect intercepted.');
+		};
+
+		add_filter('wp_redirect', $redirect_filter, 10, 2);
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- The WP test bootstrap sends output before this header-path test runs.
+		set_error_handler(
+			static function (int $severity, string $message): bool {
+				return E_WARNING === $severity && str_contains($message, 'Cannot modify header information');
+			}
+		);
+
+		try {
+			$sso->handle_requests();
+			$this->fail('Mapped main-site SSO requests must redirect to a clean URL.');
+		} catch (\RuntimeException $exception) {
+			$this->assertSame('Redirect intercepted.', $exception->getMessage());
+		} finally {
+			restore_error_handler();
+			remove_filter('wp_redirect', $redirect_filter, 10);
+
+			if (false !== $determine_user_priority) {
+				add_filter('determine_current_user', [$sso, 'determine_current_user'], $determine_user_priority);
+			}
+
+			$_REQUEST = $original_request;
+
+			if (null === $original_host) {
+				unset($_SERVER['HTTP_HOST']);
+			} else {
+				$_SERVER['HTTP_HOST'] = $original_host;
+			}
+
+			if (null === $original_request_uri) {
+				unset($_SERVER['REQUEST_URI']);
+			} else {
+				$_SERVER['REQUEST_URI'] = $original_request_uri;
+			}
+		}
+
+		$denied_cookie = isset($_COOKIE['wu_sso_denied']) ? sanitize_text_field(wp_unslash($_COOKIE['wu_sso_denied'])) : '';
+
+		$this->assertSame(302, $redirect_status);
+		$this->assertSame('1', $denied_cookie);
+		$this->assertStringNotContainsString('/sso', (string) wp_parse_url($redirect_url, PHP_URL_PATH));
+		$this->assertStringNotContainsString('sso_verify', $redirect_url);
+	}
+
+	/**
+	 * Provide mapped main-site SSO routes that previously looped.
+	 */
+	public function mapped_main_site_sso_request_provider(): array {
+		return [
+			'sso endpoint'  => ['/sso', []],
+			'denial bounce' => ['/?sso_verify=invalid', ['sso_verify' => 'invalid']],
+		];
+	}
+
+	/**
 	 * Test handle_requests normalizes sso-grant URLs before dispatching.
 	 */
 	public function test_handle_requests_source_normalizes_sso_grant_to_server_action(): void {
@@ -1353,29 +1438,30 @@ class SSO_Test extends \WP_UnitTestCase {
 	 * Verify that all JSONP branches set the
 	 * Content-Type: application/javascript header.
 	 *
-	 * There are six JSONP response paths:
+	 * There are seven JSONP response paths:
 	 * 1. handle_server JSONP success/error response
-	 * 2. handle_broker JSONP denial for crawlers
-	 * 3. handle_broker JSONP error for unattached broker
-	 * 4. handle_broker JSONP "nothing to see here" for attached broker
-	 * 5. handle_main_site_logged_in_user JSONP success response
-	 * 6. send_sso_logout_response background logout response
+	 * 2. handle_mapped_main_site_request terminal denial response
+	 * 3. handle_broker JSONP denial for crawlers
+	 * 4. handle_broker JSONP error for unattached broker
+	 * 5. handle_broker JSONP "nothing to see here" for attached broker
+	 * 6. handle_main_site_logged_in_user JSONP success response
+	 * 7. send_sso_logout_response background logout response
 	 */
 	public function test_handle_broker_source_sets_javascript_content_type_for_jsonp(): void {
 		$source = file_get_contents(
 			dirname(__DIR__, 3) . '/inc/sso/class-sso.php'
 		);
 
-		// There should be six JSONP blocks with the header.
+		// There should be seven JSONP blocks with the header.
 		$count = preg_match_all(
 			"/header\(\s*'Content-Type:\s*application\/javascript;\s*charset=utf-8'\s*\)/",
 			$source
 		);
 
 		$this->assertSame(
-			6,
+			7,
 			$count,
-			'All six JSONP response paths must set the Content-Type header'
+			'All seven JSONP response paths must set the Content-Type header'
 		);
 	}
 

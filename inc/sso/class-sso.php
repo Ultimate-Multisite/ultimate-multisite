@@ -592,6 +592,17 @@ class SSO {
 
 		$return_type = wp_is_jsonp_request() ? 'jsonp' : 'redirect';
 
+		/*
+		 * A mapped host does not turn the network main site into an SSO broker.
+		 * Routing these requests to handle_server() makes an anonymous denial
+		 * bounce back to the same host, where it is treated as a fresh server
+		 * request and loops forever. End the round trip on this host instead.
+		 */
+		if (is_main_site() && ! wu_is_same_domain()) {
+			$this->handle_mapped_main_site_request($return_type);
+			return;
+		}
+
 		$action = (string) preg_replace('/-grant\/?$/', '', $action);
 
 		$action = str_replace($this->get_url_path(), 'sso', $action);
@@ -607,6 +618,55 @@ class SSO {
 		} else {
 			do_action("wu_sso_handle_{$action}", $return_type, $this);
 		}
+	}
+
+	/**
+	 * End an SSO request received on a mapped host for the network main site.
+	 *
+	 * The canonical main-site host remains the SSO server. A mapped host cannot
+	 * broker against itself, so mark this attempt as denied and return the visitor
+	 * to a clean page on the mapped host without another server round trip.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $response_type Redirect or jsonp.
+	 * @return void
+	 */
+	private function handle_mapped_main_site_request(string $response_type): void {
+
+		nocache_headers();
+		$this->set_sso_denied_cookie();
+
+		if ('jsonp' === $response_type) {
+			header('Content-Type: application/javascript; charset=utf-8');
+			printf('wu.sso(%s, %d);', wp_json_encode(['code' => 0]), 200);
+			status_header(200);
+			exit;
+		}
+
+		$redirect_to = (string) $this->input('redirect_to', '');
+
+		if ('' !== $redirect_to && $this->is_admin_redirect_url($redirect_to)) {
+			$return_url = wp_login_url($redirect_to, true);
+		} else {
+			$return_url = (string) $this->input('return_url', get_home_url());
+
+			if ($this->is_sso_handoff_url($return_url)) {
+				$return_url = get_home_url();
+			}
+		}
+
+		$return_url = remove_query_arg(
+			[
+				$this->get_url_path(),
+				$this->get_url_path() . '_verify',
+				'return_url',
+			],
+			$return_url
+		);
+
+		wp_safe_redirect($return_url, 302, 'WP-Ultimo-SSO');
+		exit;
 	}
 
 	/**
