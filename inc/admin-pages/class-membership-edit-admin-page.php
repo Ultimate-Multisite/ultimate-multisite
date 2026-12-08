@@ -1690,6 +1690,9 @@ class Membership_Edit_Admin_Page extends Edit_Admin_Page {
 
 		$membership->set_plan_id($plan->get_id());
 
+		// Overrides saved on the membership would keep masking the new plan's limits.
+		$membership->clear_limitation_overrides();
+
 		// if we are updating the pricing, we need to update the membership price.
 		if (wu_request('update_price')) {
 			$value_to_add = wu_get_membership_product_price($membership, $plan->get_id(), 1);
