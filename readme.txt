@@ -255,7 +255,6 @@ No personal data, domains, IP addresses, or payment information are collected.
 = n.e.x.t =
 Version [n.e.x.t] - Released on 2026-XX-XX
 - New: Network admins can optionally enforce plan post-type and media limits for WordPress REST API requests.
-- Fix: Customer, product, template and other search dropdowns in network admin show results again on sites where another plugin, theme or host rule marks front-end requests as 404.
 
 = 2.20.0 =
 Version [2.20.0] - Released on 2026-11-21
