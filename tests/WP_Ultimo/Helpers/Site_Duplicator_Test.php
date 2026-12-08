@@ -123,6 +123,57 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test the submitted title wins when the persistent options cache is stale.
+	 */
+	public function test_duplication_persists_submitted_title_with_stale_options_cache() {
+		$result               = 0;
+		$prime_then_overwrite = function ($initialization_result) {
+			global $wpdb;
+
+			$this->assertSame('Submitted Site Title', get_option('blogname'));
+
+			// Simulate a late direct table copy after a persistent cache backend has
+			// already cached the submitted title for the destination site.
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->options,
+				['option_value' => 'Template Site'],
+				['option_name' => 'blogname']
+			);
+
+			return $initialization_result;
+		};
+
+		add_filter('wu_initialize_cloned_site', $prime_then_overwrite);
+
+		try {
+			$result = Site_Duplicator::duplicate_site(
+				$this->template_site_id,
+				'Submitted Site Title',
+				[
+					'domain'     => 'stale-title-cache.example.com',
+					'path'       => '/',
+					'copy_files' => false,
+				]
+			);
+
+			$this->assertIsInt($result);
+
+			global $wpdb;
+			$options_table = $wpdb->get_blog_prefix($result) . 'options';
+			$stored_title  = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$options_table} WHERE option_name = %s", 'blogname')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+			$this->assertSame('Submitted Site Title', $stored_title);
+			$this->assertSame('Submitted Site Title', get_blog_option($result, 'blogname'));
+		} finally {
+			remove_filter('wu_initialize_cloned_site', $prime_then_overwrite);
+
+			if (is_int($result) && $result > 0) {
+				wpmu_delete_blog($result, true);
+			}
+		}
+	}
+
+	/**
 	 * Test clones do not inherit the template's WooCommerce share key.
 	 */
 	public function test_duplication_does_not_copy_woocommerce_share_key() {

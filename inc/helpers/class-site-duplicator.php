@@ -643,6 +643,33 @@ class Site_Duplicator {
 	}
 
 	/**
+	 * Persist the destination title without trusting an options cache primed before the table copy.
+	 *
+	 * MUCD writes the options table directly. A persistent object cache can therefore still hold
+	 * the requested title while the database contains the template title, causing update_option()
+	 * to incorrectly treat the requested title as unchanged and skip the database write.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int    $to_site_id Destination blog ID.
+	 * @param string $title      Requested destination title.
+	 * @return void
+	 */
+	private static function persist_destination_title($to_site_id, $title): void {
+
+		switch_to_blog($to_site_id);
+
+		try {
+			wp_cache_delete('alloptions', 'options');
+			wp_cache_delete('notoptions', 'options');
+			wp_cache_delete('blogname', 'options');
+			update_option('blogname', $title);
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	/**
 	 * Record a sovereign provisioning profiling stage when UM-MT profiling is enabled.
 	 *
 	 * @param int                 $blog_id Blog ID.
@@ -948,7 +975,7 @@ class Site_Duplicator {
 			: ucfirst(preg_replace('/\..*$/', '', $args->domain));
 
 			$profile_stage = microtime(true);
-			update_blog_option($args->to_site_id, 'blogname', $new_title);
+			self::persist_destination_title($args->to_site_id, $new_title);
 			self::profile_sovereign_provisioning_stage(
 			(int) $args->to_site_id,
 			'um_duplicator.update_blogname',
@@ -1013,6 +1040,10 @@ class Site_Duplicator {
 			}
 
 			self::restore_identity_options($args->to_site_id, $destination_urls);
+
+			// Clone initialization hooks run after the first title write. Reassert the
+			// checkout title as the final identity value before marking the clone complete.
+			self::persist_destination_title($args->to_site_id, $new_title);
 			self::set_clone_status($args->to_site_id, 'complete');
 			update_blog_status($args->to_site_id, 'archived', $archived);
 			delete_site_meta($args->to_site_id, 'wu_clone_previous_archived');
