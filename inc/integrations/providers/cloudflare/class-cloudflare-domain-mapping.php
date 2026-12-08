@@ -787,11 +787,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 
 		$base_domain = $this->get_subdomain_base_domain();
 
-		if ( ! $base_domain || ! str_contains($subdomain, $base_domain)) {
-			return;
-		}
-
-		$subdomain = rtrim(str_replace($base_domain, '', $subdomain), '.');
+		$subdomain = $this->get_subdomain_record_name($subdomain, $base_domain);
 
 		if ( ! $subdomain) {
 			return;
@@ -860,13 +856,9 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 
 		$base_domain = $this->get_subdomain_base_domain();
 
-		if ( ! $base_domain || ! str_contains($subdomain, $base_domain)) {
-			return;
-		}
+		$original_subdomain = strtolower(rtrim($subdomain, '.'));
 
-		$original_subdomain = $subdomain;
-
-		$subdomain = rtrim(str_replace($base_domain, '', $subdomain), '.');
+		$subdomain = $this->get_subdomain_record_name($subdomain, $base_domain);
 
 		if ( ! $subdomain) {
 			return;
@@ -911,7 +903,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 * A network whose main site is www.example.com creates subdomain sites
 	 * as sub.example.com, so the leading "www." is dropped before matching.
 	 *
-	 * @since 2.18.1
+	 * @since n.e.x.t
 	 *
 	 * @return string
 	 */
@@ -922,6 +914,31 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 		$domain = strtolower((string) ($current_site->domain ?? ''));
 
 		return str_starts_with($domain, 'www.') ? substr($domain, 4) : $domain;
+	}
+
+	/**
+	 * Returns the record name of a network subdomain relative to the base domain.
+	 *
+	 * Only a domain that ends in ".{base domain}" qualifies, and only that
+	 * terminal suffix is removed, so "notexample.com" or
+	 * "shop.example.commerce.example.com" never yield a wrong record name.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $subdomain   The full subdomain.
+	 * @param string $base_domain The base domain, from get_subdomain_base_domain().
+	 * @return string The relative record name, or an empty string when it does not apply.
+	 */
+	private function get_subdomain_record_name(string $subdomain, string $base_domain): string {
+
+		$subdomain = strtolower(rtrim($subdomain, '.'));
+		$suffix    = '.' . $base_domain;
+
+		if ('' === $base_domain || ! str_ends_with($subdomain, $suffix)) {
+			return '';
+		}
+
+		return substr($subdomain, 0, -strlen($suffix));
 	}
 
 	/**
