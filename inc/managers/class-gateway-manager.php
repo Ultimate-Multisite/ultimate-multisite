@@ -193,7 +193,7 @@ class Gateway_Manager extends Base_Manager {
 				 * Most gateways will try again later when
 				 * a non-200 code is returned.
 				 */
-				wp_send_json_error(new \WP_Error('webhook-error', $message), 500);
+				wp_send_json_error(new \WP_Error('webhook-error', $this->get_public_webhook_error_message($message)), 500);
 			}
 		}
 	}
@@ -257,10 +257,30 @@ class Gateway_Manager extends Base_Manager {
 
 					wu_log_add("wu-{$gateway_id}-webhook-errors", $message, LogLevel::ERROR);
 
-					wp_send_json_error(new \WP_Error('webhook-error', $message), 500);
+					wp_send_json_error(new \WP_Error('webhook-error', $this->get_public_webhook_error_message($message)), 500);
 				}
 			}
 		}
+	}
+
+	/**
+	 * Returns the webhook error message that is safe to expose in the response.
+	 *
+	 * Detailed messages (file paths, traces) are only returned when
+	 * WP_DEBUG and WP_DEBUG_DISPLAY are both enabled.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $detailed_message The detailed message, as logged.
+	 * @return string
+	 */
+	private function get_public_webhook_error_message(string $detailed_message): string {
+
+		if (defined('WP_DEBUG') && WP_DEBUG && defined('WP_DEBUG_DISPLAY') && WP_DEBUG_DISPLAY) {
+			return $detailed_message;
+		}
+
+		return __('Webhook could not be processed.', 'ultimate-multisite');
 	}
 
 	/**

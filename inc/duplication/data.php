@@ -47,7 +47,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		/**
 		 * Table whose failure made the last copy fatal.
 		 *
-		 * @since 2.18.1
+		 * @since 2.19.0
 		 * @return string Full table name, or an empty string when the failure was not table-specific.
 		 */
 		public static function get_copy_error_table() {
@@ -60,7 +60,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * The clone completes despite these, so the site is usable, but the named
 		 * tables may be missing or incomplete on the destination.
 		 *
-		 * @since 2.18.1
+		 * @since 2.19.0
 		 * @return array<string,string> MySQL error keyed by table name.
 		 */
 		public static function get_copy_warnings() {
@@ -94,7 +94,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		/**
 		 * Record what the copy is doing so SQL failures can be classified.
 		 *
-		 * @since 2.18.1
+		 * @since 2.19.0
 		 * @param string $phase           'list' (reading the template's tables), 'copy' (creating and filling a table), 'update' (URL replacement) or '' (outside a copy).
 		 * @param string $table           Full table name.
 		 * @param string $table_base_name Table name without the blog prefix.
@@ -117,7 +117,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * the URL replacement pass are recorded as warnings and the clone completes.
 		 * Failures outside a classified phase stay fatal, as before.
 		 *
-		 * @since 2.18.1
+		 * @since 2.19.0
 		 * @param string $sql_error MySQL error message.
 		 * @return bool Whether the failure is fatal.
 		 */
@@ -146,7 +146,7 @@ if ( ! class_exists('MUCD_Data') ) {
 			 * Return true to make a plugin table required (the clone fails and the
 			 * site stays archived), or false to let the clone complete with a warning.
 			 *
-			 * @since 2.18.1
+			 * @since 2.19.0
 			 *
 			 * @param bool   $fatal           Whether the failure is fatal.
 			 * @param string $table           Full table name, empty when not table-specific.
@@ -160,7 +160,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		/**
 		 * Record a SQL failure of the current copy as fatal or as a warning.
 		 *
-		 * @since 2.18.1
+		 * @since 2.19.0
 		 * @param string $sql_error MySQL error message.
 		 * @return void
 		 */
@@ -306,7 +306,7 @@ if ( ! class_exists('MUCD_Data') ) {
 
 				$create_statement_sql = str_replace($from_site_prefix, $to_site_prefix, (string) $create_statement[1]);
 
-				$created = self::do_sql_query($create_statement_sql);
+				$created = self::create_table($create_statement_sql, $table_name);
 
 				// Populate database with data from source table
 				if ($copy_rows && false !== $created) {
@@ -323,6 +323,47 @@ if ( ! class_exists('MUCD_Data') ) {
 		}
 
 		/**
+		 * Create a destination table, retrying a concurrent table-exists race once.
+		 *
+		 * Another request can initialize a new site's plugin tables after the clone
+		 * drops them but before it recreates them. MySQL reports error 1050 in that
+		 * case. Drop the concurrently created table and retry with the template schema.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string $create_statement CREATE TABLE statement from the source table.
+		 * @param string $table_name       Destination table name.
+		 * @return int|bool Number of affected rows, true for successful DDL, or false on failure.
+		 */
+		private static function create_table($create_statement, $table_name) {
+			global $wpdb;
+
+			$created = self::do_sql_query($create_statement, '', true, false, false);
+
+			if (false !== $created) {
+				return $created;
+			}
+
+			$create_error = $wpdb->last_error;
+			$sql_errors   = self::do_sql_query('SHOW ERRORS', 'results', false, false, false);
+			$error_code   = isset($sql_errors[0]['Code']) ? (int) $sql_errors[0]['Code'] : 0;
+
+			$wpdb->last_error = $create_error;
+
+			if (1050 === $error_code) {
+				$dropped = self::do_sql_query('DROP TABLE IF EXISTS `' . $table_name . '`');
+
+				return false === $dropped ? false : self::do_sql_query($create_statement);
+			}
+
+			self::record_copy_error($create_error);
+			self::sql_error($create_statement, $create_error);
+			$wpdb->last_error = $create_error;
+
+			return false;
+		}
+
+		/**
 		 * Build the query that copies all rows from a source table to its clone.
 		 *
 		 * Generated columns (VIRTUAL / STORED / PERSISTENT) cannot receive explicit
@@ -335,7 +376,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * the site prefix replaced, which also renames any column whose name contains
 		 * the prefix. Destination column names get the same replacement so they match.
 		 *
-		 * @since 2.18.1
+		 * @since 2.19.0
 		 *
 		 * @param string $table       Source table name.
 		 * @param string $table_name  Destination table name.
@@ -828,7 +869,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * wu_mucd_copy_error_is_fatal override records them in get_copy_error()
 		 * instead, which the caller must check afterwards.
 		 *
-		 * @since 2.18.1
+		 * @since 2.19.0
 		 * @param string $table           Full table name.
 		 * @param array  $fields          Fields to update.
 		 * @param string $from_string     Original string to replace.
@@ -1088,9 +1129,10 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * @param  string $type      Type of result to return.
 		 * @param  bool   $log       Whether to log the query.
 		 * @param  bool   $capture_copy_error Whether to retain a query failure as a fatal copy error.
+		 * @param  bool   $report_sql_error Whether to write a query failure to the duplication error log.
 		 * @return mixed  Results of the query.
 		 */
-		public static function do_sql_query($sql_query, $type = '', $log = true, $capture_copy_error = true) {
+		public static function do_sql_query($sql_query, $type = '', $log = true, $capture_copy_error = true, $report_sql_error = true) {
 			global $wpdb;
 
 			$wpdb->suppress_errors();
@@ -1127,7 +1169,9 @@ if ( ! class_exists('MUCD_Data') ) {
 					self::record_copy_error($last_error);
 				}
 
-				self::sql_error($sql_query, $last_error);
+				if ($report_sql_error) {
+					self::sql_error($sql_query, $last_error);
+				}
 
 				$wpdb->last_error = $last_error;
 			}

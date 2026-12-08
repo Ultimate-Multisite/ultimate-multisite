@@ -173,6 +173,15 @@ class Light_Ajax {
 
 		header('Pragma: no-cache');
 
+		/*
+		 * Light ajax requests hit the front end, so plugins, themes or hosts
+		 * that flag the request as a 404 before we dispatch (on
+		 * plugins_loaded/init) leak that status into our response. jQuery
+		 * then rejects valid JSON and Selectize dropdowns show no results.
+		 * Reset to 200 like admin-ajax.php; handlers can still set their own.
+		 */
+		status_header(200);
+
 		$action = esc_attr(trim((string) $_REQUEST['action'])); // phpcs:ignore
 
 		if (is_user_logged_in()) {

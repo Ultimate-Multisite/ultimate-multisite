@@ -1276,9 +1276,36 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 			[
 				'title'   => __('Block Frontend Access', 'ultimate-multisite'),
 				'desc'    => __('Block the frontend access of network sites after a membership is no longer active.', 'ultimate-multisite'),
-				'tooltip' => __('By default, if a user does not pay and the account goes inactive, only the admin panel will be blocked, but the user\'s site will still be accessible on the frontend. If enabled, this option will also block frontend access in those cases.', 'ultimate-multisite'),
+				'tooltip' => __('By default, the user\'s site stays accessible on the frontend after the account goes inactive. If enabled, this option blocks frontend access in those cases. To also restrict the site dashboard, enable "Block Backend Access".', 'ultimate-multisite'),
 				'type'    => 'toggle',
 				'default' => 0,
+			]
+		);
+
+		$this->add_field(
+			'memberships',
+			'block_backend',
+			[
+				'title'   => __('Block Backend Access', 'ultimate-multisite'),
+				'desc'    => __('Restrict the admin dashboard (wp-admin, admin-ajax and the REST API) of network sites after a membership expires or is cancelled.', 'ultimate-multisite'),
+				'tooltip' => __('Customers are redirected to their Account page, where they can renew or change their plan, and every other admin screen, AJAX request and REST request made by a logged-in user is refused. Super admins are never restricted.', 'ultimate-multisite'),
+				'type'    => 'toggle',
+				'default' => 0,
+			]
+		);
+
+		$this->add_field(
+			'memberships',
+			'block_backend_grace_period',
+			[
+				'title'   => __('Backend Block Grace Period', 'ultimate-multisite'),
+				'desc'    => __('Select the number of days Ultimate Multisite should wait after the membership expires before restricting the backend. Leave 0 to restrict it immediately.', 'ultimate-multisite'),
+				'type'    => 'number',
+				'default' => 0,
+				'min'     => 0,
+				'require' => [
+					'block_backend' => 1,
+				],
 			]
 		);
 
@@ -1345,7 +1372,7 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 			'block_sites_on_downgrade',
 			[
 				'title'   => __('Block Sites on Downgrade', 'ultimate-multisite'),
-				'desc'    => __('Choose how Ultimate Multisite should handle client sites above their plan quota on downgrade.', 'ultimate-multisite'),
+				'desc'    => __('Choose how Ultimate Multisite should handle client sites above their plan quota on downgrade. The oldest sites stay available up to the new quota; the newest sites above it are blocked. They are unblocked automatically when the quota allows them again.', 'ultimate-multisite'),
 				'type'    => 'select',
 				'default' => 'none',
 				'options' => [
@@ -1373,6 +1400,17 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 					'trash' => __('Move posts above the new quota to the Trash', 'ultimate-multisite'),
 					'draft' => __('Mark posts above the new quota as Drafts', 'ultimate-multisite'),
 				],
+			]
+		);
+
+		$this->add_field(
+			'memberships',
+			'enforce_post_type_limits_rest',
+			[
+				'title'   => __('Enforce Post Type Limits in the REST API', 'ultimate-multisite'),
+				'desc'    => __('Block REST API creation when a site reaches a plan post-type limit or the post type is disabled. This includes media uploads and new Gutenberg autosave drafts; updates to existing published content remain allowed.', 'ultimate-multisite'),
+				'type'    => 'toggle',
+				'default' => 0,
 			]
 		);
 
@@ -1546,17 +1584,6 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 				'desc'    => __('With this option is enabled, Ultimate Multisite will take a screenshot for every newly created site on your network and set the resulting image as that site\'s featured image. This features requires a valid license key to work and it is not supported for local sites.', 'ultimate-multisite'),
 				'type'    => 'toggle',
 				'default' => 1,
-			]
-		);
-
-		$this->add_field(
-			'sites',
-			'optimize_frontend_my_sites_toolbar',
-			[
-				'title'   => __('Optimize the front-end My Sites toolbar', 'ultimate-multisite'),
-				'desc'    => __('Show only the current site in the front-end toolbar to reduce processing on large networks. The complete site list remains available from the My Sites administration page.', 'ultimate-multisite'),
-				'type'    => 'toggle',
-				'default' => 0,
 			]
 		);
 
@@ -2319,10 +2346,13 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 			// Memberships
 			'block_frontend'                     => 0,
 			'block_frontend_grace_period'        => 0,
+			'block_backend'                      => 0,
+			'block_backend_grace_period'         => 0,
 			'enable_multiple_memberships'        => 0,
 			'enable_multiple_sites'              => 0,
 			'block_sites_on_downgrade'           => 'none',
 			'move_posts_on_downgrade'            => 'none',
+			'enforce_post_type_limits_rest'      => 0,
 			'emulated_post_types'                => [],
 
 			// Sites

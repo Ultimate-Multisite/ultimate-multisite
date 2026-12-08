@@ -65,6 +65,12 @@ jobs:
           PKG_VERSION=$(node -p "require('./package.json').version")
           CLASS_VERSION=$(grep -oP "const VERSION = '\K[^']+" inc/class-wp-ultimo.php)
 
+          # Composer drops VCS tags whose composer.json "version" disagrees with the tag (GH#2158).
+          if jq -e 'has("version")' composer.json > /dev/null; then
+            echo "Error: composer.json must not declare a version key; Composer derives it from the tag."
+            exit 1
+          fi
+
           echo "Tag version: ${{ env.VERSION }}"
           echo "Plugin header: $WP_VERSION"
           echo "readme.txt Stable tag: $README_VERSION"
@@ -86,6 +92,10 @@ jobs:
             fi
             echo "All version numbers match: ${{ env.VERSION }}"
           fi
+
+      - name: Verify no n.e.x.t version placeholders remain
+        if: env.IS_PRERELEASE == 'false'
+        run: bash bin/replace-next-version.sh --check
 
       - name: Run build process
         run: pnpm run build

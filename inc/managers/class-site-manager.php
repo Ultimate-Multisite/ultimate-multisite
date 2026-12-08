@@ -76,6 +76,14 @@ class Site_Manager extends Base_Manager {
 
 		add_action('wp', [$this, 'lock_site']);
 
+		add_action('admin_init', [$this, 'lock_backend'], 5);
+
+		add_filter('rest_pre_dispatch', [$this, 'lock_backend_rest'], 10, 3);
+
+		add_action('admin_notices', [$this, 'backend_lock_notice']);
+
+		add_action('wu_async_after_membership_update_products', [$this, 'handle_site_quota_downgrade']);
+
 		add_action('admin_init', [$this, 'add_no_index_warning']);
 
 		add_action('wp_head', [$this, 'prevent_site_template_indexing'], 0);
@@ -105,6 +113,14 @@ class Site_Manager extends Base_Manager {
 		add_action('wu_checkout_before_process_checkout', [$this, 'maybe_add_new_site'], 5);
 
 		add_action('pre_get_blogs_of_user', [$this, 'hide_customer_sites_from_super_admin_list'], 999, 3);
+
+		add_action('admin_bar_menu', [$this, 'add_lazy_my_sites_toolbar_controls'], 100);
+
+		add_action('wp_enqueue_scripts', [$this, 'enqueue_my_sites_toolbar_script']);
+
+		add_action('admin_enqueue_scripts', [$this, 'enqueue_my_sites_toolbar_script']);
+
+		add_action('wp_ajax_wu_get_my_sites_toolbar_page', [$this, 'get_my_sites_toolbar_page']);
 
 		add_filter('wpmu_validate_blog_signup', [$this, 'allow_hyphens_in_site_name'], 10, 1);
 
@@ -358,16 +374,23 @@ class Site_Manager extends Base_Manager {
 			];
 		}
 
+		if (in_array(wu_get_setting('block_sites_on_downgrade', 'none'), ['block-frontend', 'block-both'], true) && $this->is_site_over_quota($site)) {
+			return [
+				'locked'         => true,
+				'reason'         => 'downgrade_over_quota',
+				'use_block_page' => false,
+			];
+		}
+
 		$membership = $site->get_membership();
 		$status     = $membership ? $membership->get_status() : false;
 		$cancelled  = Membership_Status::CANCELLED === $status;
 		$inactive   = $status && ! $membership->is_active() && Membership_Status::TRIALING !== $status;
 
 		if ($cancelled || ($inactive && wu_get_setting('block_frontend', false))) {
-			$grace_period    = $cancelled ? 0 : (int) wu_get_setting('block_frontend_grace_period', 0);
-			$expiration_time = wu_date($membership->get_date_expiration())->getTimestamp() + $grace_period * DAY_IN_SECONDS;
+			$grace_period = $cancelled ? 0 : (int) wu_get_setting('block_frontend_grace_period', 0);
 
-			if ($expiration_time < wu_date()->getTimestamp()) {
+			if ($this->has_membership_lapsed($membership, $grace_period)) {
 				return [
 					'locked'         => true,
 					'reason'         => 'membership_inactive',
@@ -381,6 +404,329 @@ class Site_Manager extends Base_Manager {
 			'reason'         => 'none',
 			'use_block_page' => false,
 		];
+	}
+
+	/**
+	 * Checks if a membership expiration date, plus a grace period, is in the past.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership   The membership to inspect.
+	 * @param int                          $grace_period Number of days to wait after the expiration date.
+	 * @return bool
+	 */
+	protected function has_membership_lapsed($membership, $grace_period = 0) {
+
+		$expiration_time = wu_date($membership->get_date_expiration())->getTimestamp() + (int) $grace_period * DAY_IN_SECONDS;
+
+		return $expiration_time < wu_date()->getTimestamp();
+	}
+
+	/**
+	 * Evaluate site and membership states that restrict the site backend.
+	 *
+	 * The backend covers wp-admin, admin-ajax and the REST API. A backend is
+	 * restricted when:
+	 *
+	 * - the "Block Backend Access" setting is on and the membership expired or
+	 *   was cancelled (once its grace period is over), or
+	 * - the site is above the plan quota after a downgrade and "Block Sites on
+	 *   Downgrade" blocks the backend.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Site|false $site Site to inspect.
+	 * @return array{locked: bool, reason: string}
+	 */
+	public function evaluate_backend_lock($site) {
+
+		$result = [
+			'locked' => false,
+			'reason' => 'none',
+		];
+
+		if ( ! $site || ! $site->get_id()) {
+			return $result;
+		}
+
+		if (in_array(wu_get_setting('block_sites_on_downgrade', 'none'), ['block-backend', 'block-both'], true) && $this->is_site_over_quota($site)) {
+			$result = [
+				'locked' => true,
+				'reason' => 'downgrade_over_quota',
+			];
+		}
+
+		if ( ! $result['locked'] && wu_get_setting('block_backend', false)) {
+			$membership = $site->get_membership();
+			$status     = $membership ? $membership->get_status() : false;
+
+			if ($membership && in_array($status, [Membership_Status::EXPIRED, Membership_Status::CANCELLED], true) && ! $membership->is_active()) {
+				$grace_period = Membership_Status::CANCELLED === $status ? 0 : (int) wu_get_setting('block_backend_grace_period', 0);
+
+				if ($this->has_membership_lapsed($membership, $grace_period)) {
+					$result = [
+						'locked' => true,
+						'reason' => 'membership_inactive',
+					];
+				}
+			}
+		}
+
+		/**
+		 * Filters the backend lock evaluation for a site.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param array{locked: bool, reason: string} $result The evaluation result.
+		 * @param \WP_Ultimo\Models\Site              $site   The site being inspected.
+		 */
+		return apply_filters('wu_site_backend_lock', $result, $site);
+	}
+
+	/**
+	 * Site meta key flagging a site that is above its membership site quota.
+	 *
+	 * @since n.e.x.t
+	 * @var string
+	 */
+	const OVER_QUOTA_META = 'wu_over_site_quota';
+
+	/**
+	 * Checks if a site was flagged as being above the membership site quota.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Site $site The site to inspect.
+	 * @return bool
+	 */
+	public function is_site_over_quota($site) {
+
+		return (bool) $site->get_meta(self::OVER_QUOTA_META, false);
+	}
+
+	/**
+	 * Flags the sites of a membership that are above the site quota.
+	 *
+	 * The oldest sites (lowest site ID) stay within the quota; newer sites above
+	 * it are flagged. Sites are un-flagged again once the quota allows them. The
+	 * "Block Sites on Downgrade" setting decides what a flag does, so it is read
+	 * when the lock is evaluated, not here.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $membership_id The membership that was updated.
+	 * @return void
+	 */
+	public function handle_site_quota_downgrade($membership_id): void {
+
+		$membership = wu_get_membership($membership_id);
+
+		if ( ! $membership) {
+			return;
+		}
+
+		$sites_limit = $membership->get_limitations()->sites;
+		$quota       = $sites_limit->is_enabled() && wu_get_setting('enable_multiple_sites', false) ? (int) $sites_limit->get_limit() : 0;
+
+		$sites = $membership->get_sites(false);
+
+		usort($sites, fn($a, $b) => $a->get_id() <=> $b->get_id());
+
+		foreach ($sites as $index => $site) {
+			$over_quota = $quota > 0 && $index >= $quota;
+
+			if ($over_quota === $this->is_site_over_quota($site)) {
+				continue;
+			}
+
+			if ($over_quota) {
+				$site->update_meta(self::OVER_QUOTA_META, 1);
+			} else {
+				$site->delete_meta(self::OVER_QUOTA_META);
+			}
+
+			/**
+			 * Fires after a site is flagged, or un-flagged, as above the site quota.
+			 *
+			 * @since n.e.x.t
+			 *
+			 * @param \WP_Ultimo\Models\Site       $site       The site.
+			 * @param bool                         $over_quota Whether the site is now above the quota.
+			 * @param \WP_Ultimo\Models\Membership $membership The membership.
+			 */
+			do_action('wu_site_over_quota_changed', $site, $over_quota, $membership);
+		}
+	}
+
+	/**
+	 * Restricts the admin dashboard of sites with a locked backend.
+	 *
+	 * Customers are sent to their Account page, the only screen left open, and
+	 * can renew or change plans from there. Super admins are never restricted.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function lock_backend(): void {
+
+		if ( ! $this->should_check_backend_lock()) {
+			return;
+		}
+
+		$lock = $this->evaluate_backend_lock(wu_get_current_site());
+
+		if ( ! $lock['locked']) {
+			return;
+		}
+
+		if (wp_doing_ajax()) {
+			/**
+			 * Filters the admin-ajax actions that stay open on a locked backend.
+			 *
+			 * @since n.e.x.t
+			 *
+			 * @param string[] $actions Allowed admin-ajax action names.
+			 */
+			$allowed_actions = apply_filters('wu_backend_lock_allowed_ajax_actions', ['heartbeat', 'wu_form_display', 'wu_form_handler']);
+
+			if (in_array(wu_request('action'), $allowed_actions, true)) {
+				return;
+			}
+
+			wp_send_json_error(new \WP_Error('wu_backend_locked', $this->get_backend_lock_message($lock['reason'])), 403);
+		}
+
+		/**
+		 * Filters the admin pages (the `page` query arg) that stay open on a locked backend.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string[] $pages Allowed admin pages.
+		 */
+		$allowed_pages = apply_filters('wu_backend_lock_allowed_pages', ['account']);
+
+		global $pagenow;
+
+		if ('admin.php' === $pagenow && in_array(wu_request('page'), $allowed_pages, true)) {
+			return;
+		}
+
+		$is_get_request = 'GET' === strtoupper(sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')));
+
+		if ($is_get_request && current_user_can('wu_manage_membership')) { // phpcs:ignore WordPress.WP.Capabilities.Unknown
+			wp_safe_redirect(add_query_arg('page', 'account', admin_url('admin.php')));
+
+			exit;
+		}
+
+		wp_die(
+			esc_html($this->get_backend_lock_message($lock['reason'])),
+			esc_html__('Dashboard not available', 'ultimate-multisite'),
+			['response' => 403]
+		);
+	}
+
+	/**
+	 * Refuses REST requests from logged-in users of sites with a locked backend.
+	 *
+	 * Anonymous requests are not affected, they are covered by the frontend
+	 * lock. The Ultimate Multisite API (`wu/` namespace) is not affected either.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param mixed            $result  Response to replace the requested one. Null to dispatch normally.
+	 * @param \WP_REST_Server  $server  The REST server.
+	 * @param \WP_REST_Request $request The request.
+	 * @return mixed
+	 */
+	public function lock_backend_rest($result, $server, $request) {
+
+		if (null !== $result || ! $this->should_check_backend_lock()) {
+			return $result;
+		}
+
+		/**
+		 * Filters the REST route prefixes that stay open on a locked backend.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string[] $prefixes Allowed route prefixes.
+		 */
+		$allowed_prefixes = apply_filters('wu_backend_lock_allowed_rest_routes', ['/wu/']);
+
+		foreach ($allowed_prefixes as $prefix) {
+			if (0 === strpos($request->get_route(), $prefix)) {
+				return $result;
+			}
+		}
+
+		$lock = $this->evaluate_backend_lock(wu_get_current_site());
+
+		if ( ! $lock['locked']) {
+			return $result;
+		}
+
+		return new \WP_Error('wu_backend_locked', $this->get_backend_lock_message($lock['reason']), ['status' => 403]);
+	}
+
+	/**
+	 * Shows why the backend is restricted on the pages that stay open.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function backend_lock_notice(): void {
+
+		if ( ! $this->should_check_backend_lock()) {
+			return;
+		}
+
+		$lock = $this->evaluate_backend_lock(wu_get_current_site());
+
+		if ( ! $lock['locked']) {
+			return;
+		}
+
+		printf('<div class="notice notice-warning"><p>%s</p></div>', esc_html($this->get_backend_lock_message($lock['reason'])));
+	}
+
+	/**
+	 * Checks if the current request can be subject to the backend lock.
+	 *
+	 * Only logged-in users of customer sites are restricted. The main site, the
+	 * network admin and super admins are never restricted.
+	 *
+	 * @since n.e.x.t
+	 * @return bool
+	 */
+	protected function should_check_backend_lock() {
+
+		if (is_main_site() || is_network_admin() || ! is_user_logged_in() || is_super_admin()) {
+			return false;
+		}
+
+		if ( ! wu_get_setting('block_backend', false) && 'none' === wu_get_setting('block_sites_on_downgrade', 'none')) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the message shown when the backend is restricted.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $reason The lock reason.
+	 * @return string
+	 */
+	protected function get_backend_lock_message($reason) {
+
+		if ('downgrade_over_quota' === $reason) {
+			return __('This site is above the number of sites allowed by your current plan, so its dashboard is not available. Upgrade your plan to unlock it.', 'ultimate-multisite');
+		}
+
+		return __('Your membership is no longer active, so this dashboard is not available. Renew or change your plan on the Account page to unlock it.', 'ultimate-multisite');
 	}
 
 	/**
@@ -518,8 +864,18 @@ class Site_Manager extends Base_Manager {
 					$errors->add('not-owner', __('You do not have the necessary permissions to add a site to this membership', 'ultimate-multisite'));
 				}
 
+				if ( ! $errors->has_errors() && ! $membership->has_remaining_sites()) {
+					$errors->add('site-limit-reached', __('You have reached the maximum number of sites for your plan.', 'ultimate-multisite'));
+				}
+
+				$site_domain = $errors->has_errors() ? false : $checkout->get_validated_site_domain();
+
+				if (is_wp_error($site_domain)) {
+					$errors->add($site_domain->get_error_code(), $site_domain->get_error_message());
+				}
+
 				if ($errors->has_errors() === false) {
-					$d = wu_get_site_domain_and_path(wu_request('site_url', ''), $checkout->request_or_session('site_domain'));
+					$d = wu_get_site_domain_and_path(wu_request('site_url', ''), $site_domain);
 
 					/*
 					 * Apply the wu_checkout_template_id filter so that
@@ -560,6 +916,13 @@ class Site_Manager extends Base_Manager {
 				} else {
 					wp_send_json_error($errors);
 				}
+
+				// Do not leak add-new-site data into later signups.
+				$signup_session = wu_get_session('signup');
+				$signup_session->set('signup', []);
+				$signup_session->set('draft_payment_id', null);
+				$signup_session->set('signup_form_slug', null);
+				$signup_session->commit();
 
 				wp_send_json_success([]);
 			} else {
@@ -1164,7 +1527,28 @@ class Site_Manager extends Base_Manager {
 		if ($this->is_frontend_my_sites_toolbar_request()) {
 			$sites = $this->get_current_site_for_frontend_my_sites_toolbar($user_id, $all);
 
+			/*
+			 * WordPress hides My Sites when this list is empty. A user viewing a
+			 * site they do not belong to still needs the menu and its lazy list,
+			 * so supply one authorized membership instead.
+			 */
+			if (empty($sites) && ! $all) {
+				$sites = $this->get_primary_site_for_my_sites_toolbar($user_id);
+			}
+
 			return apply_filters('get_blogs_of_user', $sites, $user_id, $all); // phpcs:ignore
+		}
+
+		if ( ! $all && $this->is_my_sites_toolbar_active_blog_request()) {
+			$primary_sites = $this->get_primary_site_for_my_sites_toolbar($user_id, true);
+
+			if ( ! empty($primary_sites)) {
+				$primary_sites = apply_filters('get_blogs_of_user', $primary_sites, $user_id, $all); // phpcs:ignore
+
+				if ( ! empty($primary_sites)) {
+					return $primary_sites;
+				}
+			}
 		}
 
 		if ( ! is_super_admin()) {
@@ -1280,11 +1664,11 @@ class Site_Manager extends Base_Manager {
 	}
 
 	/**
-	 * Determines whether get_blogs_of_user is preparing the front-end My Sites toolbar.
+	 * Determines whether get_blogs_of_user is preparing the My Sites toolbar.
 	 *
-	 * The pre_get_blogs_of_user filter is also used by wp-admin, REST requests, and
-	 * application code. Checking that WP_Admin_Bar::initialize() directly calls
-	 * get_blogs_of_user() keeps the optimization away from nested calls such as
+	 * The pre_get_blogs_of_user filter is also used by REST requests and application
+	 * code. Checking that WP_Admin_Bar::initialize() directly calls get_blogs_of_user()
+	 * keeps the optimization away from nested calls such as
 	 * get_active_blog_for_user(), which may update the user's primary site.
 	 *
 	 * @since 2.15.0
@@ -1293,16 +1677,7 @@ class Site_Manager extends Base_Manager {
 	 */
 	protected function is_frontend_my_sites_toolbar_request($backtrace = null) {
 
-		if (
-			! wu_get_setting('optimize_frontend_my_sites_toolbar', false)
-			|| is_admin()
-			|| wp_doing_ajax()
-			|| wp_doing_cron()
-			|| (defined('REST_REQUEST') && REST_REQUEST)
-			|| (defined('WP_CLI') && WP_CLI)
-			|| ! is_user_logged_in()
-			|| ! is_admin_bar_showing()
-		) {
+		if ( ! $this->is_my_sites_toolbar_render_context()) {
 			return false;
 		}
 
@@ -1313,18 +1688,435 @@ class Site_Manager extends Base_Manager {
 				continue;
 			}
 
-			$caller       = $backtrace[ $index + 1 ] ?? [];
-			$caller_class = $caller['class'] ?? '';
-
-			return 'initialize' === ($caller['function'] ?? '')
-				&& $caller_class
-				&& (
-					\WP_Admin_Bar::class === $caller_class
-					|| is_subclass_of($caller_class, \WP_Admin_Bar::class, true)
-				);
+			return $this->is_admin_bar_initialize_frame($backtrace[ $index + 1 ] ?? []);
 		}
 
 		return false;
+	}
+
+	/**
+	 * Determines whether get_active_blog_for_user() is resolving the toolbar's primary site.
+	 *
+	 * WP_Admin_Bar::initialize() calls get_active_blog_for_user(), which calls
+	 * get_blogs_of_user() for the complete list only to confirm the primary site.
+	 * When that site is a valid, active membership, the primary site alone gives the
+	 * same result without enumerating every site.
+	 *
+	 * @since 2.20.0
+	 * @param array|null $backtrace Call stack override used by tests.
+	 * @return bool
+	 */
+	protected function is_my_sites_toolbar_active_blog_request($backtrace = null) {
+
+		if ( ! $this->is_my_sites_toolbar_render_context()) {
+			return false;
+		}
+
+		$backtrace = $backtrace ?? debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 12); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace
+
+		foreach ($backtrace as $index => $call) {
+			if ('get_blogs_of_user' !== ($call['function'] ?? '')) {
+				continue;
+			}
+
+			return 'get_active_blog_for_user' === ($backtrace[ $index + 1 ]['function'] ?? '')
+				&& $this->is_admin_bar_initialize_frame($backtrace[ $index + 2 ] ?? []);
+		}
+
+		return false;
+	}
+
+	/**
+	 * Checks whether the request can render an authenticated toolbar.
+	 *
+	 * @since 2.20.0
+	 * @return bool
+	 */
+	protected function is_my_sites_toolbar_render_context() {
+
+		return ! (
+			wp_doing_ajax()
+			|| wp_doing_cron()
+			|| (defined('REST_REQUEST') && REST_REQUEST)
+			|| (defined('WP_CLI') && WP_CLI)
+			|| ! is_user_logged_in()
+			|| ! is_admin_bar_showing()
+		);
+	}
+
+	/**
+	 * Checks whether a backtrace frame is WP_Admin_Bar::initialize().
+	 *
+	 * @since 2.20.0
+	 * @param array $frame Backtrace frame.
+	 * @return bool
+	 */
+	protected function is_admin_bar_initialize_frame($frame) {
+
+		$frame_class = $frame['class'] ?? '';
+
+		return 'initialize' === ($frame['function'] ?? '')
+			&& $frame_class
+			&& (
+				\WP_Admin_Bar::class === $frame_class
+				|| is_subclass_of($frame_class, \WP_Admin_Bar::class, true)
+			);
+	}
+
+	/**
+	 * Returns one authorized, active membership for the toolbar.
+	 *
+	 * Prefers the user's primary site. With $primary_only, returns an empty list
+	 * unless the primary site is a valid, active membership, so WordPress can still
+	 * repair an invalid primary_blog value from the complete list.
+	 *
+	 * @since 2.20.0
+	 * @param int  $user_id User ID.
+	 * @param bool $primary_only Whether to use only the primary site.
+	 * @return object[]
+	 */
+	protected function get_primary_site_for_my_sites_toolbar($user_id, $primary_only = false) {
+
+		$primary_id = (int) get_user_meta($user_id, 'primary_blog', true);
+
+		if ($primary_id && is_user_member_of_blog($user_id, $primary_id)) {
+			$primary = get_site($primary_id);
+
+			if ($primary && ! $primary->archived && ! $primary->spam && ! $primary->deleted) {
+				return [$primary->id => $this->get_my_sites_toolbar_site_entry($primary)];
+			}
+		}
+
+		if ($primary_only) {
+			return [];
+		}
+
+		$site_ids = $this->get_my_sites_toolbar_site_ids($user_id);
+
+		if (empty($site_ids)) {
+			return [];
+		}
+
+		$sites = get_sites(
+			[
+				'site__in'               => $site_ids,
+				'number'                 => 1,
+				'orderby'                => 'id',
+				'order'                  => 'ASC',
+				'update_site_meta_cache' => false,
+				'archived'               => 0,
+				'spam'                   => 0,
+				'deleted'                => 0,
+			]
+		);
+
+		if (empty($sites)) {
+			return [];
+		}
+
+		return [$sites[0]->id => $this->get_my_sites_toolbar_site_entry($sites[0])];
+	}
+
+	/**
+	 * Formats a site like an entry returned by get_blogs_of_user().
+	 *
+	 * @since 2.20.0
+	 * @param \WP_Site $site Site object.
+	 * @return object
+	 */
+	protected function get_my_sites_toolbar_site_entry($site) {
+
+		return (object) [
+			'userblog_id' => $site->id,
+			'blogname'    => $site->blogname,
+			'domain'      => $site->domain,
+			'path'        => $site->path,
+			'site_id'     => $site->network_id,
+			'siteurl'     => $site->siteurl,
+			'archived'    => $site->archived,
+			'mature'      => $site->mature,
+			'spam'        => $site->spam,
+			'deleted'     => $site->deleted,
+		];
+	}
+
+	/**
+	 * Adds the progressive-enhancement controls after WordPress adds My Sites.
+	 *
+	 * WordPress receives only the current site during direct toolbar initialization.
+	 * This retains its current-site navigation while the controller fetches bounded
+	 * pages only after the user opens the menu.
+	 *
+	 * @since 2.20.0
+	 * @param \WP_Admin_Bar $wp_admin_bar The admin bar instance.
+	 * @return void
+	 */
+	public function add_lazy_my_sites_toolbar_controls(\WP_Admin_Bar $wp_admin_bar): void {
+
+		$my_sites      = $wp_admin_bar->get_node('my-sites');
+		$my_sites_list = $wp_admin_bar->get_node('my-sites-list');
+
+		if ( ! $my_sites || ! $my_sites_list) {
+			return;
+		}
+
+		$wp_admin_bar->add_node(
+			[
+				'parent' => 'my-sites-list',
+				'id'     => 'wu-my-sites-toolbar-all',
+				'title'  => esc_html__('All My Sites', 'ultimate-multisite'),
+				'href'   => $my_sites->href,
+				'meta'   => [
+					'class' => 'wu-my-sites-toolbar-all',
+				],
+			]
+		);
+	}
+
+	/**
+	 * Enqueue the controller only on requests which render an authenticated toolbar.
+	 *
+	 * @since 2.20.0
+	 * @return void
+	 */
+	public function enqueue_my_sites_toolbar_script(): void {
+
+		if ( ! is_multisite() || ! is_user_logged_in() || ! is_admin_bar_showing()) {
+			return;
+		}
+
+		wp_enqueue_script(
+			'wu-my-sites-toolbar',
+			wu_get_asset('my-sites-toolbar.js', 'js'),
+			[],
+			\WP_Ultimo::VERSION,
+			true
+		);
+
+		wp_localize_script(
+			'wu-my-sites-toolbar',
+			'wu_my_sites_toolbar',
+			[
+				'ajax_url' => admin_url('admin-ajax.php'),
+				'action'   => 'wu_get_my_sites_toolbar_page',
+				'nonce'    => wp_create_nonce('wu_my_sites_toolbar'),
+				'labels'   => [
+					'dashboard' => __('Dashboard', 'ultimate-multisite'),
+					'new_post'  => get_post_type_object('post')->labels->new_item,
+					'comments'  => __('Manage Comments', 'ultimate-multisite'),
+					'visit'     => __('Visit Site', 'ultimate-multisite'),
+					'loading'   => __('Loading sites…', 'ultimate-multisite'),
+					'empty'     => __('No additional sites are available.', 'ultimate-multisite'),
+					'load_more' => __('Load more sites', 'ultimate-multisite'),
+					'retry'     => __('Retry loading sites', 'ultimate-multisite'),
+					'failed'    => __('Sites could not be loaded.', 'ultimate-multisite'),
+				],
+			]
+		);
+	}
+
+	/**
+	 * Returns a bounded, authorized page of My Sites toolbar entries.
+	 *
+	 * @since 2.20.0
+	 * @return void
+	 */
+	public function get_my_sites_toolbar_page(): void {
+
+		if ( ! is_multisite() || ! is_user_logged_in()) {
+			wp_send_json_error(new \WP_Error('unauthorized', __('You do not have permission to perform this action.', 'ultimate-multisite')), 403);
+		}
+
+		if ( ! check_ajax_referer('wu_my_sites_toolbar', 'nonce', false)) {
+			wp_send_json_error(new \WP_Error('invalid_nonce', __('Security check failed. Please try again.', 'ultimate-multisite')), 403);
+		}
+
+		$page = max(1, absint(wu_request('page', 1)));
+
+		wp_send_json_success($this->get_my_sites_toolbar_page_data(get_current_user_id(), $page));
+	}
+
+	/**
+	 * Gets a bounded page of sites and the toolbar links allowed for each site.
+	 *
+	 * @since 2.20.0
+	 * @param int $user_id The authenticated user ID.
+	 * @param int $page The one-based page number.
+	 * @return array{sites: array<int, array<string, mixed>>, has_more: bool, next_page: int}
+	 */
+	protected function get_my_sites_toolbar_page_data($user_id, $page) {
+
+		$per_page = 20;
+		$site_ids = array_diff($this->get_my_sites_toolbar_site_ids($user_id), [get_current_blog_id()]);
+
+		if (empty($site_ids)) {
+			return [
+				'sites'     => [],
+				'has_more'  => false,
+				'next_page' => 0,
+			];
+		}
+
+		$args = [
+			'site__in'               => $site_ids,
+			'number'                 => $per_page + 1,
+			'offset'                 => ($page - 1) * $per_page,
+			'orderby'                => 'id',
+			'order'                  => 'ASC',
+			'update_site_meta_cache' => false,
+			'archived'               => 0,
+			'spam'                   => 0,
+			'deleted'                => 0,
+		];
+
+		if (is_super_admin($user_id)) {
+			$args['meta_query'] = [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+				'relation' => 'OR',
+				[
+					'key'     => 'wu_type',
+					'compare' => 'NOT EXISTS',
+				],
+				[
+					'key'     => 'wu_type',
+					'compare' => 'NOT LIKE',
+					'value'   => Site_Type::CUSTOMER_OWNED,
+				],
+			];
+		}
+
+		$queried_sites = get_sites($args);
+		$has_more      = $per_page < count($queried_sites);
+		$sites         = [];
+
+		foreach (array_slice($queried_sites, 0, $per_page) as $site) {
+			$sites[ $site->id ] = $this->get_my_sites_toolbar_site_entry($site);
+		}
+
+		$sites = apply_filters('get_blogs_of_user', $sites, $user_id, false); // phpcs:ignore
+		$items = [];
+
+		foreach ($sites as $site) {
+			if ( ! is_object($site) || empty($site->userblog_id)) {
+				continue;
+			}
+
+			$item = $this->get_my_sites_toolbar_item(
+				(int) $site->userblog_id,
+				(string) ($site->blogname ?? '')
+			);
+
+			if ($item) {
+				$items[] = $item;
+			}
+		}
+
+		return [
+			'sites'     => $items,
+			'has_more'  => $has_more,
+			'next_page' => $has_more ? $page + 1 : 0,
+		];
+	}
+
+	/**
+	 * Extracts the site IDs from the user's multisite capability metadata.
+	 *
+	 * @since 2.20.0
+	 * @param int $user_id User ID.
+	 * @return int[]
+	 */
+	protected function get_my_sites_toolbar_site_ids($user_id) {
+
+		global $wpdb;
+
+		$site_ids = [];
+		$keys     = get_user_meta($user_id);
+
+		foreach (array_keys($keys) as $key) {
+			if ($wpdb->base_prefix . 'capabilities' === $key && defined('MULTISITE')) {
+				$site_ids[] = 1;
+
+				continue;
+			}
+
+			if (
+				! str_ends_with($key, 'capabilities')
+				|| ($wpdb->base_prefix && ! str_starts_with($key, (string) $wpdb->base_prefix))
+			) {
+				continue;
+			}
+
+			$site_id = str_replace([$wpdb->base_prefix, '_capabilities'], '', $key);
+
+			if (is_numeric($site_id)) {
+				$site_ids[] = (int) $site_id;
+			}
+		}
+
+		return array_values(array_unique($site_ids));
+	}
+
+	/**
+	 * Builds the links which WordPress normally creates after switching to a site.
+	 *
+	 * @since 2.20.0
+	 * @param int    $site_id Site ID.
+	 * @param string $blogname Filtered site name.
+	 * @return array<string, mixed>|false
+	 */
+	protected function get_my_sites_toolbar_item($site_id, $blogname = '') {
+
+		$site = get_site($site_id);
+
+		if ( ! $site || $site->archived || $site->spam || $site->deleted) {
+			return false;
+		}
+
+		switch_to_blog($site_id);
+
+		try {
+			$can_read = current_user_can('read');
+
+			if ( ! $blogname) {
+				$blogname = get_bloginfo('name');
+			}
+
+			if ( ! $blogname) {
+				$blogname = preg_replace('#^(https?://)?(www\\.)?#', '', get_home_url());
+			}
+
+			$item = [
+				'id'            => $site_id,
+				'name'          => $blogname,
+				'url'           => $can_read ? admin_url() : home_url(),
+				'dashboard_url' => '',
+				'new_post_url'  => '',
+				'comments_url'  => '',
+				'visit_url'     => home_url('/'),
+			];
+
+			$post_type = get_post_type_object('post');
+
+			if ($post_type && current_user_can($post_type->cap->create_posts)) {
+				$item['new_post_url'] = admin_url('post-new.php');
+			}
+
+			if (current_user_can('edit_posts')) {
+				$item['comments_url'] = admin_url('edit-comments.php');
+			}
+		} finally {
+			restore_current_blog();
+		}
+
+		/*
+		 * Build the magic-link action URL on the authenticated origin, after
+		 * restoring the original blog. While switched, admin_url() would point
+		 * at the destination domain, where the user may have no session yet.
+		 */
+		if ($can_read) {
+			$item['dashboard_url'] = \WP_Ultimo\SSO\Admin_Bar_Magic_Links::get_instance()->get_admin_bar_action_url($site_id);
+		}
+
+		return $item;
 	}
 
 	/**

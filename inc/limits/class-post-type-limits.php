@@ -56,6 +56,10 @@ class Post_Type_Limits {
 			return;
 		}
 
+		if ( wu_get_setting( 'enforce_post_type_limits_rest', false ) ) {
+			add_action( 'rest_api_init', array($this, 'register_rest_limit_hooks') );
+		}
+
 		add_action( 'load-post-new.php', array($this, 'limit_posts') );
 
 		add_filter( 'wp_handle_upload', array($this, 'limit_media') );
@@ -67,6 +71,171 @@ class Post_Type_Limits {
 		add_filter( 'wp_insert_post_data', array($this, 'limit_draft_publishing'), 10, 2 );
 
 		add_action( 'wu_async_after_membership_update_products', array($this, 'handle_downgrade') );
+	}
+
+	/**
+	 * Registers post-type limit checks for WordPress REST API writes.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function register_rest_limit_hooks(): void {
+
+		$post_types = get_post_types(array('show_in_rest' => true));
+		$post_types = array_diff($post_types, array('attachment'));
+
+		foreach ( $post_types as $post_type ) {
+			add_filter("rest_pre_insert_{$post_type}", array($this, 'limit_rest_insert'), 10, 2);
+		}
+
+		add_filter('rest_dispatch_request', array($this, 'limit_rest_media_dispatch'), 10, 4);
+	}
+
+	/**
+	 * Prevents REST media creation after permissions pass but before upload handling.
+	 *
+	 * The attachments controller does not support returning a WP_Error from its
+	 * rest_pre_insert_attachment filter, so media requests are checked before the
+	 * endpoint callback runs instead.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param mixed            $dispatch_result Dispatch result, or null.
+	 * @param \WP_REST_Request $request REST API request.
+	 * @param string           $route Matched route pattern.
+	 * @param array            $handler Route handler used for the request.
+	 * @return mixed
+	 */
+	public function limit_rest_media_dispatch($dispatch_result, $request, $route, $handler) {
+
+		unset($route);
+		unset($handler);
+
+		$request_route = $request->get_route();
+
+		if ( null !== $dispatch_result || is_main_site() || 'POST' !== $request->get_method() || ! preg_match('#^/wp/v2/media(?:/\d+/edit)?/?$#i', $request_route) ) {
+			return $dispatch_result;
+		}
+
+		if ( preg_match('#^/wp/v2/media/\d+/edit/?$#i', $request_route) && ! is_upload_space_available() ) {
+			return new \WP_Error(
+				'rest_upload_space_limit_reached',
+				__('You have used your space quota. Please delete files before uploading.', 'ultimate-multisite'),
+				array('status' => 403)
+			);
+		}
+
+		return $this->get_rest_limit_error('attachment') ?: $dispatch_result;
+	}
+
+	/**
+	 * Prevents REST requests from creating content above a plan limit.
+	 *
+	 * Existing counted posts remain editable and trashable. Existing drafts are
+	 * only checked when a REST request attempts to publish or privatize them, so
+	 * Gutenberg can continue autosaving a draft that was created under quota.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param object           $prepared_post Prepared post object.
+	 * @param \WP_REST_Request $request REST API request.
+	 * @return object|\WP_Error
+	 */
+	public function limit_rest_insert($prepared_post, $request) {
+
+		if ( is_wp_error($prepared_post) || is_main_site() ) {
+			return $prepared_post;
+		}
+
+		$post_id = (int) $request->get_param('id');
+
+		if ( $post_id ) {
+			if ( in_array(get_post_status($post_id), array('publish', 'private'), true) ) {
+				return $prepared_post;
+			}
+
+			$status = $request->get_param('status') ?: ($prepared_post->post_status ?? '');
+
+			if ( ! in_array($status, array('publish', 'private'), true) ) {
+				return $prepared_post;
+			}
+		}
+
+		$post_type = $prepared_post->post_type ?? get_post_type($post_id);
+
+		if ( ! $post_type ) {
+			return $prepared_post;
+		}
+
+		return $this->get_rest_limit_error($post_type, true, $post_id) ?: $prepared_post;
+	}
+
+	/**
+	 * Returns a REST error when a post type is disabled or at its plan quota.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $post_type Post type to check.
+	 * @param bool   $include_drafts Whether drafts should count toward the quota.
+	 * @param int    $excluded_post_id Existing post to exclude from the count.
+	 * @return false|\WP_Error
+	 */
+	private function get_rest_limit_error($post_type, $include_drafts = false, $excluded_post_id = 0) {
+
+		$post_type_limits = wu_get_current_site()->get_limitations()->post_types;
+
+		if ( ! $post_type_limits->{$post_type}->enabled ) {
+			$message = 'attachment' === $post_type
+				? __('Your plan does not support media upload.', 'ultimate-multisite')
+				: __('Your plan does not support this post type.', 'ultimate-multisite');
+
+			return new \WP_Error('rest_post_limit_reached', $message, array('status' => 403));
+		}
+
+		$is_above_limit = $include_drafts
+			? $this->is_rest_post_above_limit($post_type, $excluded_post_id)
+			: $post_type_limits->is_post_above_limit($post_type);
+
+		if ( $is_above_limit ) {
+			$message = 'attachment' === $post_type
+				? __('You reached your media upload limit.', 'ultimate-multisite')
+				: __('You reached your plan\'s post limit.', 'ultimate-multisite');
+
+			return new \WP_Error('rest_post_limit_reached', $message, array('status' => 403));
+		}
+
+		return false;
+	}
+
+	/**
+	 * Checks a REST post admission against published, private, and draft counts.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $post_type Post type to check.
+	 * @param int    $excluded_post_id Existing post to exclude from the count.
+	 * @return bool
+	 */
+	private function is_rest_post_above_limit($post_type, $excluded_post_id = 0) {
+
+		$post_counts   = wp_count_posts($post_type);
+		$post_statuses = apply_filters('wu_post_count_statuses', array('publish', 'private', 'draft'), $post_type);
+		$post_count    = 0;
+
+		foreach ( $post_statuses as $post_status ) {
+			if ( isset($post_counts->{$post_status}) ) {
+				$post_count += (int) $post_counts->{$post_status};
+			}
+		}
+
+		if ( $excluded_post_id && get_post_type($excluded_post_id) === $post_type && in_array(get_post_status($excluded_post_id), $post_statuses, true) ) {
+			--$post_count;
+		}
+
+		$post_count = apply_filters('wu_post_count', $post_count, $post_counts, $post_type);
+		$quota      = wu_get_current_site()->get_limitations()->post_types->{$post_type}->number;
+
+		return apply_filters('wu_limits_is_post_above_limit', $quota > 0 && $post_count >= $quota);
 	}
 
 	/**
@@ -279,18 +448,27 @@ class Post_Type_Limits {
 	 * Handles post type enforcement after a membership product change (upgrade/downgrade).
 	 *
 	 * When a membership is downgraded to a plan with lower post-type quotas, any published
-	 * posts that now exceed the new limit are moved to draft status. This preserves the
-	 * content while preventing the site from exceeding its plan limits.
+	 * posts that now exceed the new limit are moved to the Trash or marked as drafts,
+	 * depending on the "Move Posts on Downgrade" setting. Drafts preserve the content
+	 * while preventing the site from exceeding its plan limits. Nothing is changed when
+	 * the setting is "none".
 	 *
 	 * Posts are demoted in ascending order of post ID (oldest first) so the most recent
 	 * content remains published up to the quota.
 	 *
 	 * @since 2.2.0
+	 * @since n.e.x.t Honors the "Move Posts on Downgrade" setting.
 	 *
 	 * @param int $membership_id The membership that was updated.
 	 * @return void
 	 */
 	public function handle_downgrade($membership_id): void {
+
+		$new_status = wu_get_setting( 'move_posts_on_downgrade', 'none' );
+
+		if ( ! in_array( $new_status, array('trash', 'draft'), true ) ) {
+			return;
+		}
 
 		$membership = wu_get_membership( $membership_id );
 
@@ -334,24 +512,30 @@ class Post_Type_Limits {
 				);
 
 				foreach ( $posts_to_demote as $post_id ) {
-					wp_update_post(
-						array(
-							'ID'          => $post_id,
-							'post_status' => 'draft',
-						)
-					);
+					if ( 'trash' === $new_status ) {
+						wp_trash_post( $post_id );
+					} else {
+						wp_update_post(
+							array(
+								'ID'          => $post_id,
+								'post_status' => 'draft',
+							)
+						);
+					}
 
 					/**
-					 * Fires after a post is demoted to draft due to a plan downgrade.
+					 * Fires after a post is demoted (drafted or trashed) due to a plan downgrade.
 					 *
 					 * @since 2.2.0
+					 * @since n.e.x.t Added the $new_status parameter.
 					 *
 					 * @param int    $post_id       The post ID that was demoted.
 					 * @param string $post_type     The post type.
 					 * @param int    $blog_id       The site ID.
 					 * @param int    $membership_id The membership ID.
+					 * @param string $new_status    Either `draft` or `trash`.
 					 */
-					do_action( 'wu_post_type_downgrade_demoted', $post_id, $post_type, $blog_id, $membership_id );
+					do_action( 'wu_post_type_downgrade_demoted', $post_id, $post_type, $blog_id, $membership_id, $new_status );
 				}
 			}
 

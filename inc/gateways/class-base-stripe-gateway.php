@@ -820,13 +820,41 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			return null;
 		}
 
+		$current_url = wu_get_current_url();
+
+		// Return to the page that asked for it, or to this one when the request names none.
+		$return_url = $this->get_requested_return_url() ?: $current_url;
+
 		return add_query_arg(
 			[
 				'wu-stripe-portal' => true,
 				'membership'       => $membership->get_hash(),
+				// Encoded: the page has its own query string, which must not leak into this link.
+				'redirect_url'     => rawurlencode(wp_validate_redirect($return_url, $current_url)),
 			],
 			home_url('/')
 		);
+	}
+
+	/**
+	 * Reads the page to return to after the Billing Portal from the request.
+	 *
+	 * Not wu_request(): it sanitizes with sanitize_text_field(), which strips
+	 * percent-encoded octets such as those in non-ASCII slugs. esc_url_raw()
+	 * keeps them. Callers must still validate the result with wp_validate_redirect().
+	 *
+	 * @since 2.20.0
+	 * @return string The requested URL, or an empty string.
+	 */
+	private function get_requested_return_url(): string {
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Navigation target only; validated by the caller.
+		if ( ! isset($_REQUEST['redirect_url']) || ! is_string($_REQUEST['redirect_url'])) {
+			return '';
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Navigation target only; validated by the caller.
+		return esc_url_raw(wp_unslash($_REQUEST['redirect_url']));
 	}
 
 	/**
@@ -848,10 +876,19 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 			$subscription = $this->get_stripe_client()->subscriptions->retrieve(
 				$sub_id,
-				['expand' => ['default_payment_method']]
+				['expand' => ['default_payment_method', 'customer.invoice_settings.default_payment_method']]
 			);
 
 			$pm = $subscription->default_payment_method;
+
+			/*
+			 * Portal updates may clear the subscription override to use the customer
+			 * default. A legacy default_source takes precedence over that default
+			 * when Stripe charges, so show no card rather than a different one.
+			 */
+			if ( ! $pm && empty($subscription->default_source)) {
+				$pm = $subscription->customer->invoice_settings->default_payment_method ?? null;
+			}
 
 			if ( ! $pm || ! $pm->card) {
 				return null;
@@ -906,12 +943,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		$s_customer_id = $membership->get_gateway_customer_id();
 
 		$stored_redirect = get_user_meta(get_current_user_id(), '_wu_change_payment_redirect', true);
+		$redirect_url    = $this->get_requested_return_url() ?: $stored_redirect;
+		$fallback_url    = remove_query_arg(['wu-stripe-portal', 'redirect_url'], wu_get_current_url());
 
-		if ($stored_redirect) {
+		if ($redirect_url && is_string($redirect_url)) {
 			delete_user_meta(get_current_user_id(), '_wu_change_payment_redirect');
-			$return_url = add_query_arg('updated', 'payment_method', $stored_redirect);
+			$return_url = add_query_arg('updated', 'payment_method', wp_validate_redirect($redirect_url, $fallback_url));
 		} else {
-			$return_url = remove_query_arg('wu-stripe-portal', wu_get_current_url());
+			$return_url = $fallback_url;
 		}
 
 		try {
@@ -1711,6 +1750,48 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * @return void
 	 */
 	public function process_checkout($payment, $membership, $customer, $cart, $type) {}
+
+	/**
+	 * Apply a membership swap after Stripe confirms the payment.
+	 *
+	 * The payment meta marker prevents the synchronous checkout and webhook paths
+	 * from applying the same addon or plan change twice.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Payment    $payment The confirmed payment.
+	 * @param Membership $membership The membership being changed.
+	 * @param Cart       $cart The original checkout cart.
+	 * @return void
+	 * @throws \Exception When the membership change cannot be persisted.
+	 */
+	protected function apply_membership_swap_after_payment($payment, $membership, $cart) {
+		if ( ! is_a($cart, Cart::class) || $payment->get_meta('stripe_membership_swap_processed')) {
+			return;
+		}
+
+		$type = $cart->get_cart_type();
+
+		if ('upgrade' === $type || 'addon' === $type) {
+			$result = $membership->swap($cart);
+		} elseif ('downgrade' === $type) {
+			$result = $membership->schedule_swap($cart);
+		} else {
+			return;
+		}
+
+		if (is_wp_error($result)) {
+			throw new \Exception(esc_html($result->get_error_message()));
+		}
+
+		$result = $membership->save();
+
+		if (is_wp_error($result)) {
+			throw new \Exception(esc_html($result->get_error_message()));
+		}
+
+		$payment->update_meta('stripe_membership_swap_processed', true);
+	}
 
 	/**
 	 * Create a recurring subscription in Stripe.
@@ -3110,10 +3191,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				}
 
 				$this->payment = $payment;
+				$cart          = $payment->get_meta('wu_original_cart');
+
+				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
 
 				if ('charge' === $payment_event->object && ! $subscription && $this->get_id() === 'stripe') {
-					$cart = $payment->get_meta('wu_original_cart');
-
 					$payment_intent_id = (string) $payment->get_meta('stripe_payment_intent_id');
 
 					// We handle setup intents from process_checkout.
@@ -4063,6 +4145,13 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			$gateway_payment_id = $is_setup_intent
 				? $intent->id
 				: ($intent->latest_charge ?? $intent->id);
+			$membership         = $payment->get_membership();
+
+			if ($membership) {
+				$cart = $payment->get_meta('wu_original_cart');
+
+				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
+			}
 
 			$payment->set_status(Payment_Status::COMPLETED);
 			$payment->set_gateway($this->get_id());
@@ -4070,8 +4159,6 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			$payment->save();
 
 			// Trigger payment processed
-			$membership = $payment->get_membership();
-
 			if ($membership) {
 				$this->trigger_payment_processed($payment, $membership);
 			}

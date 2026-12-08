@@ -181,7 +181,27 @@ if ( ! class_exists('MUCD_Duplicate') ) {
 			$to_site_prefix        = $wpdb->get_blog_prefix($to_site_id);                        // prefix
 			$to_site_prefix_length = strlen((string) $to_site_prefix);
 
-			$users = get_users('blog_id=' . $from_site_id);
+			/**
+			 * Filters the arguments passed to get_users() to select the users to copy.
+			 *
+			 * Use it to copy only some users of the template, e.g. with `role__in`,
+			 * `role__not_in`, `include` or `exclude`. Return `['include' => [0]]`
+			 * to copy no users. The `blog_id` argument is always forced back to the
+			 * source site, and `fields` to `all`, after filtering.
+			 *
+			 * @since 2.20.1
+			 *
+			 * @param array $user_query_args get_users() arguments. Default: `['blog_id' => $from_site_id]`.
+			 * @param int   $from_site_id    Source (template) site ID.
+			 * @param int   $to_site_id      New site ID.
+			 */
+			$user_query_args = apply_filters('wu_duplicate_copy_users_args', ['blog_id' => (int) $from_site_id], (int) $from_site_id, (int) $to_site_id);
+
+			$user_query_args            = is_array($user_query_args) ? $user_query_args : [];
+			$user_query_args['blog_id'] = (int) $from_site_id;
+			$user_query_args['fields']  = 'all';
+
+			$users = get_users($user_query_args);
 
 			$admin_email = get_blog_option($to_site_id, 'admin_email', 'false');
 
