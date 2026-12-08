@@ -167,7 +167,7 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 		} finally {
 			remove_filter('wu_initialize_cloned_site', $prime_then_overwrite);
 
-			if ($result) {
+			if (is_int($result) && $result > 0) {
 				wpmu_delete_blog($result, true);
 			}
 		}
