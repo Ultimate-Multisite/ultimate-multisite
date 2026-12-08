@@ -42,10 +42,24 @@ class SSO_Test extends \WP_UnitTestCase {
 	}
 
 	public function test_with_sso_returns_same_url_when_default_setting_is_disabled(): void {
-		$url      = 'https://example.com/path?foo=bar';
-		$with_sso = SSO::with_sso($url);
+		/*
+		 * Pin the setting to its shipped default instead of relying on whatever
+		 * earlier tests left in the Settings singleton's in-memory cache, which
+		 * survives the per-test database rollback.
+		 */
+		$defaults = \WP_Ultimo\Settings::get_setting_defaults();
+		$previous = wu_get_setting('enable_sso', false);
 
-		$this->assertSame($url, $with_sso, 'URL should be unchanged when the default SSO setting is disabled');
+		wu_save_setting('enable_sso', $defaults['enable_sso']);
+
+		try {
+			$url      = 'https://example.com/path?foo=bar';
+			$with_sso = SSO::with_sso($url);
+
+			$this->assertSame($url, $with_sso, 'URL should be unchanged when the default SSO setting is disabled');
+		} finally {
+			wu_save_setting('enable_sso', $previous);
+		}
 	}
 
 	public function test_encode_decode_roundtrip_uses_hashids(): void {
