@@ -255,6 +255,7 @@ No personal data, domains, IP addresses, or payment information are collected.
 = n.e.x.t =
 Version [n.e.x.t] - Released on 2026-XX-XX
 - New: Network admins can optionally enforce plan post-type and media limits for WordPress REST API requests.
+- Fix: Stripe subscription renewals are recorded again: each paid renewal invoice creates a renewal payment, extends the membership expiration and increments its billing count, instead of being accepted by the webhook and ignored.
 
 = 2.20.0 =
 Version [2.20.0] - Released on 2026-11-21
