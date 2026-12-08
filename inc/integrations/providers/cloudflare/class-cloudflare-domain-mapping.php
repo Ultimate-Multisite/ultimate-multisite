@@ -779,25 +779,21 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 */
 	public function on_add_subdomain(string $subdomain, int $site_id): void {
 
-		global $current_site;
-
 		$zone_id = $this->get_cloudflare()->get_credential('WU_CLOUDFLARE_ZONE_ID');
 
 		if ( ! $zone_id) {
 			return;
 		}
 
-		if ( ! str_contains($subdomain, (string) $current_site->domain)) {
-			return;
-		}
+		$base_domain = $this->get_subdomain_base_domain();
 
-		$subdomain = rtrim(str_replace($current_site->domain, '', $subdomain), '.');
+		$subdomain = $this->get_subdomain_record_name($subdomain, $base_domain);
 
 		if ( ! $subdomain) {
 			return;
 		}
 
-		$full_domain    = $subdomain . '.' . $current_site->domain;
+		$full_domain    = $subdomain . '.' . $base_domain;
 		$should_add_www = apply_filters(
 			'wu_cloudflare_should_add_www',
 			\WP_Ultimo\Managers\Domain_Manager::get_instance()->should_create_www_subdomain($full_domain),
@@ -852,21 +848,17 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 */
 	public function on_remove_subdomain(string $subdomain, int $site_id): void {
 
-		global $current_site;
-
 		$zone_id = $this->get_cloudflare()->get_credential('WU_CLOUDFLARE_ZONE_ID');
 
 		if ( ! $zone_id) {
 			return;
 		}
 
-		if ( ! str_contains($subdomain, (string) $current_site->domain)) {
-			return;
-		}
+		$base_domain = $this->get_subdomain_base_domain();
 
-		$original_subdomain = $subdomain;
+		$original_subdomain = strtolower(rtrim($subdomain, '.'));
 
-		$subdomain = rtrim(str_replace($current_site->domain, '', $subdomain), '.');
+		$subdomain = $this->get_subdomain_record_name($subdomain, $base_domain);
 
 		if ( ! $subdomain) {
 			return;
@@ -903,6 +895,50 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 
 			wu_log_add('integration-cloudflare', sprintf('Removed sub-domain "%s" from Cloudflare.', $subdomain));
 		}
+	}
+
+	/**
+	 * Returns the domain that network subdomain sites are created under.
+	 *
+	 * A network whose main site is www.example.com creates subdomain sites
+	 * as sub.example.com, so the leading "www." is dropped before matching.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @return string
+	 */
+	private function get_subdomain_base_domain(): string {
+
+		global $current_site;
+
+		$domain = strtolower((string) ($current_site->domain ?? ''));
+
+		return str_starts_with($domain, 'www.') ? substr($domain, 4) : $domain;
+	}
+
+	/**
+	 * Returns the record name of a network subdomain relative to the base domain.
+	 *
+	 * Only a domain that ends in ".{base domain}" qualifies, and only that
+	 * terminal suffix is removed, so "notexample.com" or
+	 * "shop.example.commerce.example.com" never yield a wrong record name.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $subdomain   The full subdomain.
+	 * @param string $base_domain The base domain, from get_subdomain_base_domain().
+	 * @return string The relative record name, or an empty string when it does not apply.
+	 */
+	private function get_subdomain_record_name(string $subdomain, string $base_domain): string {
+
+		$subdomain = strtolower(rtrim($subdomain, '.'));
+		$suffix    = '.' . $base_domain;
+
+		if ('' === $base_domain || ! str_ends_with($subdomain, $suffix)) {
+			return '';
+		}
+
+		return substr($subdomain, 0, -strlen($suffix));
 	}
 
 	/**
