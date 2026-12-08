@@ -823,8 +823,30 @@ class SSO {
 	 */
 	public function handle_logout_redirect($redirect_to, $requested_redirect_to, $user) {
 
-		if (is_main_site() || ! $user instanceof \WP_User || empty($user->ID)) {
+		if ( ! $user instanceof \WP_User || empty($user->ID)) {
 			return $redirect_to;
+		}
+
+		if (is_main_site()) {
+			/*
+			 * The main site can be reached on several hosts (network domain and
+			 * mapped domain), each holding its own session. Carry a logout token
+			 * so the other host clears its session instead of re-issuing an SSO
+			 * token that signs the user straight back in. See
+			 * handle_main_site_sso_logout_return().
+			 */
+			if (empty($redirect_to)) {
+				$redirect_to = wp_login_url();
+			}
+
+			return add_query_arg(
+				[
+					'loggedout'           => 'true',
+					'wu_sso_logout'       => '1',
+					'wu_sso_logout_token' => $this->generate_sso_logout_token((int) $user->ID),
+				],
+				$redirect_to
+			);
 		}
 
 		$this->set_sso_denied_cookie();
@@ -900,7 +922,18 @@ class SSO {
 
 		$result = $this->validate_sso_logout_token($token);
 
-		if ( ! is_wp_error($result) && get_current_user_id() === (int) $result['user_id']) {
+		/*
+		 * A valid token whose user is not signed in on this host is meant for
+		 * the main site's other host (network domain vs mapped domain, GH#2202):
+		 * the logout already cleared this host, and the page is about to
+		 * redirect there. Leave the token in place so that host can consume it;
+		 * stripping it here would let the other session sign the user back in.
+		 */
+		if ( ! is_wp_error($result) && get_current_user_id() !== (int) $result['user_id']) {
+			return;
+		}
+
+		if ( ! is_wp_error($result)) {
 			wp_logout();
 			delete_site_transient('wu_sso_logout_' . $result['jti']);
 		}
