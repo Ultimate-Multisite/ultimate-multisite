@@ -864,8 +864,18 @@ class Site_Manager extends Base_Manager {
 					$errors->add('not-owner', __('You do not have the necessary permissions to add a site to this membership', 'ultimate-multisite'));
 				}
 
+				if ( ! $errors->has_errors() && ! $membership->has_remaining_sites()) {
+					$errors->add('site-limit-reached', __('You have reached the maximum number of sites for your plan.', 'ultimate-multisite'));
+				}
+
+				$site_domain = $errors->has_errors() ? false : $checkout->get_validated_site_domain();
+
+				if (is_wp_error($site_domain)) {
+					$errors->add($site_domain->get_error_code(), $site_domain->get_error_message());
+				}
+
 				if ($errors->has_errors() === false) {
-					$d = wu_get_site_domain_and_path(wu_request('site_url', ''), $checkout->request_or_session('site_domain'));
+					$d = wu_get_site_domain_and_path(wu_request('site_url', ''), $site_domain);
 
 					/*
 					 * Apply the wu_checkout_template_id filter so that
@@ -906,6 +916,13 @@ class Site_Manager extends Base_Manager {
 				} else {
 					wp_send_json_error($errors);
 				}
+
+				// Do not leak add-new-site data into later signups.
+				$signup_session = wu_get_session('signup');
+				$signup_session->set('signup', []);
+				$signup_session->set('draft_payment_id', null);
+				$signup_session->set('signup_form_slug', null);
+				$signup_session->commit();
 
 				wp_send_json_success([]);
 			} else {

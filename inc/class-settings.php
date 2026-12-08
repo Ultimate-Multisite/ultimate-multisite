@@ -1405,6 +1405,17 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 
 		$this->add_field(
 			'memberships',
+			'enforce_post_type_limits_rest',
+			[
+				'title'   => __('Enforce Post Type Limits in the REST API', 'ultimate-multisite'),
+				'desc'    => __('Block REST API creation when a site reaches a plan post-type limit or the post type is disabled. This includes media uploads and new Gutenberg autosave drafts; updates to existing published content remain allowed.', 'ultimate-multisite'),
+				'type'    => 'toggle',
+				'default' => 0,
+			]
+		);
+
+		$this->add_field(
+			'memberships',
 			'emulated_post_types_header',
 			[
 				'type'  => 'header',
@@ -2341,6 +2352,7 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 			'enable_multiple_sites'              => 0,
 			'block_sites_on_downgrade'           => 'none',
 			'move_posts_on_downgrade'            => 'none',
+			'enforce_post_type_limits_rest'      => 0,
 			'emulated_post_types'                => [],
 
 			// Sites
