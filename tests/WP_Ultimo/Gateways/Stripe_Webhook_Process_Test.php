@@ -235,7 +235,8 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 	 * renewal payment and extend the membership exactly once.
 	 */
 	public function test_basil_cycle_invoice_creates_renewal_payment_once(): void {
-		$period_end = strtotime('+1 day');
+		// Midday, so the gateway's +2 hour charge window never crosses into the next day.
+		$period_end = strtotime('tomorrow 12:00:00 UTC');
 
 		$this->subscriptions_mock->method('retrieve')->willReturn($this->make_stripe_subscription('active', $period_end));
 

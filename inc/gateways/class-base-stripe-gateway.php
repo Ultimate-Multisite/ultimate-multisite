@@ -2548,6 +2548,85 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Finds a payment recorded for a Stripe invoice through its stored invoice ID.
+	 *
+	 * Renewal payments are stored under their charge ID when it can be resolved,
+	 * so the invoice ID is kept as payment meta to find them again when a later
+	 * delivery of the same invoice cannot resolve the charge.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $invoice_id The Stripe invoice ID.
+	 * @return \WP_Ultimo\Models\Payment|false
+	 */
+	protected function get_payment_by_stripe_invoice_id($invoice_id) {
+
+		global $wpdb;
+
+		if ('' === $invoice_id) {
+			return false;
+		}
+
+		$meta_type  = (new \WP_Ultimo\Database\Payments\Payment_Query())->get_meta_type();
+		$meta_table = _get_meta_table($meta_type);
+
+		if ( ! $meta_table) {
+			return false;
+		}
+
+		$payment_id = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- lookup must bypass caches to detect a concurrent insert.
+			$wpdb->prepare(
+				"SELECT {$meta_type}_id FROM {$meta_table} WHERE meta_key = %s AND meta_value = %s LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table and column names come from BerlinDB.
+				'stripe_invoice_id',
+				$invoice_id
+			)
+		);
+
+		return $payment_id ? wu_get_payment((int) $payment_id) : false;
+	}
+
+	/**
+	 * Acquires a named database lock for processing one Stripe invoice.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $invoice_id The Stripe invoice ID.
+	 * @throws \Exception When another request holds the lock for too long, so Stripe retries the delivery.
+	 * @return string The lock name, to pass to release_invoice_lock().
+	 */
+	protected function acquire_invoice_lock($invoice_id) {
+
+		global $wpdb;
+
+		$lock = substr(sprintf('wu_stripe_invoice_%d_%s', get_current_network_id(), $invoice_id), 0, 64);
+
+		if ('1' !== (string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 10)', $lock))) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- named lock, never cached.
+			throw new \Exception(esc_html__('Another request is processing this Stripe invoice.', 'ultimate-multisite'));
+		}
+
+		return $lock;
+	}
+
+	/**
+	 * Releases a lock acquired with acquire_invoice_lock().
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $lock The lock name. Empty strings are ignored.
+	 * @return void
+	 */
+	protected function release_invoice_lock($lock) {
+
+		global $wpdb;
+
+		if ('' === $lock) {
+			return;
+		}
+
+		$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- named lock, never cached.
+	}
+
+	/**
 	 * Saves a payment method to a customer on Stripe.
 	 *
 	 * @since 2.0.0
@@ -2779,7 +2858,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		} elseif (str_starts_with((string) $gateway_payment_id, 'in_')) {
 			$invoice = $this->get_stripe_client()->invoices->retrieve($gateway_payment_id);
 
-			$gateway_payment_id = $invoice->charge;
+			$charge_id = $this->get_invoice_charge_id($invoice);
+
+			if ('' === $charge_id) {
+				throw new \Exception(esc_html__('No charge was found for this Stripe invoice. Cannot process refund automatically.', 'ultimate-multisite'));
+			}
 		} else {
 			throw new \Exception(esc_html__('Gateway payment ID not valid.', 'ultimate-multisite'));
 		}
@@ -3199,9 +3282,18 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			 * invoice ID, and look up both to avoid duplicates.
 			 */
 			$is_renewal_invoice = false;
+			$invoice_lock       = '';
 
 			if ('invoice.payment_succeeded' === $event->type && ! empty($subscription) && ! empty($invoice)) {
 				$is_renewal_invoice = $this->is_subscription_renewal_invoice($invoice);
+
+				/*
+				 * Serialize overlapping deliveries of the same renewal invoice so the
+				 * existence check and the payment insert below cannot interleave.
+				 */
+				if ($is_renewal_invoice) {
+					$invoice_lock = $this->acquire_invoice_lock((string) $invoice->id);
+				}
 
 				$charge_id = $this->get_invoice_charge_id($invoice);
 
@@ -3216,6 +3308,18 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 			if ( ! $payment && $gateway_payment_id !== $payment_event->id) {
 				$payment = wu_get_payment_by('gateway_payment_id', $payment_event->id);
+			}
+
+			/*
+			 * A renewal stored under its charge ID must still be found when a
+			 * replayed delivery cannot resolve the charge.
+			 */
+			if ( ! $payment && $is_renewal_invoice) {
+				$payment = $this->get_payment_by_stripe_invoice_id((string) $invoice->id);
+			}
+
+			if ($payment) {
+				$this->release_invoice_lock($invoice_lock);
 			}
 
 			$expiration = false;
@@ -3284,6 +3388,9 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				} elseif ('charge.succeeded' === $event->type || $is_renewal_invoice) {
 					if ($is_renewal_invoice) {
 						$payment_data = array_merge($payment_data, $this->get_payment_totals_from_invoice($invoice));
+
+						// Record the renewal in the invoice currency, not the network default.
+						$payment_data['currency'] = strtoupper((string) ($invoice->currency ?? 'USD'));
 					}
 
 					/**
@@ -3295,9 +3402,15 @@ class Base_Stripe_Gateway extends Base_Gateway {
 					$line_items = $this->get_ultimo_line_items_from_invoice($invoice->lines->data);
 
 					// If we have a tax_total let's add it to line items.
-					if ( ! empty($payment_data['tax_total'])) {
-						foreach ($line_items as &$line_item) {
-							$current_total       = $line_item->get_total();
+					if ( ! empty($payment_data['tax_total']) && (float) $payment_data['subtotal'] > 0) {
+						foreach ($line_items as $line_item) {
+							$current_total = $line_item->get_total();
+
+							// Zero-value lines carry no tax and cannot be used as a rate base.
+							if ((float) $current_total <= 0) {
+								continue;
+							}
+
 							$percent_of_subtotal = $current_total / $payment_data['subtotal'];
 
 							$item_tax_total = $payment_data['tax_total'] * $percent_of_subtotal;
@@ -3333,6 +3446,10 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 						// Now we apply this discount to the line items.
 						foreach ($line_items as $line_item) {
+							if ((float) $old_subtotal <= 0) {
+								break;
+							}
+
 							$current_item_subtotal = $line_item->get_subtotal();
 							$percent_of_subtotal   = $current_item_subtotal / $old_subtotal;
 
@@ -3341,12 +3458,20 @@ class Base_Stripe_Gateway extends Base_Gateway {
 						}
 					}
 
+					if ($is_renewal_invoice) {
+						$payment_data['meta'] = [
+							'stripe_invoice_id' => (string) $invoice->id,
+						];
+					}
+
 					$payment_data['transaction_type'] = 'renewal';
 					$payment_data['customer_id']      = $customer->get_id();
 					$payment_data['membership_id']    = $membership->get_id();
 					$payment_data['line_items']       = $line_items;
 					$payment                          = wu_create_payment($payment_data);
 				} else {
+					$this->release_invoice_lock($invoice_lock);
+
 					/**
 					 *  We do not have a payment to change
 					 */
@@ -3419,6 +3544,9 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				 * @see process_checkout method
 				 */
 				$payment->save();
+
+				// The payment row now exists, so later deliveries are detected as duplicates.
+				$this->release_invoice_lock($invoice_lock);
 
 				/*
 				 * Tell the gateway to do their stuff.
