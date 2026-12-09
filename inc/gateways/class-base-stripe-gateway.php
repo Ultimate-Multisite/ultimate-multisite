@@ -1752,6 +1752,48 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	public function process_checkout($payment, $membership, $customer, $cart, $type) {}
 
 	/**
+	 * Apply a membership swap after Stripe confirms the payment.
+	 *
+	 * The payment meta marker prevents the synchronous checkout and webhook paths
+	 * from applying the same addon or plan change twice.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param Payment    $payment The confirmed payment.
+	 * @param Membership $membership The membership being changed.
+	 * @param Cart       $cart The original checkout cart.
+	 * @return void
+	 * @throws \Exception When the membership change cannot be persisted.
+	 */
+	protected function apply_membership_swap_after_payment($payment, $membership, $cart) {
+		if ( ! is_a($cart, Cart::class) || $payment->get_meta('stripe_membership_swap_processed')) {
+			return;
+		}
+
+		$type = $cart->get_cart_type();
+
+		if ('upgrade' === $type || 'addon' === $type) {
+			$result = $membership->swap($cart);
+		} elseif ('downgrade' === $type) {
+			$result = $membership->schedule_swap($cart);
+		} else {
+			return;
+		}
+
+		if (is_wp_error($result)) {
+			throw new \Exception(esc_html($result->get_error_message()));
+		}
+
+		$result = $membership->save();
+
+		if (is_wp_error($result)) {
+			throw new \Exception(esc_html($result->get_error_message()));
+		}
+
+		$payment->update_meta('stripe_membership_swap_processed', true);
+	}
+
+	/**
 	 * Create a recurring subscription in Stripe.
 	 *
 	 * @param Membership    $membership The membership.
@@ -2370,6 +2412,221 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Checks whether a paid Stripe invoice is a subscription renewal.
+	 *
+	 * The first invoice of a subscription (`subscription_create`) is recorded by
+	 * the checkout flow, and proration invoices belong to plan changes, so only
+	 * billing-cycle invoices create renewal payments from webhooks.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param \Stripe\Invoice $invoice The Stripe invoice.
+	 * @return bool
+	 */
+	protected function is_subscription_renewal_invoice($invoice) {
+
+		/**
+		 * Filters the Stripe invoice billing reasons treated as membership renewals.
+		 *
+		 * @since 2.21.0
+		 *
+		 * @param string[]        $billing_reasons The renewal billing reasons.
+		 * @param \Stripe\Invoice $invoice         The Stripe invoice.
+		 */
+		$billing_reasons = (array) apply_filters('wu_stripe_renewal_invoice_billing_reasons', ['subscription_cycle'], $invoice);
+
+		return in_array((string) ($invoice->billing_reason ?? ''), $billing_reasons, true);
+	}
+
+	/**
+	 * Resolves the ID of the charge that paid a Stripe invoice.
+	 *
+	 * Since Stripe API 2025-03-31.basil, invoices no longer expose `charge` and
+	 * charges no longer expose `invoice`; the link is the invoice's
+	 * InvoicePayment records.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param \Stripe\Invoice $invoice The Stripe invoice.
+	 * @return string The charge ID, or an empty string when none can be resolved.
+	 */
+	protected function get_invoice_charge_id($invoice) {
+
+		$legacy_charge = $invoice->charge ?? null;
+
+		if (is_object($legacy_charge)) {
+			$legacy_charge = $legacy_charge->id ?? null;
+		}
+
+		if (is_string($legacy_charge) && '' !== $legacy_charge) {
+			return $legacy_charge;
+		}
+
+		if (empty($invoice->id)) {
+			return '';
+		}
+
+		try {
+			$invoice_payments = $this->get_stripe_client()->invoicePayments->all(['invoice' => $invoice->id]);
+
+			foreach ($invoice_payments->data as $invoice_payment) {
+				if ('paid' !== ($invoice_payment->status ?? '')) {
+					continue;
+				}
+
+				$payment_details = $invoice_payment->payment ?? null;
+
+				if (empty($payment_details)) {
+					continue;
+				}
+
+				if ('charge' === ($payment_details->type ?? '') && ! empty($payment_details->charge)) {
+					return is_object($payment_details->charge) ? (string) $payment_details->charge->id : (string) $payment_details->charge;
+				}
+
+				$payment_intent = $payment_details->payment_intent ?? null;
+
+				if (empty($payment_intent)) {
+					continue;
+				}
+
+				if (is_string($payment_intent)) {
+					$payment_intent = $this->get_stripe_client()->paymentIntents->retrieve($payment_intent);
+				}
+
+				$latest_charge = $payment_intent->latest_charge ?? null;
+
+				if (is_object($latest_charge)) {
+					$latest_charge = $latest_charge->id ?? null;
+				}
+
+				if (is_string($latest_charge) && '' !== $latest_charge) {
+					return $latest_charge;
+				}
+			}
+		} catch (\Throwable $e) {
+			wu_log_add('stripe', sprintf('Could not resolve the charge for invoice %s: %s', $invoice->id, $e->getMessage()));
+		}
+
+		return '';
+	}
+
+	/**
+	 * Builds Ultimate Multisite payment totals from a Stripe invoice.
+	 *
+	 * Supports both the Basil invoice shape (`total_taxes`) and the legacy
+	 * `tax` field.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param \Stripe\Invoice $invoice The Stripe invoice.
+	 * @return array{total: float, subtotal: float, tax_total: float}
+	 */
+	protected function get_payment_totals_from_invoice($invoice) {
+
+		$multiplier = wu_stripe_get_currency_multiplier(strtoupper((string) ($invoice->currency ?? 'USD')));
+
+		$tax_amount = 0;
+
+		if ( ! empty($invoice->total_taxes)) {
+			foreach ($invoice->total_taxes as $total_tax) {
+				$tax_amount += (int) ($total_tax->amount ?? 0);
+			}
+		} elseif (isset($invoice->tax)) {
+			$tax_amount = (int) $invoice->tax;
+		}
+
+		$total = (int) ($invoice->total ?? 0);
+
+		$subtotal = isset($invoice->total_excluding_tax) ? (int) $invoice->total_excluding_tax : $total - $tax_amount;
+
+		return [
+			'total'     => $total / $multiplier,
+			'subtotal'  => $subtotal / $multiplier,
+			'tax_total' => $tax_amount / $multiplier,
+		];
+	}
+
+	/**
+	 * Finds a payment recorded for a Stripe invoice through its stored invoice ID.
+	 *
+	 * Renewal payments are stored under their charge ID when it can be resolved,
+	 * so the invoice ID is kept as payment meta to find them again when a later
+	 * delivery of the same invoice cannot resolve the charge.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param string $invoice_id The Stripe invoice ID.
+	 * @return \WP_Ultimo\Models\Payment|false
+	 */
+	protected function get_payment_by_stripe_invoice_id($invoice_id) {
+
+		global $wpdb;
+
+		if ('' === $invoice_id) {
+			return false;
+		}
+
+		$meta_type  = (new \WP_Ultimo\Database\Payments\Payment_Query())->get_meta_type();
+		$meta_table = _get_meta_table($meta_type);
+
+		if ( ! $meta_table) {
+			return false;
+		}
+
+		$payment_id = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- lookup must bypass caches to detect a concurrent insert.
+			$wpdb->prepare(
+				"SELECT {$meta_type}_id FROM {$meta_table} WHERE meta_key = %s AND meta_value = %s LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table and column names come from BerlinDB.
+				'stripe_invoice_id',
+				$invoice_id
+			)
+		);
+
+		return $payment_id ? wu_get_payment((int) $payment_id) : false;
+	}
+
+	/**
+	 * Acquires a named database lock for processing one Stripe invoice.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param string $invoice_id The Stripe invoice ID.
+	 * @throws \Exception When another request holds the lock for too long, so Stripe retries the delivery.
+	 * @return string The lock name, to pass to release_invoice_lock().
+	 */
+	protected function acquire_invoice_lock($invoice_id) {
+
+		global $wpdb;
+
+		$lock = substr(sprintf('wu_stripe_invoice_%d_%s', get_current_network_id(), $invoice_id), 0, 64);
+
+		if ('1' !== (string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 10)', $lock))) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- named lock, never cached.
+			throw new \Exception(esc_html__('Another request is processing this Stripe invoice.', 'ultimate-multisite'));
+		}
+
+		return $lock;
+	}
+
+	/**
+	 * Releases a lock acquired with acquire_invoice_lock().
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param string $lock The lock name. Empty strings are ignored.
+	 * @return void
+	 */
+	protected function release_invoice_lock($lock) {
+
+		global $wpdb;
+
+		if ('' === $lock) {
+			return;
+		}
+
+		$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- named lock, never cached.
+	}
+
+	/**
 	 * Saves a payment method to a customer on Stripe.
 	 *
 	 * @since 2.0.0
@@ -2601,7 +2858,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		} elseif (str_starts_with((string) $gateway_payment_id, 'in_')) {
 			$invoice = $this->get_stripe_client()->invoices->retrieve($gateway_payment_id);
 
-			$gateway_payment_id = $invoice->charge;
+			$charge_id = $this->get_invoice_charge_id($invoice);
+
+			if ('' === $charge_id) {
+				throw new \Exception(esc_html__('No charge was found for this Stripe invoice. Cannot process refund automatically.', 'ultimate-multisite'));
+			}
 		} else {
 			throw new \Exception(esc_html__('Gateway payment ID not valid.', 'ultimate-multisite'));
 		}
@@ -3001,15 +3262,8 @@ class Base_Stripe_Gateway extends Base_Gateway {
 					* Subscription payment received.
 					*/
 				} else {
-					$invoice_currency                   = strtoupper($invoice->currency ?? 'USD');
-					$payment_data['total']              = $invoice->total / wu_stripe_get_currency_multiplier($invoice_currency);
-					$payment_data['subtotal']           = ($invoice->total_excluding_tax / wu_stripe_get_currency_multiplier($invoice_currency)) - $payment_data['discount_total'];
-					$payment_data['tax_total']          = $invoice->tax / wu_stripe_get_currency_multiplier($invoice_currency);
+					$payment_data                       = array_merge($payment_data, $this->get_payment_totals_from_invoice($invoice));
 					$payment_data['gateway_payment_id'] = $payment_event->id;
-
-					if ( ! empty($payment_event->discount)) {
-						$payment_data['discount_code'] = $payment_event->discount->coupon_id;
-					}
 				}
 			}
 
@@ -3020,7 +3274,53 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			 */
 			$gateway_payment_id = $payment_event->id;
 
+			/*
+			 * Since Stripe API 2025-03-31.basil, charges no longer reference their
+			 * invoice, so subscription renewals can only be recognised from the paid
+			 * invoice. Record those payments with the charge ID when it can be
+			 * resolved (matching payments recorded at checkout), falling back to the
+			 * invoice ID, and look up both to avoid duplicates.
+			 */
+			$is_renewal_invoice = false;
+			$invoice_lock       = '';
+
+			if ('invoice.payment_succeeded' === $event->type && ! empty($subscription) && ! empty($invoice)) {
+				$is_renewal_invoice = $this->is_subscription_renewal_invoice($invoice);
+
+				/*
+				 * Serialize overlapping deliveries of the same renewal invoice so the
+				 * existence check and the payment insert below cannot interleave.
+				 */
+				if ($is_renewal_invoice) {
+					$invoice_lock = $this->acquire_invoice_lock((string) $invoice->id);
+				}
+
+				$charge_id = $this->get_invoice_charge_id($invoice);
+
+				if ('' !== $charge_id) {
+					$gateway_payment_id = $charge_id;
+				}
+
+				$payment_data['gateway_payment_id'] = $gateway_payment_id;
+			}
+
 			$payment = wu_get_payment_by('gateway_payment_id', $gateway_payment_id);
+
+			if ( ! $payment && $gateway_payment_id !== $payment_event->id) {
+				$payment = wu_get_payment_by('gateway_payment_id', $payment_event->id);
+			}
+
+			/*
+			 * A renewal stored under its charge ID must still be found when a
+			 * replayed delivery cannot resolve the charge.
+			 */
+			if ( ! $payment && $is_renewal_invoice) {
+				$payment = $this->get_payment_by_stripe_invoice_id((string) $invoice->id);
+			}
+
+			if ($payment) {
+				$this->release_invoice_lock($invoice_lock);
+			}
 
 			$expiration = false;
 
@@ -3076,11 +3376,23 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				if ( ! empty($pending_payment)) {
 					/*
 					 * Completing a pending payment.
+					 * Keep a gateway reference recorded at checkout.
 					 */
+					if ('' !== (string) $pending_payment->get_gateway_payment_id()) {
+						unset($payment_data['gateway_payment_id']);
+					}
+
 					$pending_payment->attributes($payment_data);
 
 					$payment = $pending_payment;
-				} elseif ('charge.succeeded' === $event->type) {
+				} elseif ('charge.succeeded' === $event->type || $is_renewal_invoice) {
+					if ($is_renewal_invoice) {
+						$payment_data = array_merge($payment_data, $this->get_payment_totals_from_invoice($invoice));
+
+						// Record the renewal in the invoice currency, not the network default.
+						$payment_data['currency'] = strtoupper((string) ($invoice->currency ?? 'USD'));
+					}
+
 					/**
 					 * These must be retrieved after the status
 					 * is set to active in order for upgrades to work properly
@@ -3090,9 +3402,15 @@ class Base_Stripe_Gateway extends Base_Gateway {
 					$line_items = $this->get_ultimo_line_items_from_invoice($invoice->lines->data);
 
 					// If we have a tax_total let's add it to line items.
-					if ( ! empty($payment_data['tax_total'])) {
-						foreach ($line_items as &$line_item) {
-							$current_total       = $line_item->get_total();
+					if ( ! empty($payment_data['tax_total']) && (float) $payment_data['subtotal'] > 0) {
+						foreach ($line_items as $line_item) {
+							$current_total = $line_item->get_total();
+
+							// Zero-value lines carry no tax and cannot be used as a rate base.
+							if ((float) $current_total <= 0) {
+								continue;
+							}
+
 							$percent_of_subtotal = $current_total / $payment_data['subtotal'];
 
 							$item_tax_total = $payment_data['tax_total'] * $percent_of_subtotal;
@@ -3128,6 +3446,10 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 						// Now we apply this discount to the line items.
 						foreach ($line_items as $line_item) {
+							if ((float) $old_subtotal <= 0) {
+								break;
+							}
+
 							$current_item_subtotal = $line_item->get_subtotal();
 							$percent_of_subtotal   = $current_item_subtotal / $old_subtotal;
 
@@ -3136,12 +3458,20 @@ class Base_Stripe_Gateway extends Base_Gateway {
 						}
 					}
 
+					if ($is_renewal_invoice) {
+						$payment_data['meta'] = [
+							'stripe_invoice_id' => (string) $invoice->id,
+						];
+					}
+
 					$payment_data['transaction_type'] = 'renewal';
 					$payment_data['customer_id']      = $customer->get_id();
 					$payment_data['membership_id']    = $membership->get_id();
 					$payment_data['line_items']       = $line_items;
 					$payment                          = wu_create_payment($payment_data);
 				} else {
+					$this->release_invoice_lock($invoice_lock);
+
 					/**
 					 *  We do not have a payment to change
 					 */
@@ -3149,10 +3479,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				}
 
 				$this->payment = $payment;
+				$cart          = $payment->get_meta('wu_original_cart');
+
+				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
 
 				if ('charge' === $payment_event->object && ! $subscription && $this->get_id() === 'stripe') {
-					$cart = $payment->get_meta('wu_original_cart');
-
 					$payment_intent_id = (string) $payment->get_meta('stripe_payment_intent_id');
 
 					// We handle setup intents from process_checkout.
@@ -3213,6 +3544,9 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				 * @see process_checkout method
 				 */
 				$payment->save();
+
+				// The payment row now exists, so later deliveries are detected as duplicates.
+				$this->release_invoice_lock($invoice_lock);
 
 				/*
 				 * Tell the gateway to do their stuff.
@@ -4102,6 +4436,13 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			$gateway_payment_id = $is_setup_intent
 				? $intent->id
 				: ($intent->latest_charge ?? $intent->id);
+			$membership         = $payment->get_membership();
+
+			if ($membership) {
+				$cart = $payment->get_meta('wu_original_cart');
+
+				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
+			}
 
 			$payment->set_status(Payment_Status::COMPLETED);
 			$payment->set_gateway($this->get_id());
@@ -4109,8 +4450,6 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			$payment->save();
 
 			// Trigger payment processed
-			$membership = $payment->get_membership();
-
 			if ($membership) {
 				$this->trigger_payment_processed($payment, $membership);
 			}

@@ -70,7 +70,9 @@ trait Limitable {
 			$this->meta = [];
 		}
 
-		if (did_action('muplugins_loaded') === false) {
+		if (array_key_exists('wu_limitations', $this->meta)) {
+			$modules_data = $this->meta['wu_limitations'];
+		} elseif (did_action('muplugins_loaded') === false) {
 			$modules_data = $this->get_meta('wu_limitations', []);
 		} else {
 			$modules_data = Limitations::early_get_limitations($this->model, $this->get_id());
@@ -185,6 +187,40 @@ trait Limitable {
 	}
 
 	/**
+	 * Returns the limitations that submitted values are compared against.
+	 *
+	 * Plans store sparse limitation arrays, so the inherited limitations are
+	 * normalized on top of the module defaults. Otherwise every field the plan
+	 * never set would look "changed" and be stored as an override.
+	 *
+	 * @since 2.21.0
+	 * @return \WP_Ultimo\Objects\Limitations
+	 */
+	protected function get_limitations_diff_baseline() {
+
+		return $this->normalize_limitations_baseline($this->get_limitations(true, true));
+	}
+
+	/**
+	 * Normalizes limitations to their effective runtime values.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param \WP_Ultimo\Objects\Limitations $limitations Inherited limitations.
+	 * @return \WP_Ultimo\Objects\Limitations
+	 */
+	protected function normalize_limitations_baseline($limitations) {
+
+		$normalized = [];
+
+		foreach (Limitations::repository() as $limitation_id => $class_name) {
+			$normalized[ $limitation_id ] = $limitations->{$limitation_id}->to_array();
+		}
+
+		return new Limitations($normalized);
+	}
+
+	/**
 	 * @inheritdoc
 	 */
 	public function handle_limitations(): void {
@@ -203,7 +239,7 @@ trait Limitable {
 
 		$limitations = Limitations::repository();
 
-		$current_limitations = $this->get_limitations(true, true);
+		$current_limitations = $this->get_limitations_diff_baseline();
 
 		foreach ($limitations as $limitation_id => $class_name) {
 			$module = wu_get_isset($saved_limitations, $limitation_id, []);

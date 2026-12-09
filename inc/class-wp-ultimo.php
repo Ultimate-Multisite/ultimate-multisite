@@ -31,7 +31,7 @@ final class WP_Ultimo {
 	 * @since 2.1.0
 	 * @var string
 	 */
-	const VERSION = '2.20.0';
+	const VERSION = '2.21.0';
 
 	/**
 	 * Core log handle for Ultimate Multisite.
@@ -1088,11 +1088,17 @@ final class WP_Ultimo {
 	}
 
 	/**
-	 * Grants wu_manage_membership capability to administrators who are customers.
+	 * Grants wu_manage_membership capability to customers.
 	 *
-	 * This filter dynamically adds the wu_manage_membership capability to users who:
-	 * - Have the administrator role (or manage_options capability)
-	 * - Are also Ultimate Multisite customers
+	 * This filter dynamically adds the wu_manage_membership capability to
+	 * Ultimate Multisite customers who either:
+	 * - Have the manage_options capability on the current site, or
+	 * - Own the current site (its customer_id matches the user's customer),
+	 *   regardless of their site role. Networks that give site owners a custom
+	 *   role without manage_options rely on this.
+	 *
+	 * Non-customers are never granted the capability. The decision can be
+	 * adjusted with the `wu_grant_customer_capabilities` filter.
 	 *
 	 * @since 2.4.8
 	 *
@@ -1109,13 +1115,40 @@ final class WP_Ultimo {
 			return $allcaps;
 		}
 
-		// Check if user is an administrator and a customer
-		if (isset($allcaps['manage_options']) && $allcaps['manage_options']) {
-			$customer = wu_get_customer_by_user_id($user->ID);
+		if (! empty($allcaps['wu_manage_membership']) || empty($user->ID)) {
+			return $allcaps;
+		}
 
-			if ($customer) {
-				$allcaps['wu_manage_membership'] = true;
-			}
+		$customer = wu_get_customer_by_user_id($user->ID);
+
+		if (! $customer) {
+			return $allcaps;
+		}
+
+		$grant = ! empty($allcaps['manage_options']);
+
+		if (! $grant) {
+			$current_site = wu_get_current_site();
+			$customer_id  = (int) $customer->get_id();
+
+			$grant = $current_site && $customer_id > 0 && (int) $current_site->get_customer_id() === $customer_id;
+		}
+
+		/**
+		 * Filters whether a customer is granted wu_manage_membership on the current site.
+		 *
+		 * By default the capability is granted when the customer has manage_options
+		 * on the current site or owns it. Only called for users with a customer record.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param bool                       $grant    Whether to grant the capability.
+		 * @param \WP_User                   $user     The user being checked.
+		 * @param \WP_Ultimo\Models\Customer $customer The user's customer record.
+		 * @param array                      $allcaps  All capabilities of the user.
+		 */
+		if (apply_filters('wu_grant_customer_capabilities', $grant, $user, $customer, $allcaps)) {
+			$allcaps['wu_manage_membership'] = true;
 		}
 
 		return $allcaps;

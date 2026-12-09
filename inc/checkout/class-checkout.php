@@ -417,6 +417,16 @@ class Checkout {
 			$this->session = wu_get_session('signup');
 		}
 
+		// Drop stale step data that belongs to a different checkout form.
+		$stored_form_slug = $this->session->get('signup_form_slug');
+
+		if ($checkout_form_slug && $stored_form_slug && (string) $stored_form_slug !== (string) $checkout_form_slug) {
+			$this->session->set('signup', []);
+			$this->session->set('draft_payment_id', null);
+			$this->session->set('signup_form_slug', null);
+			$this->session->commit();
+		}
+
 		// Handle resume checkout from URL
 		$resume_hash = wu_request('resume_checkout');
 		if ($resume_hash) {
@@ -962,6 +972,17 @@ class Checkout {
 		 */
 		if (is_wp_error($validation)) {
 			return $validation;
+		}
+
+		/*
+		 * Site collision checks must run before customer creation. A new user
+		 * with an auto-generated password receives an account-setup email during
+		 * creation, which cannot be rolled back if the requested site is taken.
+		 */
+		$site_availability = $this->validate_site_availability_before_customer_creation();
+
+		if (is_wp_error($site_availability)) {
+			return $site_availability;
 		}
 
 		/*
@@ -1568,6 +1589,70 @@ class Checkout {
 	}
 
 	/**
+	 * Checks site availability before creating a customer account.
+	 *
+	 * The regular site-creation path repeats these checks immediately before
+	 * creating the pending site to protect direct callers and reduce races.
+	 * Running the predictable collision checks here prevents a rejected
+	 * checkout from sending an account-setup email for a user that is rolled
+	 * back with the transaction.
+	 *
+	 * @since 2.21.0
+	 * @return true|\WP_Error
+	 */
+	protected function validate_site_availability_before_customer_creation() {
+
+		if ('new' !== $this->type) {
+			return true;
+		}
+
+		$site_url          = $this->request_or_session('site_url');
+		$site_title        = $this->request_or_session('site_title');
+		$auto_generate_url = $this->request_or_session('auto_generate_site_url');
+
+		if ('autogenerate' === $site_title) {
+			$customer = wu_get_current_customer();
+
+			if ($customer) {
+				$site_title = $customer->get_username();
+			} elseif ('email' === $this->request_or_session('auto_generate_username')) {
+				$site_title = wu_username_from_email(
+					$this->request_or_session('email_address'),
+					[
+						'first_name' => $this->request_or_session('first_name', ''),
+						'last_name'  => $this->request_or_session('last_name', ''),
+					]
+				);
+			} else {
+				$site_title = $this->request_or_session('username');
+			}
+		}
+
+		if (('autogenerate' === $site_url || 'site_title' === $auto_generate_url) && $site_title) {
+			$site_url = wu_generate_site_url_from_title($site_title);
+		} elseif ( ! $site_url || 'autogenerate' === $site_url || 'username' === $auto_generate_url) {
+			return true;
+		}
+
+		$site_domain = $this->get_validated_site_domain();
+
+		if (is_wp_error($site_domain)) {
+			return $site_domain;
+		}
+
+		$d = wu_get_site_domain_and_path($site_url, $site_domain);
+
+		if (domain_exists($d->domain, $d->path, get_current_network_id())) {
+			return new \WP_Error(
+				'site_url_taken',
+				__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
+			);
+		}
+
+		return true;
+	}
+
+	/**
 	 * Checks if a pending site exists, otherwise, creates a new one.
 	 *
 	 * @since 2.0.0
@@ -1614,6 +1699,17 @@ class Checkout {
 		$site_url   = $this->request_or_session('site_url');
 		$site_title = $this->request_or_session('site_title');
 
+		/*
+		 * The base domain comes from the request or the stored signup data,
+		 * so it is untrusted input. Only the network domain and the domains
+		 * configured on the form's Site URL field are accepted.
+		 */
+		$site_domain = $this->get_validated_site_domain();
+
+		if (is_wp_error($site_domain)) {
+			return $site_domain;
+		}
+
 		// Handle special auto-generation values passed from form fields
 		if ('autogenerate' === $site_title) {
 			if ($this->customer) {
@@ -1633,18 +1729,18 @@ class Checkout {
 			 * @since 2.4.13
 			 */
 			$base_url = wu_generate_site_url_from_title($site_title);
-			$d_check  = wu_get_site_domain_and_path($base_url, $this->request_or_session('site_domain'));
+			$d_check  = wu_get_site_domain_and_path($base_url, $site_domain);
 
-			if (domain_exists($d_check->domain, $d_check->path)) {
+			if (domain_exists($d_check->domain, $d_check->path, get_current_network_id())) {
 				return new \WP_Error(
 					'site_url_taken',
 					__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
 				);
 			}
 
-			$site_url = wu_generate_unique_site_url($site_title, $this->request_or_session('site_domain'));
+			$site_url = wu_generate_unique_site_url($site_title, $site_domain);
 		} elseif ('autogenerate' === $site_url && $this->customer) {
-			$site_url = wu_generate_unique_site_url($this->customer->get_username(), $this->request_or_session('site_domain'));
+			$site_url = wu_generate_unique_site_url($this->customer->get_username(), $site_domain);
 		}
 
 		if ( ! $site_url && ! $site_title) {
@@ -1666,7 +1762,7 @@ class Checkout {
 		 */
 		if (empty($site_url) || in_array($auto_generate_url, ['username', 'site_title'], true)) {
 			if ('username' === $auto_generate_url) {
-				$site_url   = wu_generate_unique_site_url($this->customer->get_username(), $this->request_or_session('site_domain'));
+				$site_url   = wu_generate_unique_site_url($this->customer->get_username(), $site_domain);
 				$site_title = $site_title ?: $site_url;
 			} elseif ('site_title' === $auto_generate_url && $site_title) {
 				/*
@@ -1676,16 +1772,16 @@ class Checkout {
 				 * @since 2.4.13
 				 */
 				$base_url = wu_generate_site_url_from_title($site_title);
-				$d_check  = wu_get_site_domain_and_path($base_url, $this->request_or_session('site_domain'));
+				$d_check  = wu_get_site_domain_and_path($base_url, $site_domain);
 
-				if (domain_exists($d_check->domain, $d_check->path)) {
+				if (domain_exists($d_check->domain, $d_check->path, get_current_network_id())) {
 					return new \WP_Error(
 						'site_url_taken',
 						__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
 					);
 				}
 
-				$site_url = wu_generate_unique_site_url($site_title, $this->request_or_session('site_domain'));
+				$site_url = wu_generate_unique_site_url($site_title, $site_domain);
 			} else {
 				// Fallback to legacy behavior - generate from site title if available
 				$site_url = wu_generate_site_url_from_title($site_title);
@@ -1694,11 +1790,24 @@ class Checkout {
 				}
 
 				// Ensure uniqueness
-				$site_url = wu_generate_unique_site_url($site_url, $this->request_or_session('site_domain'));
+				$site_url = wu_generate_unique_site_url($site_url, $site_domain);
 			}
 		}
 
-		$d = wu_get_site_domain_and_path($site_url, $this->request_or_session('site_domain'));
+		$d = wu_get_site_domain_and_path($site_url, $site_domain);
+
+		/*
+		 * wpmu_validate_blog_signup() only checks the name against the
+		 * network domain. When another domain was selected, check the
+		 * exact domain/path pair, so a taken name fails here instead of
+		 * later in wp_insert_site(), after checkout.
+		 */
+		if (domain_exists($d->domain, $d->path, get_current_network_id())) {
+			return new \WP_Error(
+				'site_url_taken',
+				__('That site name is already taken. Please choose a different name.', 'ultimate-multisite')
+			);
+		}
 
 		/*
 		 * Validates the site url.
@@ -2248,6 +2357,8 @@ class Checkout {
 			'field_invalid_email'  => __('%s must be a valid email address.', 'ultimate-multisite'),
 			/* translators: 1: field label, 2: minimum character count */
 			'field_min_length'     => __('%1$s must be at least %2$d characters.', 'ultimate-multisite'),
+			/* translators: 1: field label, 2: minimum numeric value */
+			'field_min_value'      => __('%1$s must be at least %2$d.', 'ultimate-multisite'),
 			/* translators: 1: field label, 2: maximum character count */
 			'field_max_length'     => __('%1$s must not exceed %2$d characters.', 'ultimate-multisite'),
 			/* translators: %s: field label */
@@ -2461,6 +2572,15 @@ class Checkout {
 		$variables['field_labels'] = $field_labels;
 
 		/*
+		 * Field-specific client-side error messages. These replace the generic
+		 * rule messages for fields where "X is required" is unclear, such as the
+		 * hidden template_id input behind the template selection cards.
+		 */
+		$variables['validation_messages'] = [
+			'template_id' => __('Please choose a template.', 'ultimate-multisite'),
+		];
+
+		/*
 		 * Build a step_fields map (step_id => [field_ids]) so the JS validator
 		 * can restrict client-side validation to only the fields on the current
 		 * step. Without this, required fields on later steps (e.g. email/username
@@ -2654,6 +2774,14 @@ class Checkout {
 		}
 
 		/*
+		 * Mirror the server-side required template check so the template
+		 * step shows an inline error instead of advancing with template_id=0.
+		 */
+		if (isset($raw_rules['template_id']) && $this->form_has_required_template_selection()) {
+			$raw_rules['template_id'] .= '|required|min:1';
+		}
+
+		/*
 		 * Rules that require a database lookup or complex server-side logic.
 		 * These are skipped for client-side validation.
 		 */
@@ -2720,6 +2848,39 @@ class Checkout {
 		 * @return array
 		 */
 		return apply_filters('wu_checkout_js_validation_rules', $js_rules, $this);
+	}
+
+	/**
+	 * Returns true when a visible step has a template selection field that
+	 * requires the customer to choose a template.
+	 *
+	 * The field builds its own hidden template_id input and flags it as
+	 * required unless no templates are available, so we ask the field itself.
+	 *
+	 * @since 2.21.0
+	 * @return bool
+	 */
+	protected function form_has_required_template_selection(): bool {
+
+		if ( ! $this->checkout_form) {
+			return false;
+		}
+
+		foreach ($this->checkout_form->get_steps_to_show() as $step) {
+			foreach ((array) wu_get_isset($step, 'fields', []) as $field) {
+				if ('template_selection' !== wu_get_isset($field, 'type')) {
+					continue;
+				}
+
+				$created_fields = wu_create_checkout_fields([$field]);
+
+				if ( ! empty($created_fields['template_id']['required'])) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -3557,6 +3718,76 @@ class Checkout {
 	}
 
 	/**
+	 * Returns the base domain for the new site, after validating it.
+	 *
+	 * The `site_domain` value is read from the request or the stored signup
+	 * data, so it must not be trusted. It is accepted only when it matches the
+	 * network domain or a domain configured on a Site URL field of the
+	 * checkout form.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @return string|false|\WP_Error The matching allowed domain, false when
+	 *                                none was requested, or a WP_Error.
+	 */
+	public function get_validated_site_domain() {
+
+		global $current_site;
+
+		$requested = $this->request_or_session('site_domain');
+
+		if (empty($requested) || ! is_string($requested)) {
+			return false;
+		}
+
+		$normalize = fn($domain) => strtolower(trim(preg_replace('#^https?://#i', '', trim((string) $domain)), '/'));
+
+		$allowed = [];
+
+		if (! empty($current_site->domain)) {
+			$allowed[] = $current_site->domain;
+		}
+
+		$fields = $this->checkout_form ? $this->checkout_form->get_all_fields_by_type('site_url') : [];
+
+		foreach ((array) $fields as $field) {
+			// `available_domains_multi` feeds the domain selector, so it is allowed too.
+			foreach (['available_domains', 'available_domains_multi'] as $key) {
+				$allowed = array_merge($allowed, preg_split('/\R/', (string) ($field[ $key ] ?? '')));
+			}
+		}
+
+		if (! $this->checkout_form) {
+			$allowed = array_merge($allowed, wu_get_available_domain_options());
+		}
+
+		/**
+		 * Filters the domains accepted as the base domain of a new site.
+		 *
+		 * @since 2.21.0
+		 *
+		 * @param array                          $allowed  Allowed domains.
+		 * @param \WP_Ultimo\Checkout\Checkout   $checkout The checkout instance.
+		 */
+		$allowed = apply_filters('wu_checkout_allowed_site_domains', $allowed, $this);
+
+		$requested_normalized = $normalize($requested);
+
+		foreach ($allowed as $domain) {
+			$domain = $normalize($domain);
+
+			if ('' !== $domain && $domain === $requested_normalized) {
+				return $domain;
+			}
+		}
+
+		return new \WP_Error(
+			'invalid_site_domain',
+			__('The selected domain is not available for this form.', 'ultimate-multisite')
+		);
+	}
+
+	/**
 	 * Gets the info either from the request or session.
 	 *
 	 * We try to get the key from the session object, but
@@ -3907,6 +4138,12 @@ class Checkout {
 
 		if ( ! empty($to_save)) {
 			$this->session->add_values('signup', $to_save);
+
+			$form_slug = wu_request('checkout_form');
+
+			if ($form_slug && is_scalar($form_slug)) {
+				$this->session->set('signup_form_slug', (string) $form_slug);
+			}
 
 			$needs_commit = true;
 		}

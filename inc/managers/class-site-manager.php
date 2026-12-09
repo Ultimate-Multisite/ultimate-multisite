@@ -409,7 +409,7 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Checks if a membership expiration date, plus a grace period, is in the past.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param \WP_Ultimo\Models\Membership $membership   The membership to inspect.
 	 * @param int                          $grace_period Number of days to wait after the expiration date.
@@ -433,7 +433,7 @@ class Site_Manager extends Base_Manager {
 	 * - the site is above the plan quota after a downgrade and "Block Sites on
 	 *   Downgrade" blocks the backend.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param \WP_Ultimo\Models\Site|false $site Site to inspect.
 	 * @return array{locked: bool, reason: string}
@@ -475,7 +475,7 @@ class Site_Manager extends Base_Manager {
 		/**
 		 * Filters the backend lock evaluation for a site.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param array{locked: bool, reason: string} $result The evaluation result.
 		 * @param \WP_Ultimo\Models\Site              $site   The site being inspected.
@@ -486,7 +486,7 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Site meta key flagging a site that is above its membership site quota.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @var string
 	 */
 	const OVER_QUOTA_META = 'wu_over_site_quota';
@@ -494,7 +494,7 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Checks if a site was flagged as being above the membership site quota.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param \WP_Ultimo\Models\Site $site The site to inspect.
 	 * @return bool
@@ -512,7 +512,7 @@ class Site_Manager extends Base_Manager {
 	 * "Block Sites on Downgrade" setting decides what a flag does, so it is read
 	 * when the lock is evaluated, not here.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param int $membership_id The membership that was updated.
 	 * @return void
@@ -548,7 +548,7 @@ class Site_Manager extends Base_Manager {
 			/**
 			 * Fires after a site is flagged, or un-flagged, as above the site quota.
 			 *
-			 * @since n.e.x.t
+			 * @since 2.21.0
 			 *
 			 * @param \WP_Ultimo\Models\Site       $site       The site.
 			 * @param bool                         $over_quota Whether the site is now above the quota.
@@ -564,7 +564,7 @@ class Site_Manager extends Base_Manager {
 	 * Customers are sent to their Account page, the only screen left open, and
 	 * can renew or change plans from there. Super admins are never restricted.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return void
 	 */
 	public function lock_backend(): void {
@@ -583,7 +583,7 @@ class Site_Manager extends Base_Manager {
 			/**
 			 * Filters the admin-ajax actions that stay open on a locked backend.
 			 *
-			 * @since n.e.x.t
+			 * @since 2.21.0
 			 *
 			 * @param string[] $actions Allowed admin-ajax action names.
 			 */
@@ -599,7 +599,7 @@ class Site_Manager extends Base_Manager {
 		/**
 		 * Filters the admin pages (the `page` query arg) that stay open on a locked backend.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param string[] $pages Allowed admin pages.
 		 */
@@ -632,7 +632,7 @@ class Site_Manager extends Base_Manager {
 	 * Anonymous requests are not affected, they are covered by the frontend
 	 * lock. The Ultimate Multisite API (`wu/` namespace) is not affected either.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param mixed            $result  Response to replace the requested one. Null to dispatch normally.
 	 * @param \WP_REST_Server  $server  The REST server.
@@ -648,7 +648,7 @@ class Site_Manager extends Base_Manager {
 		/**
 		 * Filters the REST route prefixes that stay open on a locked backend.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param string[] $prefixes Allowed route prefixes.
 		 */
@@ -672,7 +672,7 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Shows why the backend is restricted on the pages that stay open.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return void
 	 */
 	public function backend_lock_notice(): void {
@@ -696,7 +696,7 @@ class Site_Manager extends Base_Manager {
 	 * Only logged-in users of customer sites are restricted. The main site, the
 	 * network admin and super admins are never restricted.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return bool
 	 */
 	protected function should_check_backend_lock() {
@@ -715,7 +715,7 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Returns the message shown when the backend is restricted.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $reason The lock reason.
 	 * @return string
@@ -864,8 +864,18 @@ class Site_Manager extends Base_Manager {
 					$errors->add('not-owner', __('You do not have the necessary permissions to add a site to this membership', 'ultimate-multisite'));
 				}
 
+				if ( ! $errors->has_errors() && ! $membership->has_remaining_sites()) {
+					$errors->add('site-limit-reached', __('You have reached the maximum number of sites for your plan.', 'ultimate-multisite'));
+				}
+
+				$site_domain = $errors->has_errors() ? false : $checkout->get_validated_site_domain();
+
+				if (is_wp_error($site_domain)) {
+					$errors->add($site_domain->get_error_code(), $site_domain->get_error_message());
+				}
+
 				if ($errors->has_errors() === false) {
-					$d = wu_get_site_domain_and_path(wu_request('site_url', ''), $checkout->request_or_session('site_domain'));
+					$d = wu_get_site_domain_and_path(wu_request('site_url', ''), $site_domain);
 
 					/*
 					 * Apply the wu_checkout_template_id filter so that
@@ -906,6 +916,13 @@ class Site_Manager extends Base_Manager {
 				} else {
 					wp_send_json_error($errors);
 				}
+
+				// Do not leak add-new-site data into later signups.
+				$signup_session = wu_get_session('signup');
+				$signup_session->set('signup', []);
+				$signup_session->set('draft_payment_id', null);
+				$signup_session->set('signup_form_slug', null);
+				$signup_session->commit();
 
 				wp_send_json_success([]);
 			} else {
