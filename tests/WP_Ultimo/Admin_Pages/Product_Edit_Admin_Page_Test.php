@@ -9,6 +9,7 @@ namespace WP_Ultimo\Admin_Pages;
 
 use WP_UnitTestCase;
 use WP_Ultimo\Models\Product;
+use WP_Ultimo\Database\Payments\Payment_Status;
 use WP_Ultimo\Database\Products\Product_Type;
 use WP_Ultimo\Limitations\Limit_Site_Templates;
 
@@ -24,6 +25,15 @@ class Testable_Product_Edit_Admin_Page extends Product_Edit_Admin_Page {
 	 */
 	public function public_get_product_option_sections(): array {
 		return $this->get_product_option_sections();
+	}
+
+	/**
+	 * Expose get_product_type_options as public.
+	 *
+	 * @return array
+	 */
+	public function public_get_product_type_options(): array {
+		return $this->get_product_type_options();
 	}
 }
 
@@ -204,6 +214,35 @@ class Product_Edit_Admin_Page_Test extends WP_UnitTestCase {
 
 		$this->assertIsString($title);
 		$this->assertEquals('Edit Product', $title);
+	}
+
+	/**
+	 * Test product types registered by add-ons are available in the editor.
+	 */
+	public function test_product_type_options_include_addon_types(): void {
+		// Ensure another Enum::to_array() call cannot leak its cached instance.
+		Payment_Status::to_array();
+
+		$register_addon_type = static function (array $types): array {
+			$types['domain'] = 'Domain Registration';
+
+			return $types;
+		};
+
+		add_filter('wu_product_type_to_array', $register_addon_type);
+
+		try {
+			$options = $this->page->public_get_product_type_options();
+		} finally {
+			remove_filter('wu_product_type_to_array', $register_addon_type);
+		}
+
+		$this->assertArrayHasKey('domain', $options);
+		$this->assertSame('Domain Registration', $options['domain']);
+		$this->assertStringContainsString('Subscription tier', $options[ Product_Type::PLAN ]);
+		$this->assertStringContainsString('Add-on sold with plans', $options[ Product_Type::PACKAGE ]);
+		$this->assertStringContainsString('without creating a site', $options[ Product_Type::SERVICE ]);
+		$this->assertStringContainsString('Temporary trial site', $options[ Product_Type::DEMO ]);
 	}
 
 	// -------------------------------------------------------------------------

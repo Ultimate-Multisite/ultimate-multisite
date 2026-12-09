@@ -154,10 +154,16 @@ class My_Sites_Admin_Page extends Base_Customer_Facing_Admin_Page {
 	/**
 	 * Remove the default my sites link.
 	 *
+	 * Users who cannot open the replacement page keep core's My Sites entry.
+	 *
 	 * @since 2.0.0
 	 * @return void
 	 */
 	public function unset_default_my_sites_menu(): void {
+
+		if ( ! current_user_can('wu_manage_membership')) {
+			return;
+		}
 
 		global $submenu;
 
@@ -167,12 +173,19 @@ class My_Sites_Admin_Page extends Base_Customer_Facing_Admin_Page {
 	/**
 	 * Update the my sites link on the top-bar.
 	 *
+	 * Users who cannot open the replacement page keep core's my-sites.php link,
+	 * so the toolbar never points them at a "not allowed" error page.
+	 *
 	 * @since 2.0.0
 	 *
 	 * @param object $wp_admin_bar The admin bar object.
 	 * @return void
 	 */
 	public function change_my_sites_link($wp_admin_bar): void {
+
+		if ( ! current_user_can('wu_manage_membership')) {
+			return;
+		}
 
 		$my_sites = $wp_admin_bar->get_node('my-sites');
 
