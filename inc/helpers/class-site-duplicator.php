@@ -231,7 +231,7 @@ class Site_Duplicator {
 	 * be identical in every clone of a template. The options are deleted, not
 	 * emptied: the owning plugin generates a new value on first use.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param int $to_site_id   Destination blog ID.
 	 * @param int $from_site_id Template blog ID.
@@ -245,7 +245,7 @@ class Site_Duplicator {
 		 * Use it to add options that hold a per-site secret or identifier, or to
 		 * return an empty array to keep every option the template had.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param string[] $options      Option names to delete from the clone.
 		 * @param int      $to_site_id   Destination blog ID.
@@ -649,7 +649,7 @@ class Site_Duplicator {
 	 * the requested title while the database contains the template title, causing update_option()
 	 * to incorrectly treat the requested title as unchanged and skip the database write.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param int    $to_site_id Destination blog ID.
 	 * @param string $title      Requested destination title.

@@ -1597,7 +1597,7 @@ class Checkout {
 	 * checkout from sending an account-setup email for a user that is rolled
 	 * back with the transaction.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return true|\WP_Error
 	 */
 	protected function validate_site_availability_before_customer_creation() {
@@ -2857,7 +2857,7 @@ class Checkout {
 	 * The field builds its own hidden template_id input and flags it as
 	 * required unless no templates are available, so we ask the field itself.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return bool
 	 */
 	protected function form_has_required_template_selection(): bool {
@@ -3725,7 +3725,7 @@ class Checkout {
 	 * network domain or a domain configured on a Site URL field of the
 	 * checkout form.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @return string|false|\WP_Error The matching allowed domain, false when
 	 *                                none was requested, or a WP_Error.
@@ -3764,7 +3764,7 @@ class Checkout {
 		/**
 		 * Filters the domains accepted as the base domain of a new site.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param array                          $allowed  Allowed domains.
 		 * @param \WP_Ultimo\Checkout\Checkout   $checkout The checkout instance.
