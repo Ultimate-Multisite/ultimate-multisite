@@ -300,12 +300,15 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 	 *
 	 * @since n.e.x.t
 	 *
-	 * @param \WP_Ultimo\Models\Site[] $sites The active sites listed by the field.
+	 * @param \WP_Ultimo\Models\Site[] $sites          The active sites listed by the field.
+	 * @param int[]                    $customer_sites IDs of the customer's own sites offered as templates.
 	 * @return bool
 	 */
-	protected function has_selectable_templates($sites) {
+	protected function has_selectable_templates($sites, $customer_sites = []) {
 
-		if (empty($sites)) {
+		$site_ids = array_values(array_map(fn($site) => $site->get_id(), $sites));
+
+		if ( ! self::has_card_sites($site_ids, $customer_sites)) {
 			return false;
 		}
 
@@ -318,8 +321,9 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 		$filtered = apply_filters(
 			'wu_template_selection_render_attributes',
 			[
-				'products' => array_values($products),
-				'sites'    => array_values(array_map(fn($site) => $site->get_id(), $sites)),
+				'products'       => array_values($products),
+				'sites'          => $site_ids,
+				'customer_sites' => $customer_sites,
 			]
 		);
 
@@ -327,7 +331,38 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 			return false;
 		}
 
-		return ! empty($filtered['sites']);
+		return self::has_card_sites((array) wu_get_isset($filtered, 'sites', []), $customer_sites);
+	}
+
+	/**
+	 * Checks whether any of the given sites is rendered as a template card.
+	 *
+	 * Mirrors the template selection views, which only show sites of the
+	 * site_template type and the customer's own sites.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $site_ids       Site IDs to check.
+	 * @param array $customer_sites IDs of the customer's own sites offered as templates.
+	 * @return bool
+	 */
+	public static function has_card_sites($site_ids, $customer_sites = []) {
+
+		$customer_sites = array_map('intval', (array) $customer_sites);
+
+		foreach ((array) $site_ids as $site_id) {
+			$site = wu_get_site((int) $site_id);
+
+			if ( ! $site || ! $site->is_active()) {
+				continue;
+			}
+
+			if ('site_template' === $site->get_type() || in_array($site->get_id(), $customer_sites, true)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -407,7 +442,7 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 		 * This uses the same product filtering as the rendered cards, so a plan
 		 * that assigns a template or allows none of the listed ones is exempt.
 		 */
-		if ( ! $this->has_selectable_templates($sites)) {
+		if ( ! $this->has_selectable_templates($sites, $customer_sites)) {
 			$checkout_fields['template_id']['required'] = false;
 		}
 

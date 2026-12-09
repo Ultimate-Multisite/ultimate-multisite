@@ -726,9 +726,32 @@ class Signup_Field_Template_Selection_Test extends WP_UnitTestCase {
 	 * @return array
 	 */
 	private function make_attributes_with_template(): array {
-		$blog_id = self::factory()->blog->create();
+		$template = wu_create_site(
+			[
+				'title'  => 'Template Site',
+				'domain' => 'tpl-select-' . wp_rand() . '.example.com',
+				'path'   => '/',
+				'type'   => 'site_template',
+			]
+		);
 
-		return $this->make_attributes(['template_selection_sites' => (string) $blog_id]);
+		$this->assertNotWPError($template);
+
+		return $this->make_attributes(['template_selection_sites' => (string) $template->get_id()]);
+	}
+
+	/**
+	 * A listed site that is not a site template (and not the customer's own)
+	 * renders no card, so it must not make the choice required.
+	 */
+	public function test_to_fields_array_does_not_require_template_for_non_template_sites(): void {
+		$blog_id    = self::factory()->blog->create();
+		$attributes = $this->make_attributes(['template_selection_sites' => (string) $blog_id]);
+		$this->field->set_attributes($attributes);
+
+		$fields = $this->field->to_fields_array($attributes);
+
+		$this->assertFalse($fields['template_id']['required']);
 	}
 
 	/**

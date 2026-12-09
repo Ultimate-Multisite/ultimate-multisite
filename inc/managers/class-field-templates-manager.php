@@ -84,7 +84,10 @@ class Field_Templates_Manager extends Base_Manager {
 		if ('template_selection' === $key && is_array($attributes)) {
 			$hidden = isset($attributes['should_display']) && ! $attributes['should_display'];
 
-			$response['has_choices'] = ! $hidden && ! empty($attributes['sites']);
+			$response['has_choices'] = ! $hidden && \WP_Ultimo\Checkout\Signup_Fields\Signup_Field_Template_Selection::has_card_sites(
+				(array) wu_get_isset($attributes, 'sites', []),
+				(array) wu_get_isset($attributes, 'customer_sites', [])
+			);
 		}
 
 		wp_send_json_success($response);
