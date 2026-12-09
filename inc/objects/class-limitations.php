@@ -498,6 +498,26 @@ class Limitations implements \JsonSerializable {
 	}
 
 	/**
+	 * Flushes the in-memory limitations cache of a model.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $slug The slug of the model.
+	 * @param int    $id The id of the model.
+	 * @return void
+	 */
+	public static function flush_limitations_cache($slug, $id): void {
+
+		$meta_table = self::get_meta_table($slug);
+
+		if ( ! $meta_table) {
+			return;
+		}
+
+		unset(static::$limitations_cache[ sprintf('%s-%s', $meta_table[0], $id) ]);
+	}
+
+	/**
 	 * Delete limitations.
 	 *
 	 * @since 2.0.0

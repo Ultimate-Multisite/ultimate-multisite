@@ -761,6 +761,8 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 		 */
 		$is_addon_cart = 'addon' === $order->get_cart_type();
 
+		$plan_changed = false;
+
 		if ( ! $is_addon_cart) {
 			// Clear the current addons for plan changes.
 			$this->addon_products = [];
@@ -789,6 +791,10 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 			 * plan id.
 			 */
 			if (wu_is_plan_type($product->get_type())) {
+				if ($this->get_plan_id() && absint($product->get_id()) !== absint($this->get_plan_id())) {
+					$plan_changed = true;
+				}
+
 				$this->set_plan_id($product->get_id());
 
 				continue;
@@ -799,6 +805,16 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 			 * we add them as addons.
 			 */
 			$this->add_product($product->get_id(), $line_item->get_quantity());
+		}
+
+		/*
+		 * Limitation overrides saved on the membership take precedence over
+		 * the plan, so they would keep applying after an upgrade or downgrade.
+		 * Clear them when the plan changes; they are persisted on save().
+		 */
+		if ($plan_changed) {
+			$this->meta['wu_limitations'] = [];
+			$this->limitations            = [];
 		}
 
 		/*
@@ -3064,6 +3080,32 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 	}
 
 	/**
+	 * Returns the limitations submitted values are compared against on save.
+	 *
+	 * When the plan is changed in the same request, the submitted form usually
+	 * reflects the previous plan's limits. Scheduled-swap previews are rendered
+	 * after the swap, however, so those values use the new plan as their baseline.
+	 *
+	 * @since n.e.x.t
+	 * @return \WP_Ultimo\Objects\Limitations
+	 */
+	protected function get_limitations_diff_baseline() {
+
+		$original = $this->get_id() ? $this->_get_original() : [];
+
+		if (wu_request('preview-swap') || empty($original) || ! isset($original['plan_id']) || absint($original['plan_id']) === absint($this->get_plan_id())) {
+			return $this->normalize_limitations_baseline($this->get_limitations(true, true));
+		}
+
+		$previous = clone $this;
+
+		$previous->plan_id     = absint($original['plan_id']);
+		$previous->limitations = [];
+
+		return $this->normalize_limitations_baseline($previous->get_limitations(true, true));
+	}
+
+	/**
 	 * Checks if the membership has product changes.
 	 *
 	 * @since 2.0.10
@@ -3266,7 +3308,15 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 
 		$this->maybe_downgrade_auto_renew_without_credential();
 
-		return parent::save();
+		$saved = parent::save();
+
+		if ($this->get_id()) {
+			\WP_Ultimo\Objects\Limitations::flush_limitations_cache('membership', $this->get_id());
+
+			$this->limitations = [];
+		}
+
+		return $saved;
 	}
 
 	/**
