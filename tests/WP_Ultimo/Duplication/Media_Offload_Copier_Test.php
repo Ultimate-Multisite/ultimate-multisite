@@ -109,6 +109,7 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 			 * @param int $source_attachment Source attachment ID.
 			 * @param int $new_attachment    New attachment ID.
 			 * @return true|\WP_Error
+			 * @throws \RuntimeException When stop_after_move is set, after moving the attachment.
 			 */
 			public function copy(int $from_blog, int $to_blog, int $source_attachment, int $new_attachment) {
 
@@ -124,8 +125,19 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 
 				update_post_meta($new_attachment, 'stub_path', $destination);
 
+				if ($this->stop_after_move) {
+					throw new \RuntimeException('Stopped after moving the attachment');
+				}
+
 				return true;
 			}
+
+			/**
+			 * Whether copy() throws after it moved the attachment.
+			 *
+			 * @var bool
+			 */
+			public $stop_after_move = false;
 		};
 
 		switch_to_blog($this->to_blog_id);
@@ -359,6 +371,45 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An attachment the adapter moved before the run stopped (so no prefix was
+	 * stored) is recovered by the next run, although no adapter claims it any more.
+	 */
+	public function test_attachment_moved_before_stop_is_recovered() {
+
+		$from_url = 'https://cdn.example.com/sites/' . $this->from_blog_id . '/2026/11/image.jpg';
+
+		$this->adapter->stop_after_move = true;
+
+		$this->assertWPError(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+
+		switch_to_blog($this->to_blog_id);
+
+		// Moved, but its references still use the template URL and nothing is pending.
+		$this->assertStringContainsString('sites/' . $this->to_blog_id . '/', get_post_meta($this->attachment_id, 'stub_path', true));
+		$this->assertSame(['logo' => $from_url], get_option('theme_mods_test'));
+		$this->assertSame([], Media_Offload_Copier::get_pending_rewrites());
+		$this->assertFalse($this->adapter->supports($this->attachment_id));
+
+		restore_current_blog();
+
+		$this->adapter->stop_after_move = false;
+
+		$this->assertTrue(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+		$this->assertCount(1, $this->adapter->copied);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame(
+			['logo' => 'https://cdn.example.com/sites/' . $this->to_blog_id . '/2026/11/image.jpg'],
+			get_option('theme_mods_test')
+		);
+		$this->assertSame($this->to_blog_id, (int) get_post_meta($this->attachment_id, Media_Offload_Copier::COPIED_META, true));
+		$this->assertSame('', get_post_meta($this->attachment_id, Media_Offload_Copier::SOURCE_URL_META, true));
+
+		restore_current_blog();
+	}
+
+	/**
 	 * A clone does not apply pending prefixes inherited from its template's options.
 	 */
 	public function test_inherited_pending_rewrites_are_ignored() {
@@ -367,10 +418,11 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 
 		update_option(
 			Media_Offload_Copier::PENDING_REWRITES_OPTION,
+			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Same encoding the copier stores.
 			base64_encode((string) wp_json_encode([
 				'blog' => $this->from_blog_id,
 				'map'  => ['a/' => 'b/'],
-			])) // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+			]))
 		);
 
 		$this->assertSame(['a/' => 'b/'], Media_Offload_Copier::get_pending_rewrites());

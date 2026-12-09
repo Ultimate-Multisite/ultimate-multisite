@@ -41,6 +41,18 @@ class Media_Offload_Copier {
 	public const COPIED_META = '_wu_media_offload_copied_to';
 
 	/**
+	 * Attachment meta holding the attachment's URL before its copy started.
+	 *
+	 * Written before the adapter runs and removed once the attachment is marked
+	 * as copied. If a run stops after the adapter moved the attachment but
+	 * before its prefix was stored, the next run recovers the rewrite by
+	 * comparing the current URL with this one, without asking the adapters.
+	 * The value carries the destination blog ID, so a clone ignores the copy
+	 * it inherits from its template.
+	 */
+	public const SOURCE_URL_META = '_wu_media_offload_source_url';
+
+	/**
 	 * Destination option holding the URL prefixes copied media moved from and to
 	 * whose rewrite has not been applied yet.
 	 *
@@ -197,15 +209,36 @@ class Media_Offload_Copier {
 					continue;
 				}
 
+				/*
+				 * Moved by an earlier run that stopped before marking it as copied.
+				 * Checked only when no adapter claims it: a moved attachment is
+				 * usually no longer claimed, while an adapter that still claims one
+				 * keeps its own retry state and runs again above.
+				 */
+				if (null === $result && $this->recover_moved_attachment($attachment_id, $to_blog_id)) {
+					continue;
+				}
+
 				if (is_wp_error($result)) {
 					$failures[ $attachment_id ] = $result->get_error_code() . ': ' . $result->get_error_message();
 				}
 
-				// Failed or unclaimed: its references must keep their current URL.
-				$url = self::strip_scheme((string) wp_get_attachment_url($attachment_id));
+				/*
+				 * Failed or unclaimed: its references must keep resolving. Keep its
+				 * current URL and, if the adapter moved it before failing, the URL
+				 * its references still use (recovered by the next run).
+				 */
+				$urls = [
+					(string) wp_get_attachment_url($attachment_id),
+					$this->get_recorded_source_url($attachment_id, $to_blog_id),
+				];
 
-				if ('' !== $url) {
-					$kept_urls[] = $url;
+				foreach ($urls as $url) {
+					$url = self::strip_scheme($url);
+
+					if ('' !== $url) {
+						$kept_urls[] = $url;
+					}
 				}
 			}
 
@@ -237,7 +270,27 @@ class Media_Offload_Copier {
 				return null;
 			}
 
-			$url_before = wp_get_attachment_url($attachment_id);
+			/*
+			 * Record the URL the clone's references use before the adapter runs,
+			 * so a later run can recover the rewrite if this one stops after the
+			 * adapter moved the attachment. A retry keeps the first record: an
+			 * attempt that moved the attachment and then failed already changed
+			 * its current URL.
+			 */
+			$url_before = $this->get_recorded_source_url($attachment_id, $to_blog_id);
+
+			if ('' === $url_before) {
+				$url_before = (string) wp_get_attachment_url($attachment_id);
+
+				update_post_meta(
+					$attachment_id,
+					self::SOURCE_URL_META,
+					[
+						'blog' => $to_blog_id,
+						'url'  => $url_before,
+					]
+				);
+			}
 
 			$result = $adapter->copy($from_blog_id, $to_blog_id, $attachment_id, $attachment_id);
 		} catch (\Throwable $exception) {
@@ -260,6 +313,60 @@ class Media_Offload_Copier {
 		}
 
 		update_post_meta($attachment_id, self::COPIED_META, $to_blog_id);
+		delete_post_meta($attachment_id, self::SOURCE_URL_META);
+
+		return true;
+	}
+
+	/**
+	 * Get the URL an attachment had before an unfinished copy to the current blog.
+	 *
+	 * @since n.e.x.t
+	 * @param int $attachment_id Attachment ID.
+	 * @param int $to_blog_id    Destination blog ID (the current blog).
+	 * @return string The recorded URL, or '' when there is no record for this blog.
+	 */
+	protected function get_recorded_source_url(int $attachment_id, int $to_blog_id): string {
+
+		$record = get_post_meta($attachment_id, self::SOURCE_URL_META, true);
+
+		if ( ! is_array($record) || (int) ($record['blog'] ?? 0) !== $to_blog_id) {
+			return '';
+		}
+
+		return (string) ($record['url'] ?? '');
+	}
+
+	/**
+	 * Finish an attachment an earlier run moved but did not mark as copied.
+	 *
+	 * Compares the current URL with the one recorded before that run's copy,
+	 * independent of the adapters: once moved, an adapter may no longer claim
+	 * the attachment. Stores the moved prefix, then marks it as copied.
+	 *
+	 * @since n.e.x.t
+	 * @param int $attachment_id Attachment ID.
+	 * @param int $to_blog_id    Destination blog ID (the current blog).
+	 * @return bool True when the attachment was recovered.
+	 */
+	protected function recover_moved_attachment(int $attachment_id, int $to_blog_id): bool {
+
+		$url_before = $this->get_recorded_source_url($attachment_id, $to_blog_id);
+
+		if ('' === $url_before) {
+			return false;
+		}
+
+		$prefix = self::get_moved_prefix($url_before, (string) wp_get_attachment_url($attachment_id));
+
+		if (null === $prefix) {
+			return false;
+		}
+
+		$this->add_pending_rewrite($prefix['from'], $prefix['to']);
+
+		update_post_meta($attachment_id, self::COPIED_META, $to_blog_id);
+		delete_post_meta($attachment_id, self::SOURCE_URL_META);
 
 		return true;
 	}
