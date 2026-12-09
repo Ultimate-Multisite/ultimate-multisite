@@ -3100,7 +3100,7 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 	 * reflects the previous plan's limits. Scheduled-swap previews are rendered
 	 * after the swap, however, so those values use the new plan as their baseline.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return \WP_Ultimo\Objects\Limitations
 	 */
 	protected function get_limitations_diff_baseline() {

@@ -329,7 +329,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * drops them but before it recreates them. MySQL reports error 1050 in that
 		 * case. Drop the concurrently created table and retry with the template schema.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param string $create_statement CREATE TABLE statement from the source table.
 		 * @param string $table_name       Destination table name.

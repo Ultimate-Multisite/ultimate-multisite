@@ -165,6 +165,7 @@
 			prevent_submission: false,
 			valid_password: true,
 			stored_templates: {},
+			template_choices: {},
 			state_list: [],
 			city_list: [],
 			uses_postal_code: true,
@@ -321,11 +322,14 @@
 
 						this.stored_templates = {};
 
+						this.template_choices = {};
+
 						return;
 
 					}
 
 					const new_list = {};
+					const new_choices = {};
 
 					_.forEach(this.stored_templates, function (item, key) {
 
@@ -339,7 +343,34 @@
 
 					});
 
+					_.forEach(this.template_choices, function (item, key) {
+
+						const type = key.toString().substr(0, key.toString().indexOf('/'));
+
+						if (_.contains(to_clear, type) === false) {
+
+							new_choices[ key ] = item;
+
+						} // end if;
+
+					});
+
 					this.stored_templates = new_list;
+
+					this.template_choices = new_choices;
+
+				},
+				has_template_choices() {
+
+					/*
+					 * True unless every rendered template selection reported that
+					 * it offers no card to pick (e.g. the plan assigns a template or
+					 * allows none of the listed ones). Unknown means true, so the
+					 * server-side requirement stays mirrored.
+					 */
+					const flags = _.values(this.template_choices);
+
+					return flags.length === 0 || flags.some(Boolean);
 
 				},
 				fetch_template(template, data) {
@@ -362,6 +393,12 @@
 						if (results.success) {
 
 							Vue.set(that.stored_templates, template_name, results.data.html);
+
+							if (typeof results.data.has_choices !== 'undefined') {
+
+								Vue.set(that.template_choices, template_name, Boolean(results.data.has_choices));
+
+							} // end if;
 
 						} else {
 
@@ -533,6 +570,7 @@
 
 					const filter_list = this.hooks.doAction('wu_filter_for_request', [
 						'stored_templates',
+						'template_choices',
 					], data, request_type);
 
 					const filtered_list = _.omit(data, filter_list);
@@ -758,6 +796,22 @@
 
 					}
 
+					/*
+					 * Only require a template while the rendered selection offers a
+					 * card to pick. Without one, the server does not require it either.
+					 */
+					if (Array.isArray(rules.template_id) && ! this.has_template_choices()) {
+
+						rules = Object.assign({}, rules, {
+							template_id: rules.template_id.filter(function (ruleObj) {
+
+								return ruleObj.rule !== 'required' && ruleObj.rule !== 'min';
+
+							}),
+						});
+
+					} // end if;
+
 					/**
 					 * Retrieve a display label for a field, falling back to the field ID.
 					 *
@@ -799,9 +853,12 @@
 
 						});
 
+						// Field-specific messages (e.g. "Please choose a template.") win over generic ones.
+						const customMessages = (typeof wu_checkout !== 'undefined' && wu_checkout.validation_messages) ? wu_checkout.validation_messages : {};
+
 						if (! alreadyHas) {
 
-							errors.push({ code: field, message });
+							errors.push({ code: field, message: customMessages[ field ] || message });
 
 						}
 
@@ -811,6 +868,13 @@
 
 						const fieldRules = rules[ field ];
 						const fieldVal = val(field);
+
+						// Like the server-side validator, "min" compares the value (not its length) for integer fields.
+						const isInteger = fieldRules.some(function(ruleObj) {
+
+							return ruleObj.rule === 'integer';
+
+						});
 
 						fieldRules.forEach(function(ruleObj) {
 
@@ -874,7 +938,15 @@
 
 									const minLen = parseInt(param, 10);
 
-									if (! isNaN(minLen) && fieldVal.length > 0 && fieldVal.length < minLen) {
+									if (isInteger && /^\d+$/.test(fieldVal.trim())) {
+
+										if (! isNaN(minLen) && parseInt(fieldVal, 10) < minLen) {
+
+											addError(field, formatMessage(i18n.field_min_value || '%1$s must be at least %2$d.', label(field), minLen));
+
+										}
+
+									} else if (! isNaN(minLen) && fieldVal.length > 0 && fieldVal.length < minLen) {
 
 										addError(field, formatMessage(i18n.field_min_length || '%s must be at least %d characters.', label(field), minLen));
 
@@ -1928,6 +2000,16 @@
 				gateway(new_value, old_value) {
 
 					this.on_change_gateway(new_value, old_value);
+
+				},
+				template_id(new_value) {
+
+					// Clear the "Please choose a template" error once a template is picked.
+					if (parseInt(new_value, 10) > 0) {
+
+						this.remove_field_error('template_id');
+
+					} // end if;
 
 				},
 				country(new_value, old_value) {

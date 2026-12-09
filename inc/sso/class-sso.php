@@ -823,8 +823,30 @@ class SSO {
 	 */
 	public function handle_logout_redirect($redirect_to, $requested_redirect_to, $user) {
 
-		if (is_main_site() || ! $user instanceof \WP_User || empty($user->ID)) {
+		if ( ! $user instanceof \WP_User || empty($user->ID)) {
 			return $redirect_to;
+		}
+
+		if (is_main_site()) {
+			/*
+			 * The main site can be reached on several hosts (network domain and
+			 * mapped domain), each holding its own session. Carry a logout token
+			 * so the other host clears its session instead of re-issuing an SSO
+			 * token that signs the user straight back in. See
+			 * handle_main_site_sso_logout_return().
+			 */
+			if (empty($redirect_to)) {
+				$redirect_to = wp_login_url();
+			}
+
+			return add_query_arg(
+				[
+					'loggedout'           => 'true',
+					'wu_sso_logout'       => '1',
+					'wu_sso_logout_token' => $this->generate_sso_logout_token((int) $user->ID),
+				],
+				$redirect_to
+			);
 		}
 
 		$this->set_sso_denied_cookie();
@@ -883,7 +905,7 @@ class SSO {
 	 * session would survive the logout. The main site is the SSO server, so
 	 * it consumes the token directly instead.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return void
 	 */
 	public function handle_main_site_sso_logout_return(): void {
@@ -900,7 +922,18 @@ class SSO {
 
 		$result = $this->validate_sso_logout_token($token);
 
-		if ( ! is_wp_error($result) && get_current_user_id() === (int) $result['user_id']) {
+		/*
+		 * A valid token whose user is not signed in on this host is meant for
+		 * the main site's other host (network domain vs mapped domain, GH#2202):
+		 * the logout already cleared this host, and the page is about to
+		 * redirect there. Leave the token in place so that host can consume it;
+		 * stripping it here would let the other session sign the user back in.
+		 */
+		if ( ! is_wp_error($result) && get_current_user_id() !== (int) $result['user_id']) {
+			return;
+		}
+
+		if ( ! is_wp_error($result)) {
 			wp_logout();
 			delete_site_transient('wu_sso_logout_' . $result['jti']);
 		}
@@ -1698,7 +1731,7 @@ class SSO {
 	 * network owner controls, unless admin access is forced onto the mapped
 	 * domain.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $admin_url Admin URL on the mapped domain.
 	 * @param int    $user_id   User being signed in.
@@ -1757,7 +1790,7 @@ class SSO {
 	/**
 	 * Stop an SSO login that the cookie-less token policy refused.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $target_url URL the user was trying to reach.
 	 * @return void
@@ -1787,7 +1820,7 @@ class SSO {
 	/**
 	 * Check whether a URL points at the host serving the current request.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $url URL to check.
 	 * @return bool
@@ -1809,7 +1842,7 @@ class SSO {
 	 * Sets the denial cookie on this host, then sends the visitor once to the
 	 * clean target page (or the login form for admin targets).
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $return_url URL the denial would have bounced to.
 	 * @return void

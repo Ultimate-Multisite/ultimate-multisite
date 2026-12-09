@@ -824,7 +824,7 @@ class Magic_Link {
 	/**
 	 * Get the host that received the current request.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return string Lowercase host without port.
 	 */
 	protected function get_request_host() {
@@ -839,7 +839,7 @@ class Magic_Link {
 	 * mapped domains for network administrators: whoever controls the domain's
 	 * DNS could capture the token (GHSA-qh2w-5cww-9wxr).
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param int         $user_id User ID.
 	 * @param int         $site_id Site ID.

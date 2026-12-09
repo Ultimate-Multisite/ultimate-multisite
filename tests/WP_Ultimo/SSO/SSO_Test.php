@@ -1483,6 +1483,72 @@ class SSO_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * GH#2202: a main-site logout carries a logout token, so the main site's
+	 * other host (network domain vs mapped domain) can clear its own session.
+	 */
+	public function test_main_site_logout_redirect_carries_logout_token(): void {
+		$this->assertTrue(is_main_site(), 'Test expects to run on the main site');
+
+		$user_id  = self::factory()->user->create();
+		$sso      = SSO::get_instance();
+		$validate = new \ReflectionMethod($sso, 'validate_sso_logout_token');
+
+		$validate->setAccessible(true);
+
+		$redirect = $sso->handle_logout_redirect(home_url('/login/'), '', get_user_by('id', $user_id));
+		$query    = [];
+
+		parse_str((string) wp_parse_url($redirect, PHP_URL_QUERY), $query);
+
+		$this->assertSame('/login/', wp_parse_url($redirect, PHP_URL_PATH));
+		$this->assertSame('true', $query['loggedout'] ?? '');
+		$this->assertSame('1', $query['wu_sso_logout'] ?? '');
+
+		$result = $validate->invoke($sso, (string) ($query['wu_sso_logout_token'] ?? ''));
+
+		$this->assertIsArray($result, 'The logout token must validate.');
+		$this->assertSame($user_id, (int) $result['user_id']);
+
+		$fallback = $sso->handle_logout_redirect('', '', get_user_by('id', $user_id));
+
+		$this->assertStringContainsString('wu_sso_logout_token=', $fallback, 'An empty redirect falls back to the login URL with a token.');
+	}
+
+	/**
+	 * GH#2202: on the host where the user is already logged out, a valid
+	 * logout token is left in place for the main site's other host instead of
+	 * being stripped, which used to let that host's session sign the user back in.
+	 */
+	public function test_main_site_logout_return_keeps_token_for_other_host(): void {
+		$user_id  = self::factory()->user->create();
+		$sso      = SSO::get_instance();
+		$generate = new \ReflectionMethod($sso, 'generate_sso_logout_token');
+		$validate = new \ReflectionMethod($sso, 'validate_sso_logout_token');
+
+		$generate->setAccessible(true);
+		$validate->setAccessible(true);
+		wp_set_current_user(0);
+
+		$token = $generate->invoke($sso, $user_id);
+
+		[$redirect_url] = $this->run_as_request(
+			wp_parse_url(home_url(), PHP_URL_HOST),
+			'/login/?loggedout=true&wu_sso_logout=1&wu_sso_logout_token=' . $token,
+			[
+				'loggedout'           => 'true',
+				'wu_sso_logout'       => '1',
+				'wu_sso_logout_token' => $token,
+			],
+			static function (SSO $sso) {
+				$sso->handle_main_site_sso_logout_return();
+			}
+		);
+
+		$this->assertSame('', $redirect_url, 'The token must not be stripped by a host that cannot use it.');
+		$this->assertIsArray($validate->invoke($sso, $token), 'The token must stay valid for the other host.');
+	}
+
+	/**
 	 * Test handle_requests normalizes sso-grant URLs before dispatching.
 	 */
 	public function test_handle_requests_source_normalizes_sso_grant_to_server_action(): void {

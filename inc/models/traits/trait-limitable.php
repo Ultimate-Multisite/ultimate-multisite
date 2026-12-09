@@ -193,7 +193,7 @@ trait Limitable {
 	 * normalized on top of the module defaults. Otherwise every field the plan
 	 * never set would look "changed" and be stored as an override.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return \WP_Ultimo\Objects\Limitations
 	 */
 	protected function get_limitations_diff_baseline() {
@@ -204,7 +204,7 @@ trait Limitable {
 	/**
 	 * Normalizes limitations to their effective runtime values.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param \WP_Ultimo\Objects\Limitations $limitations Inherited limitations.
 	 * @return \WP_Ultimo\Objects\Limitations
