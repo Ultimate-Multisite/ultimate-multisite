@@ -269,7 +269,7 @@ class Gateway_Manager extends Base_Manager {
 	 * Detailed messages (file paths, traces) are only returned when
 	 * WP_DEBUG and WP_DEBUG_DISPLAY are both enabled.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $detailed_message The detailed message, as logged.
 	 * @return string

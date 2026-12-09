@@ -903,7 +903,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 * A network whose main site is www.example.com creates subdomain sites
 	 * as sub.example.com, so the leading "www." is dropped before matching.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @return string
 	 */
@@ -923,7 +923,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 * terminal suffix is removed, so "notexample.com" or
 	 * "shop.example.commerce.example.com" never yield a wrong record name.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $subdomain   The full subdomain.
 	 * @param string $base_domain The base domain, from get_subdomain_base_domain().

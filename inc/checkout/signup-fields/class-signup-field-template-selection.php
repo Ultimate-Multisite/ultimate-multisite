@@ -298,7 +298,7 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 	 * the checkout, so plans that assign a template, or that allow none of the
 	 * listed templates, do not require a choice the customer cannot make.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param \WP_Ultimo\Models\Site[] $sites          The active sites listed by the field.
 	 * @param int[]                    $customer_sites IDs of the customer's own sites offered as templates.
@@ -340,7 +340,7 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 	 * Mirrors the template selection views, which only show sites of the
 	 * site_template type and the customer's own sites.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param array $site_ids       Site IDs to check.
 	 * @param array $customer_sites IDs of the customer's own sites offered as templates.

@@ -5,7 +5,7 @@ Tags: multisite, domain mapping, wordpress multisite, multisite saas, waas
 Requires at least: 5.3
 Requires PHP: 8.2
 Tested up to: 7.1
-Stable tag: 2.20.0
+Stable tag: 2.21.0
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -252,10 +252,34 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 == Changelog ==
 
-= n.e.x.t =
-Version [n.e.x.t] - Released on 2026-XX-XX
+= 2.21.0 =
+Version [2.21.0] - Released on 2026-12-08
 - New: Network admins can optionally enforce plan post-type and media limits for WordPress REST API requests.
-- Fix: Stripe subscription renewals are recorded again: each paid renewal invoice creates a renewal payment, extends the membership expiration and increments its billing count, instead of being accepted by the webhook and ignored.
+- New: Expired and suspended memberships now restrict wp-admin, AJAX and REST access, and the Block Sites on Downgrade and Move Posts on Downgrade settings take effect.
+- New: The wu_duplicate_copy_users_args filter controls which users are copied when a site is cloned.
+- Fix: Stripe subscription renewals are recorded again: each paid renewal invoice creates a renewal payment in the invoice currency, extends the membership expiration and increments its billing count, instead of being accepted by the webhook and ignored.
+- Fix: Stripe plan changes are applied only after the payment succeeds.
+- Fix: PayPal REST webhooks pass signature verification again.
+- Fix: Webhook errors return a generic message instead of file paths or stack traces, unless debugging output is enabled.
+- Fix: Inactive webhooks are no longer sent when events fire.
+- Fix: Magic links follow the same mapped-domain sign-in token rules as single sign-on, so network admins get no token for customer-mapped domains.
+- Fix: Single sign-on no longer loops on a main site with a mapped domain, and first visits to pages with non-Latin slugs no longer end on a 404.
+- Fix: Super admins stay logged out of a main site with a mapped domain when Admin redirect is set to Force Redirect to Network Domain.
+- Fix: Checkout validates the chosen site domain against the allowed domains, checks the selected domain when looking for a taken site name, and starts fresh when a stale signup session belongs to a different checkout form.
+- Fix: Adding a new site re-checks the membership's site limit before creating it.
+- Fix: Template selection asks customers to choose a template before leaving the template step, when there is a template they can choose.
+- Fix: Sites created from a template keep the submitted site title.
+- Fix: Cloned sites no longer inherit the template's WooCommerce "Coming soon" share key, and clones retry table creation when two run at once.
+- Fix: The Allow Template Switching setting is enforced on the server.
+- Fix: Saving a membership no longer stores unchanged limits as overrides, and plan changes clear old overrides.
+- Fix: Cloudflare DNS records are added for subdomain sites on networks whose main site uses www.
+- Fix: Cross-site links use each site's primary mapped domain, and image srcset URLs are not rewritten for a different site.
+- Fix: Customers with more than 100 sites see all of them in the account summary and My Sites.
+- Fix: My Sites, Limits and Current Membership columns no longer collapse to one column, and long emails wrap on the thank-you page.
+- Fix: The Account Summary site selector stays on its own page.
+- Fix: An invalid password reset link no longer loops when the custom login page is missing.
+- Fix: Composer installs resolve release tags correctly.
+- Improved: The network admin is usable on mobile devices.
 
 = 2.20.0 =
 Version [2.20.0] - Released on 2026-11-21
@@ -265,6 +289,7 @@ Version [2.20.0] - Released on 2026-11-21
 - Fix: Confirming a manual payment reactivates a cancelled or expired membership properly, clearing its cancellation date, and a manually paid upgrade moves the membership to the Manual gateway.
 - Fix: Confirming a manual add-on payment activates the membership without extending the plan's billing period or bill count, and the Activate Membership option only appears when it can take effect.
 - Fix: Change payment method, cancel, and resubscribe links keep the account page's own query string, and the Stripe Billing Portal returns customers to the page they came from.
+- Fix: The Payment Methods shortcode and block no longer cause a fatal error for a membership that has a payment gateway, including Free.
 - Fix: WooCommerce Subscriptions staging mode is reset after a new site finishes initializing instead of before its tables exist.
 - Improved: The front-end account shortcodes and blocks work together on a main-site customer account page, with sign-in, site selection, and recovery states in the account summary, reliable email changes, validated primary site choices, and a Resubscribe link that opens the existing membership's checkout with the previous plan selected.
 - Improved: The My Sites toolbar loads your sites when the menu is opened instead of preparing every site on each request, so the "Optimize the front-end My Sites toolbar" setting is removed.
