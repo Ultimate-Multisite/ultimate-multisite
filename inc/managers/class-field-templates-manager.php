@@ -73,11 +73,24 @@ class Field_Templates_Manager extends Base_Manager {
 
 		$attributes = apply_filters("wu_{$key}_render_attributes", wu_request('attributes'));
 
-		wp_send_json_success(
-			[
-				'html' => $template_class->render($attributes),
-			]
-		);
+		$response = [
+			'html' => $template_class->render($attributes),
+		];
+
+		/*
+		 * Tell the checkout whether the template selection offers any card, so
+		 * it only requires a template choice the customer can actually make.
+		 */
+		if ('template_selection' === $key && is_array($attributes)) {
+			$hidden = isset($attributes['should_display']) && ! $attributes['should_display'];
+
+			$response['has_choices'] = ! $hidden && \WP_Ultimo\Checkout\Signup_Fields\Signup_Field_Template_Selection::has_card_sites(
+				(array) wu_get_isset($attributes, 'sites', []),
+				(array) wu_get_isset($attributes, 'customer_sites', [])
+			);
+		}
+
+		wp_send_json_success($response);
 	}
 
 	/**

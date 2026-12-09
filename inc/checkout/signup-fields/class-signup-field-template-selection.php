@@ -291,6 +291,81 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 	}
 
 	/**
+	 * Checks whether the customer can pick at least one of the given templates.
+	 *
+	 * Applies the same product-based filtering as the rendered template cards
+	 * (wu_template_selection_render_attributes) for the products currently in
+	 * the checkout, so plans that assign a template, or that allow none of the
+	 * listed templates, do not require a choice the customer cannot make.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Site[] $sites          The active sites listed by the field.
+	 * @param int[]                    $customer_sites IDs of the customer's own sites offered as templates.
+	 * @return bool
+	 */
+	protected function has_selectable_templates($sites, $customer_sites = []) {
+
+		$site_ids = array_values(array_map(fn($site) => $site->get_id(), $sites));
+
+		if ( ! self::has_card_sites($site_ids, $customer_sites)) {
+			return false;
+		}
+
+		$products = array_filter((array) \WP_Ultimo\Checkout\Checkout::get_instance()->request_or_session('products', []));
+
+		if (empty($products)) {
+			return true;
+		}
+
+		$filtered = apply_filters(
+			'wu_template_selection_render_attributes',
+			[
+				'products'       => array_values($products),
+				'sites'          => $site_ids,
+				'customer_sites' => $customer_sites,
+			]
+		);
+
+		if (isset($filtered['should_display']) && ! $filtered['should_display']) {
+			return false;
+		}
+
+		return self::has_card_sites((array) wu_get_isset($filtered, 'sites', []), $customer_sites);
+	}
+
+	/**
+	 * Checks whether any of the given sites is rendered as a template card.
+	 *
+	 * Mirrors the template selection views, which only show sites of the
+	 * site_template type and the customer's own sites.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $site_ids       Site IDs to check.
+	 * @param array $customer_sites IDs of the customer's own sites offered as templates.
+	 * @return bool
+	 */
+	public static function has_card_sites($site_ids, $customer_sites = []) {
+
+		$customer_sites = array_map('intval', (array) $customer_sites);
+
+		foreach ((array) $site_ids as $site_id) {
+			$site = wu_get_site((int) $site_id);
+
+			if ( ! $site || ! $site->is_active()) {
+				continue;
+			}
+
+			if ('site_template' === $site->get_type() || in_array($site->get_id(), $customer_sites, true)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Returns the field/element actual field array to be used on the checkout form.
 	 *
 	 * @since 2.0.0
@@ -302,8 +377,16 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 
 		$checkout_fields = [];
 
+		/*
+		 * The hidden template_id input carries the customer's choice. It is
+		 * flagged as required so the checkout validation (server and client)
+		 * rejects a step submission when no template was chosen. The `id` key
+		 * lets Checkout::get_validation_rules() match it to the template_id rule.
+		 */
 		$checkout_fields['template_id'] = [
+			'id'        => 'template_id',
 			'type'      => 'hidden',
+			'required'  => (bool) wu_get_isset($attributes, 'required', true),
 			'html_attr' => [
 				'v-model' => 'template_id',
 			],
@@ -311,8 +394,14 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 
 		/**
 		 * Hide when pre-selected.
+		 *
+		 * The customer has no selector to correct an empty choice here (for
+		 * example a link to a deleted template), so do not require one. A valid
+		 * pre-selection still submits its template_id.
 		 */
 		if (wu_should_hide_form_field($attributes)) {
+			$checkout_fields['template_id']['required'] = false;
+
 			return $checkout_fields;
 		}
 
@@ -347,6 +436,15 @@ class Signup_Field_Template_Selection extends Base_Signup_Field {
 
 		// Remove inactive sites
 		$sites = array_filter($sites, fn($site) => $site->is_active());
+
+		/*
+		 * Nothing to choose from: do not block the signup on an empty list.
+		 * This uses the same product filtering as the rendered cards, so a plan
+		 * that assigns a template or allows none of the listed ones is exempt.
+		 */
+		if ( ! $this->has_selectable_templates($sites, $customer_sites)) {
+			$checkout_fields['template_id']['required'] = false;
+		}
 
 		$template_attributes = [
 			'sites'          => $sites,
