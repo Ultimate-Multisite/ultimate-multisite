@@ -1030,7 +1030,28 @@ class Checkout_Element extends Base_Element {
 
 			$membership_is_pending = $membership->get_status() === Membership_Status::PENDING;
 
-			if ($pending_payment && ($membership_is_active_or_trialing || $membership_is_pending)) {
+			/*
+			 * An unfinished plan change (upgrade, downgrade or addon) of a
+			 * running membership is not a debt: the customer still has the
+			 * plan they paid for. Blocking the form here was a dead end, as
+			 * the "pay" link led back to this same notice, and paying the old
+			 * quote as a retry would not apply the plan change anyway.
+			 *
+			 * Let the customer choose again instead. Submitting the new change
+			 * cancels the stale pending payment (see
+			 * Checkout::maybe_create_payment()).
+			 *
+			 * @since n.e.x.t
+			 */
+			$pending_is_plan_change = $pending_payment && $membership_is_active_or_trialing && $this->is_plan_change_payment($pending_payment);
+
+			if ($pending_is_plan_change) {
+				echo '<p>';
+				// Translators: Placeholder receives the customer display name
+				printf(esc_html__('Hi %s. You have an unfinished change to your membership.', 'ultimate-multisite'), esc_html($customer->get_display_name()));
+				echo '<br>' . esc_html__('Your current plan stays active. Choose your new plan below to start over; the unfinished change will be replaced.', 'ultimate-multisite');
+				echo '</p>';
+			} elseif ($pending_payment && ($membership_is_active_or_trialing || $membership_is_pending)) {
 				/**
 				 *  We are talking about membership with a pending payment
 				 */
@@ -1321,6 +1342,28 @@ class Checkout_Element extends Base_Element {
 				'final_fields'       => $final_fields,
 			]
 		);
+	}
+
+	/**
+	 * Whether a pending payment was created by a plan change.
+	 *
+	 * Upgrades, downgrades and addon purchases keep the cart they were quoted
+	 * from in the payment's `wu_original_cart` meta.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment $payment The pending payment.
+	 * @return bool
+	 */
+	protected function is_plan_change_payment($payment): bool {
+
+		$cart = $payment->get_meta('wu_original_cart');
+
+		if ( ! $cart instanceof \WP_Ultimo\Checkout\Cart) {
+			return false;
+		}
+
+		return in_array($cart->get_cart_type(), ['upgrade', 'downgrade', 'addon'], true);
 	}
 
 	/**

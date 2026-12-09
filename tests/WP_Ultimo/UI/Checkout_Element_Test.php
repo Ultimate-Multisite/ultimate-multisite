@@ -199,4 +199,140 @@ class Checkout_Element_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString('Surrogate-Control', $source);
 		$this->assertStringContainsString('X-LiteSpeed-Cache-Control', $source);
 	}
+
+	/**
+	 * Creates an active membership for a logged-in customer with a pending payment.
+	 *
+	 * @param string|null $cart_type Cart type stored as the payment's original cart, or null for none.
+	 * @return \WP_Ultimo\Models\Membership
+	 */
+	private function create_active_membership_with_pending_payment($cart_type) {
+		$user_id = self::factory()->user->create();
+
+		wp_set_current_user($user_id);
+
+		$customer = wu_create_customer(
+			[
+				'user_id'            => $user_id,
+				'email_verification' => 'verified',
+			]
+		);
+		$this->assertNotWPError($customer);
+
+		$plan = wu_create_product(
+			[
+				'name'          => 'Plan ' . wp_generate_uuid4(),
+				'slug'          => 'plan-' . wp_generate_uuid4(),
+				'type'          => 'plan',
+				'amount'        => 20,
+				'recurring'     => true,
+				'duration'      => 1,
+				'duration_unit' => 'month',
+				'pricing_type'  => 'paid',
+				'active'        => true,
+			]
+		);
+		$this->assertNotWPError($plan);
+
+		$membership = wu_create_membership(
+			[
+				'customer_id'     => $customer->get_id(),
+				'user_id'         => $user_id,
+				'plan_id'         => $plan->get_id(),
+				'amount'          => 20,
+				'status'          => 'active',
+				'recurring'       => true,
+				'duration'        => 1,
+				'duration_unit'   => 'month',
+				'date_expiration' => gmdate('Y-m-d H:i:s', strtotime('+20 days')),
+			]
+		);
+		$this->assertNotWPError($membership);
+
+		$payment = wu_create_payment(
+			[
+				'customer_id'   => $customer->get_id(),
+				'membership_id' => $membership->get_id(),
+				'status'        => 'pending',
+				'subtotal'      => 30,
+				'total'         => 30,
+				'gateway'       => 'manual',
+			]
+		);
+		$this->assertNotWPError($payment);
+
+		if (null !== $cart_type) {
+			$cart     = new \WP_Ultimo\Checkout\Cart([]);
+			$property = new \ReflectionProperty($cart, 'cart_type');
+			$property->setAccessible(true);
+			$property->setValue($cart, $cart_type);
+
+			$payment->update_meta('wu_original_cart', $cart);
+		}
+
+		WP_Ultimo()->currents->set_membership($membership);
+
+		return $membership;
+	}
+
+	/**
+	 * Renders the membership change form for the current membership.
+	 *
+	 * @return string
+	 */
+	private function render_change_form(): string {
+		ob_start();
+
+		$this->element->output_form(
+			[
+				// The membership update form.
+				'slug'                   => 'wu-checkout',
+				'step'                   => false,
+				'display_title'          => false,
+				'membership_limitations' => [],
+			]
+		);
+
+		return ob_get_clean();
+	}
+
+	/**
+	 * An unfinished plan change must not block the change form (GH#2152).
+	 */
+	public function test_unfinished_plan_change_does_not_block_membership_change_form(): void {
+		try {
+			foreach (['upgrade', 'downgrade', 'addon'] as $cart_type) {
+				$this->create_active_membership_with_pending_payment($cart_type);
+
+				$html = $this->render_change_form();
+
+				$this->assertStringContainsString('unfinished change to your membership', $html, $cart_type);
+				$this->assertStringNotContainsString('You have a pending payment for your membership', $html, $cart_type);
+				$this->assertStringNotContainsString('to pay.', $html, $cart_type);
+				// Rendering continued past the pending payment check to the form itself.
+				$this->assertMatchesRegularExpression('/Checkout form wu-checkout (not found|contains no fields)|wu_checkout_form/', $html, $cart_type);
+			}
+		} finally {
+			WP_Ultimo()->currents->set_membership(null);
+		}
+	}
+
+	/**
+	 * Other pending payments of an active membership still block the form.
+	 */
+	public function test_pending_renewal_payment_still_blocks_membership_change_form(): void {
+		try {
+			foreach ([null, 'retry', 'new'] as $cart_type) {
+				$this->create_active_membership_with_pending_payment($cart_type);
+
+				$html = $this->render_change_form();
+
+				$this->assertStringContainsString('You have a pending payment for your membership', $html, (string) $cart_type);
+				$this->assertStringNotContainsString('unfinished change', $html, (string) $cart_type);
+				$this->assertStringNotContainsString('Checkout form wu-checkout', $html, (string) $cart_type);
+			}
+		} finally {
+			WP_Ultimo()->currents->set_membership(null);
+		}
+	}
 }
