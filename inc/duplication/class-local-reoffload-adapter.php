@@ -34,6 +34,14 @@ defined('ABSPATH') || exit;
 class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 
 	/**
+	 * Attachment meta holding the blog ID a re-offload request is still pending for.
+	 *
+	 * Written before the offload meta is reset and removed once the request
+	 * was handed over, so a request that failed in between is retried.
+	 */
+	public const PENDING_META = '_wu_media_reoffload_pending';
+
+	/**
 	 * Postmeta keys the offload plugin writes on an offloaded attachment.
 	 *
 	 * @var string[]
@@ -60,7 +68,14 @@ class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 	 */
 	public function supports(int $attachment_id) {
 
-		if (empty($this->meta_keys) || '' === (string) get_post_meta($attachment_id, $this->meta_keys[0], true)) {
+		if (empty($this->meta_keys)) {
+			return false;
+		}
+
+		$offloaded = '' !== (string) get_post_meta($attachment_id, $this->meta_keys[0], true);
+		$pending   = (int) get_post_meta($attachment_id, self::PENDING_META, true) === get_current_blog_id();
+
+		if ( ! $offloaded && ! $pending) {
 			return false;
 		}
 
@@ -87,6 +102,9 @@ class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 	 */
 	public function copy(int $from_blog, int $to_blog, int $source_attachment, int $new_attachment) {
 
+		// Keeps the attachment claimable if the request below fails after the reset.
+		update_post_meta($new_attachment, self::PENDING_META, $to_blog);
+
 		foreach ($this->meta_keys as $meta_key) {
 			delete_post_meta($new_attachment, $meta_key);
 		}
@@ -100,6 +118,8 @@ class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 		 * @param int $from_blog      Template blog ID.
 		 */
 		do_action('wu_duplicate_media_reoffload', $new_attachment, $to_blog, $from_blog);
+
+		delete_post_meta($new_attachment, self::PENDING_META);
 
 		return true;
 	}

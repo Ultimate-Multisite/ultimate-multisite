@@ -82,6 +82,13 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 			public $fail = false;
 
 			/**
+			 * Attachment IDs whose copy() fails.
+			 *
+			 * @var int[]
+			 */
+			public $fail_ids = [];
+
+			/**
 			 * Claim attachments whose stub path is not under the current site.
 			 *
 			 * @param int $attachment_id Attachment ID.
@@ -105,7 +112,7 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 			 */
 			public function copy(int $from_blog, int $to_blog, int $source_attachment, int $new_attachment) {
 
-				if ($this->fail) {
+				if ($this->fail || in_array($new_attachment, $this->fail_ids, true)) {
 					return new \WP_Error('stub_failure', 'Stub failure');
 				}
 
@@ -262,5 +269,233 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 			Media_Offload_Copier::get_moved_prefix('https://cdn.example.com/sites/2/2026/11/a.jpg', 'https://cdn.example.com/sites/25/2026/11/a.jpg')
 		);
 		$this->assertNull(Media_Offload_Copier::get_moved_prefix('https://cdn.example.com/a.jpg', 'https://cdn.example.com/a.jpg'));
+	}
+
+	/**
+	 * A failed attachment under the same prefix defers the rewrite, so its
+	 * references keep pointing at the template's existing object.
+	 */
+	public function test_failed_attachment_defers_shared_prefix_rewrite() {
+
+		$from_url = 'https://cdn.example.com/sites/' . $this->from_blog_id . '/2026/11/';
+		$to_url   = 'https://cdn.example.com/sites/' . $this->to_blog_id . '/2026/11/';
+
+		switch_to_blog($this->to_blog_id);
+
+		$second = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => 'Second',
+			]
+		);
+
+		update_post_meta($second, 'stub_path', 'cdn.example.com/sites/' . $this->from_blog_id . '/2026/11/second.jpg');
+		update_option('theme_mods_second', ['logo' => $from_url . 'second.jpg']);
+
+		restore_current_blog();
+
+		$this->adapter->fail_ids = [$second];
+
+		$result = Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id);
+
+		$this->assertWPError($result);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame(['logo' => $from_url . 'image.jpg'], get_option('theme_mods_test'));
+		$this->assertSame(['logo' => $from_url . 'second.jpg'], get_option('theme_mods_second'));
+		$this->assertNotEmpty(Media_Offload_Copier::get_pending_rewrites());
+
+		restore_current_blog();
+
+		$this->adapter->fail_ids = [];
+
+		$this->assertTrue(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame(['logo' => $to_url . 'image.jpg'], get_option('theme_mods_test'));
+		$this->assertSame(['logo' => $to_url . 'second.jpg'], get_option('theme_mods_second'));
+		$this->assertSame([], Media_Offload_Copier::get_pending_rewrites());
+
+		restore_current_blog();
+	}
+
+	/**
+	 * A run that stops after copying but before the rewrite leaves the prefix
+	 * for the next run, which applies it without copying again.
+	 */
+	public function test_interrupted_rewrite_is_applied_by_next_run() {
+
+		$interrupt = static function () {
+			throw new \RuntimeException('Interrupted before the rewrite');
+		};
+
+		add_filter('mucd_default_fields_to_update', $interrupt);
+
+		try {
+			Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id);
+
+			$this->fail('The rewrite should have been interrupted.');
+		} catch (\RuntimeException $exception) {
+			$this->assertSame('Interrupted before the rewrite', $exception->getMessage());
+		}
+
+		remove_filter('mucd_default_fields_to_update', $interrupt);
+
+		$this->assertTrue(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+		$this->assertCount(1, $this->adapter->copied);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame(
+			['logo' => 'https://cdn.example.com/sites/' . $this->to_blog_id . '/2026/11/image.jpg'],
+			get_option('theme_mods_test')
+		);
+		$this->assertSame([], Media_Offload_Copier::get_pending_rewrites());
+
+		restore_current_blog();
+	}
+
+	/**
+	 * A clone does not apply pending prefixes inherited from its template's options.
+	 */
+	public function test_inherited_pending_rewrites_are_ignored() {
+
+		switch_to_blog($this->from_blog_id);
+
+		update_option(
+			Media_Offload_Copier::PENDING_REWRITES_OPTION,
+			base64_encode((string) wp_json_encode([
+				'blog' => $this->from_blog_id,
+				'map'  => ['a/' => 'b/'],
+			])) // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+		);
+
+		$this->assertSame(['a/' => 'b/'], Media_Offload_Copier::get_pending_rewrites());
+
+		restore_current_blog();
+
+		switch_to_blog($this->to_blog_id);
+
+		update_option(Media_Offload_Copier::PENDING_REWRITES_OPTION, get_blog_option($this->from_blog_id, Media_Offload_Copier::PENDING_REWRITES_OPTION));
+
+		$this->assertSame([], Media_Offload_Copier::get_pending_rewrites());
+
+		restore_current_blog();
+	}
+
+	/**
+	 * A re-offload request that fails after the offload meta was reset is retried.
+	 */
+	public function test_local_reoffload_failure_is_retried() {
+
+		remove_all_filters('wu_duplicate_media_adapters');
+
+		add_filter(
+			'wu_duplicate_media_adapters',
+			function ($adapters) {
+				$adapters[] = new \WP_Ultimo\Duplication\Local_Reoffload_Adapter(['my_offloaded', 'my_path']);
+
+				return $adapters;
+			}
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$uploads = wp_get_upload_dir();
+
+		wp_mkdir_p($uploads['basedir'] . '/2026/11');
+		file_put_contents($uploads['basedir'] . '/2026/11/local.jpg', 'bytes'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$attachment = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => 'Local',
+			]
+		);
+
+		update_post_meta($attachment, '_wp_attached_file', '2026/11/local.jpg');
+		update_post_meta($attachment, 'my_offloaded', '1');
+		update_post_meta($attachment, 'my_path', 'sites/' . $this->from_blog_id . '/2026/11');
+
+		restore_current_blog();
+
+		$queued  = [];
+		$failing = static function () {
+			throw new \RuntimeException('Queue unavailable');
+		};
+
+		add_action('wu_duplicate_media_reoffload', $failing);
+
+		$this->assertWPError(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+
+		remove_action('wu_duplicate_media_reoffload', $failing);
+
+		add_action(
+			'wu_duplicate_media_reoffload',
+			function ($attachment_id) use (&$queued) {
+				$queued[] = $attachment_id;
+			}
+		);
+
+		$this->assertTrue(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+		$this->assertSame([$attachment], $queued);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame('', get_post_meta($attachment, \WP_Ultimo\Duplication\Local_Reoffload_Adapter::PENDING_META, true));
+		$this->assertSame('', get_post_meta($attachment, 'my_offloaded', true));
+
+		wp_delete_file($uploads['basedir'] . '/2026/11/local.jpg');
+
+		restore_current_blog();
+	}
+
+	/**
+	 * The Advanced Media Offloader adapter refuses an attachment whose objects cannot be listed.
+	 */
+	public function test_amo_adapter_rejects_empty_object_inventory() {
+
+		$copies = 0;
+
+		add_filter(
+			'wu_duplicate_media_copy_object',
+			function () use (&$copies) {
+				++$copies;
+
+				return true;
+			}
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$attachment = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => 'No metadata',
+			]
+		);
+
+		$source_path = 'networks/1/sites/' . $this->from_blog_id . '/2026/11';
+
+		update_post_meta($attachment, 'advmo_offloaded', '1');
+		update_post_meta($attachment, 'advmo_path', $source_path);
+
+		$adapter = new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter();
+
+		$this->assertTrue($adapter->supports($attachment));
+
+		$result = $adapter->copy($this->from_blog_id, $this->to_blog_id, $attachment, $attachment);
+
+		$this->assertWPError($result);
+		$this->assertSame('media_offload_no_objects', $result->get_error_code());
+		$this->assertSame($source_path, get_post_meta($attachment, 'advmo_path', true));
+		$this->assertSame(0, $copies);
+
+		restore_current_blog();
 	}
 }

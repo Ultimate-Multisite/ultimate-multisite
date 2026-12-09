@@ -41,6 +41,15 @@ class Media_Offload_Copier {
 	public const COPIED_META = '_wu_media_offload_copied_to';
 
 	/**
+	 * Destination option holding the URL prefixes copied media moved from and to
+	 * whose rewrite has not been applied yet.
+	 *
+	 * Written before an attachment is marked as copied, so a run that stops
+	 * before the rewrite leaves the prefixes for the next run to apply.
+	 */
+	public const PENDING_REWRITES_OPTION = 'wu_media_offload_pending_rewrites';
+
+	/**
 	 * Attachments loaded per query.
 	 */
 	private const BATCH_SIZE = 200;
@@ -50,6 +59,11 @@ class Media_Offload_Copier {
 	 *
 	 * Idempotent and resumable: attachments already copied for the destination
 	 * are skipped, and a failed attachment is retried by the next run.
+	 *
+	 * A moved URL prefix is rewritten only when no attachment that kept its
+	 * source location (failed or not claimed by any adapter) still lives under
+	 * it, so content never points at objects that were not copied. Deferred
+	 * prefixes are kept and applied by a later run.
 	 *
 	 * @since n.e.x.t
 	 * @param int $from_blog_id Template blog ID.
@@ -76,9 +90,7 @@ class Media_Offload_Copier {
 		try {
 			$summary = $this->process_attachments($adapters, $from_blog_id, $to_blog_id);
 
-			if ($summary['url_map']) {
-				$this->rewrite_urls($summary['url_map'], $to_blog_id);
-			}
+			$this->apply_pending_rewrites($summary['kept_urls'], $to_blog_id);
 		} finally {
 			restore_current_blog();
 		}
@@ -149,15 +161,17 @@ class Media_Offload_Copier {
 	 * @param object[] $adapters     Usable adapters.
 	 * @param int      $from_blog_id Template blog ID.
 	 * @param int      $to_blog_id   Destination blog ID.
-	 * @return array{failures: array<int,string>, url_map: array<string,string>}
+	 * @return array{failures: array<int,string>, kept_urls: string[]}
+	 *         kept_urls: scheme-less URLs of attachments that failed or that no
+	 *         adapter claimed, which must keep resolving after the rewrite.
 	 */
 	protected function process_attachments(array $adapters, int $from_blog_id, int $to_blog_id): array {
 
 		global $wpdb;
 
-		$failures = [];
-		$url_map  = [];
-		$last_id  = 0;
+		$failures  = [];
+		$kept_urls = [];
+		$last_id   = 0;
 
 		do {
 			// Keyset pagination keeps memory flat and is unaffected by the meta writes below.
@@ -179,25 +193,28 @@ class Media_Offload_Copier {
 
 				$result = $this->copy_attachment($adapters, $from_blog_id, $to_blog_id, $attachment_id);
 
-				if (null === $result) {
+				if (true === $result) {
 					continue;
 				}
 
 				if (is_wp_error($result)) {
 					$failures[ $attachment_id ] = $result->get_error_code() . ': ' . $result->get_error_message();
-
-					continue;
 				}
 
-				$url_map = array_merge($url_map, $result);
+				// Failed or unclaimed: its references must keep their current URL.
+				$url = self::strip_scheme((string) wp_get_attachment_url($attachment_id));
+
+				if ('' !== $url) {
+					$kept_urls[] = $url;
+				}
 			}
 
 			$fetched = count($attachment_ids);
 		} while ($fetched >= self::BATCH_SIZE);
 
 		return [
-			'failures' => $failures,
-			'url_map'  => $url_map,
+			'failures'  => $failures,
+			'kept_urls' => $kept_urls,
 		];
 	}
 
@@ -209,7 +226,7 @@ class Media_Offload_Copier {
 	 * @param int      $from_blog_id  Template blog ID.
 	 * @param int      $to_blog_id    Destination blog ID.
 	 * @param int      $attachment_id Attachment ID (identical in the template and the clone).
-	 * @return array<string,string>|\WP_Error|null Moved URL prefixes, an error, or null when no adapter claims it.
+	 * @return true|\WP_Error|null True once copied, an error, or null when no adapter claims it.
 	 */
 	protected function copy_attachment(array $adapters, int $from_blog_id, int $to_blog_id, int $attachment_id) {
 
@@ -235,11 +252,131 @@ class Media_Offload_Copier {
 			return new \WP_Error('media_offload_unexpected_result', __('The adapter did not report success.', 'ultimate-multisite'));
 		}
 
-		update_post_meta($attachment_id, self::COPIED_META, $to_blog_id);
-
 		$prefix = self::get_moved_prefix((string) $url_before, (string) wp_get_attachment_url($attachment_id));
 
-		return $prefix ? [$prefix['from'] => $prefix['to']] : [];
+		// Persist the rewrite first: once the marker is set, a retry skips this attachment.
+		if ($prefix) {
+			$this->add_pending_rewrite($prefix['from'], $prefix['to']);
+		}
+
+		update_post_meta($attachment_id, self::COPIED_META, $to_blog_id);
+
+		return true;
+	}
+
+	/**
+	 * Remember a moved URL prefix for the current (destination) blog.
+	 *
+	 * @since n.e.x.t
+	 * @param string $from Old prefix, without scheme.
+	 * @param string $to   New prefix, without scheme.
+	 * @return void
+	 */
+	protected function add_pending_rewrite(string $from, string $to): void {
+
+		$pending = self::get_pending_rewrites();
+
+		if (($pending[ $from ] ?? null) === $to) {
+			return;
+		}
+
+		$pending[ $from ] = $to;
+
+		self::save_pending_rewrites($pending);
+	}
+
+	/**
+	 * Get the moved URL prefixes of the current blog that were not rewritten yet.
+	 *
+	 * @since n.e.x.t
+	 * @return array<string,string> Old prefix => new prefix, without scheme.
+	 */
+	public static function get_pending_rewrites(): array {
+
+		$stored  = get_option(self::PENDING_REWRITES_OPTION, '');
+		$decoded = is_string($stored) && '' !== $stored ? json_decode((string) base64_decode($stored, true), true) : null; // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode
+
+		// A clone inherits its template's option: only the blog that wrote it may use it.
+		if ( ! is_array($decoded) || (int) ($decoded['blog'] ?? 0) !== get_current_blog_id() || ! is_array($decoded['map'] ?? null)) {
+			return [];
+		}
+
+		return array_filter($decoded['map'], fn($to, $from) => is_string($from) && is_string($to) && '' !== $from, ARRAY_FILTER_USE_BOTH);
+	}
+
+	/**
+	 * Store the pending prefixes of the current blog, or delete the option when none are left.
+	 *
+	 * The value is base64-encoded JSON so the prefix rewrite, which scans the
+	 * options table for the very same strings, cannot alter it.
+	 *
+	 * @since n.e.x.t
+	 * @param array<string,string> $pending Old prefix => new prefix.
+	 * @return void
+	 */
+	protected static function save_pending_rewrites(array $pending): void {
+
+		if (empty($pending)) {
+			delete_option(self::PENDING_REWRITES_OPTION);
+
+			return;
+		}
+
+		$value = [
+			'blog' => get_current_blog_id(),
+			'map'  => $pending,
+		];
+
+		update_option(self::PENDING_REWRITES_OPTION, base64_encode((string) wp_json_encode($value)), false); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode
+	}
+
+	/**
+	 * Rewrite the pending prefixes no kept attachment depends on, and forget them.
+	 *
+	 * A prefix stays pending while an attachment that kept its location
+	 * (failed or unclaimed) has a URL under it: rewriting it would point that
+	 * attachment's references at an object that does not exist.
+	 *
+	 * @since n.e.x.t
+	 * @param string[] $kept_urls  Scheme-less URLs that must keep resolving.
+	 * @param int      $to_blog_id Destination blog ID (the current blog).
+	 * @return void
+	 */
+	protected function apply_pending_rewrites(array $kept_urls, int $to_blog_id): void {
+
+		$pending = self::get_pending_rewrites();
+		$ready   = [];
+
+		foreach ($pending as $from => $to) {
+			foreach ($kept_urls as $url) {
+				if (str_starts_with($url, $from)) {
+					continue 2;
+				}
+			}
+
+			$ready[ $from ] = $to;
+		}
+
+		if (empty($ready)) {
+			return;
+		}
+
+		$this->rewrite_urls($ready, $to_blog_id);
+
+		// Forget only what was rewritten; deferred prefixes stay for the next run.
+		self::save_pending_rewrites(array_diff_key(self::get_pending_rewrites(), $ready));
+	}
+
+	/**
+	 * Remove the scheme from a URL, the form the moved prefixes use.
+	 *
+	 * @since n.e.x.t
+	 * @param string $url URL.
+	 * @return string
+	 */
+	protected static function strip_scheme(string $url): string {
+
+		return (string) preg_replace('#^(?:https?:)?//#', '', $url);
 	}
 
 	/**
@@ -337,9 +474,49 @@ class Media_Offload_Copier {
 			}
 		}
 
-		// The rewrite writes straight to the database. Drop the destination's cached
-		// options (the current blog) so reads in this request see the new URLs.
+		$this->invalidate_rewritten_caches(array_values($url_map));
+	}
+
+	/**
+	 * Drop the current blog's object caches of rows that now hold a new prefix.
+	 *
+	 * The rewrite writes straight to the database, so cached options, posts and
+	 * post meta would otherwise keep serving the old URLs to the rest of the
+	 * request (and, with a persistent object cache, to later requests).
+	 *
+	 * @since n.e.x.t
+	 * @param string[] $new_prefixes New prefixes, without scheme.
+	 * @return void
+	 */
+	protected function invalidate_rewritten_caches(array $new_prefixes): void {
+
+		global $wpdb;
+
 		wp_cache_delete('alloptions', 'options');
 		wp_cache_delete('notoptions', 'options');
+
+		foreach ($new_prefixes as $to) {
+			foreach ([$to, str_replace('/', '\\/', $to)] as $needle) {
+				$like = '%' . $wpdb->esc_like($needle) . '%';
+
+				// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$option_names  = $wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_value LIKE %s", $like));
+				$post_ids      = $wpdb->get_col($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE post_content LIKE %s OR guid LIKE %s", $like, $like));
+				$meta_post_ids = $wpdb->get_col($wpdb->prepare("SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_value LIKE %s", $like));
+				// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+				foreach ($option_names as $option_name) {
+					wp_cache_delete($option_name, 'options');
+				}
+
+				foreach ($post_ids as $post_id) {
+					clean_post_cache((int) $post_id);
+				}
+
+				foreach ($meta_post_ids as $post_id) {
+					wp_cache_delete((int) $post_id, 'post_meta');
+				}
+			}
+		}
 	}
 }

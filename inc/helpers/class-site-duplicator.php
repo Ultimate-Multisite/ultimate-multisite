@@ -917,27 +917,6 @@ class Site_Duplicator {
 			self::record_copy_warnings((int) $args->to_site_id, (int) $args->from_site_id, \MUCD_Data::get_copy_warnings());
 
 			/*
-			* Give the clone its own copy of offloaded media.
-			*
-			* copy_files() only copies the template's local uploads, so cloned
-			* attachments of an offloaded template still point at the template's
-			* remote objects. Adapters registered on wu_duplicate_media_adapters
-			* copy them; with none registered this does nothing. Never fatal.
-			*
-			* @since n.e.x.t
-			*/
-			if ($args->copy_files) {
-				$profile_stage = microtime(true);
-				self::copy_offloaded_media($template_site_id, (int) $args->to_site_id);
-				self::profile_sovereign_provisioning_stage(
-				(int) $args->to_site_id,
-				'um_duplicator.copy_offloaded_media',
-				microtime(true) - $profile_stage,
-				array('template_site_id' => (int) $template_site_id)
-				);
-			}
-
-			/*
 			* Verify Kit integrity after backfill.
 			*
 			* Compares the byte length of _elementor_page_settings between the
@@ -955,6 +934,31 @@ class Site_Duplicator {
 			microtime(true) - $profile_stage,
 			array('template_site_id' => (int) $template_site_id)
 			);
+
+			/*
+			* Give the clone its own copy of offloaded media.
+			*
+			* copy_files() only copies the template's local uploads, so cloned
+			* attachments of an offloaded template still point at the template's
+			* remote objects. Adapters registered on wu_duplicate_media_adapters
+			* copy them; with none registered this does nothing. Never fatal.
+			*
+			* Runs after verify_kit_integrity(): its Kit backfill writes the
+			* template's raw values, which would bring back the template's media
+			* URLs after the rewrite.
+			*
+			* @since n.e.x.t
+			*/
+			if ($args->copy_files) {
+				$profile_stage = microtime(true);
+				self::copy_offloaded_media($template_site_id, (int) $args->to_site_id);
+				self::profile_sovereign_provisioning_stage(
+				(int) $args->to_site_id,
+				'um_duplicator.copy_offloaded_media',
+				microtime(true) - $profile_stage,
+				array('template_site_id' => (int) $template_site_id)
+				);
+			}
 
 			if ($args->keep_users) {
 				$profile_stage = microtime(true);

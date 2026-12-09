@@ -103,7 +103,14 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 			'attachment_id' => $new_attachment,
 		];
 
-		foreach ($this->get_object_files($new_attachment) as $file) {
+		$files = $this->get_object_files($new_attachment);
+
+		// Nothing would be copied, so repointing the meta would break the attachment.
+		if (empty($files)) {
+			return new \WP_Error('media_offload_no_objects', __('The attachment has no file metadata, so its offloaded objects cannot be listed.', 'ultimate-multisite'));
+		}
+
+		foreach ($files as $file) {
 			/**
 			 * Copies one remote object, server side, from the template's location to the new site's.
 			 *
