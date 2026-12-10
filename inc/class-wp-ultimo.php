@@ -580,6 +580,7 @@ final class WP_Ultimo {
 
 		WP_Ultimo\UI\Login_Form_Element::get_instance();
 		WP_Ultimo\UI\Simple_Text_Element::get_instance();
+		WP_Ultimo\UI\Blocked_Site_Element::get_instance();
 
 		/*
 		 * Customer Blocks
