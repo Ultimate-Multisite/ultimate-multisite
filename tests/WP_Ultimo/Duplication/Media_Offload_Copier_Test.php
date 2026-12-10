@@ -507,6 +507,58 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Without the clone's local file (template file copying off) the local re-offload adapter leaves the offload meta alone.
+	 */
+	public function test_local_reoffload_without_local_file_keeps_offload_meta() {
+
+		remove_all_filters('wu_duplicate_media_adapters');
+
+		add_filter(
+			'wu_duplicate_media_adapters',
+			function ($adapters) {
+				$adapters[] = new \WP_Ultimo\Duplication\Local_Reoffload_Adapter(['my_offloaded', 'my_path']);
+
+				return $adapters;
+			}
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$attachment = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => 'Missing local file',
+			]
+		);
+
+		update_post_meta($attachment, '_wp_attached_file', '2026/11/missing.jpg');
+		update_post_meta($attachment, 'my_offloaded', '1');
+		update_post_meta($attachment, 'my_path', 'sites/' . $this->from_blog_id . '/2026/11');
+
+		restore_current_blog();
+
+		$queued = 0;
+
+		add_action(
+			'wu_duplicate_media_reoffload',
+			function () use (&$queued) {
+				++$queued;
+			}
+		);
+
+		$this->assertTrue(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+		$this->assertSame(0, $queued);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame('1', get_post_meta($attachment, 'my_offloaded', true));
+		$this->assertSame('sites/' . $this->from_blog_id . '/2026/11', get_post_meta($attachment, 'my_path', true));
+
+		restore_current_blog();
+	}
+
+	/**
 	 * The Advanced Media Offloader adapter refuses an attachment whose objects cannot be listed.
 	 */
 	public function test_amo_adapter_rejects_empty_object_inventory() {

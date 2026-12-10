@@ -991,13 +991,17 @@ class Site_Duplicator {
 			* remote objects. Adapters registered on wu_duplicate_media_adapters
 			* copy them; with none registered this does nothing. Never fatal.
 			*
+			* Runs even when template file copying is off: hosts that copy
+			* remotely do not need a local duplicate of the template's uploads.
+			* Adapters that need the local files skip what is missing.
+			*
 			* Runs after verify_kit_integrity(): its Kit backfill writes the
 			* template's raw values, which would bring back the template's media
 			* URLs after the rewrite.
 			*
 			* @since n.e.x.t
 			*/
-			if ($args->copy_files) {
+			if ($args->copy_files || ! empty(\WP_Ultimo\Duplication\Media_Offload_Copier::get_instance()->get_adapters((int) $template_site_id, (int) $args->to_site_id))) {
 				$profile_stage = microtime(true);
 				self::copy_offloaded_media($template_site_id, (int) $args->to_site_id);
 				self::profile_sovereign_provisioning_stage(
