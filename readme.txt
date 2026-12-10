@@ -254,10 +254,10 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 = n.e.x.t =
 Version [n.e.x.t] - Released on 2026-XX-XX
-- New: Block Backend Access pauses the dashboard of sites whose membership expired or was cancelled. Site owners see why, with a Renew button that preselects their previous plan; other site users are pointed to the site owner.
+- Improved: Paused dashboards (Block Backend Access) explain why: site owners get a message with a Renew button that preselects their previous plan; other site users are pointed to the site owner.
 - New: Choose where site owners go when their dashboard is paused (the Account page or a page on the main site) and customize the message with placeholders.
 - New: Blocked Site block and [wu_blocked_site] shortcode for the Site Blocked and Dashboard Blocked pages, with a renew link for the site owner and a login link for visitors.
-- Improved: Expired and cancelled memberships show Renew and Resubscribe actions on the Account page instead of Cancel Membership.
+- Improved: Expired and cancelled memberships show Renew and Resubscribe actions on the Account page; Cancel Membership stays while a gateway subscription can still charge.
 
 = 2.21.0 =
 Version [2.21.0] - Released on 2026-12-08

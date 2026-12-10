@@ -683,6 +683,13 @@ class Site_Manager extends Base_Manager {
 			);
 		}
 
+		/*
+		 * Only users of the site get the owner's contact details. Any signed-in
+		 * network user can reach a locked site's admin, and the owner's email
+		 * must not be disclosed to them.
+		 */
+		$show_owner = $owner_user && $site && is_user_member_of_blog(get_current_user_id(), $site->get_id());
+
 		$expiration_date = '';
 
 		if ($membership && $membership->get_date_expiration()) {
@@ -704,8 +711,8 @@ class Site_Manager extends Base_Manager {
 			'renew_modal_url' => $renew_modal_url,
 			'renew_label'     => 'downgrade_over_quota' === $reason ? __('Upgrade your plan', 'ultimate-multisite') : __('Renew your membership', 'ultimate-multisite'),
 			'account_url'     => $is_owner && $site ? add_query_arg('page', 'account', get_admin_url($site->get_id(), 'admin.php')) : '',
-			'owner_name'      => $owner_user ? $owner_user->display_name : '',
-			'owner_email'     => $owner_user ? $owner_user->user_email : '',
+			'owner_name'      => $show_owner ? $owner_user->display_name : '',
+			'owner_email'     => $show_owner ? $owner_user->user_email : '',
 			'home_url'        => network_home_url('/'),
 			'network_name'    => get_network() ? get_network()->site_name : '',
 			'logout_url'      => wp_logout_url(network_home_url('/')),
@@ -874,7 +881,20 @@ class Site_Manager extends Base_Manager {
 		$site_title = '' !== ($context['site_title'] ?? '') ? $context['site_title'] : __('this site', 'ultimate-multisite');
 		$site_title = '<strong>' . esc_html($site_title) . '</strong>';
 
-		if ('downgrade_over_quota' === $reason) {
+		if ('site_inactive' === $reason) {
+			// These reasons describe the site, not the membership, which can be active.
+			$message = $is_owner
+				// translators: %s: site title.
+				? sprintf(__('%s is currently inactive. Please contact support to activate it.', 'ultimate-multisite'), $site_title)
+				// translators: %s: site title.
+				: sprintf(__('%s is currently inactive. Please contact the site owner.', 'ultimate-multisite'), $site_title);
+		} elseif ('demo_not_live' === $reason) {
+			$message = $is_owner
+				// translators: %s: site title.
+				? sprintf(__('%s is not live yet. Use Go Live in its dashboard to open it to visitors.', 'ultimate-multisite'), $site_title)
+				// translators: %s: site title.
+				: sprintf(__('%s is not live yet. Please check back later.', 'ultimate-multisite'), $site_title);
+		} elseif ('downgrade_over_quota' === $reason) {
 			$message = $is_owner
 				// translators: %s: site title.
 				? sprintf(__('%s is above the number of sites included in your current plan, so it is paused. Upgrade your plan to unlock it.', 'ultimate-multisite'), $site_title)
@@ -912,7 +932,8 @@ class Site_Manager extends Base_Manager {
 		 * @since n.e.x.t
 		 *
 		 * @param string $message The message HTML.
-		 * @param string $reason  The lock reason: membership_inactive or downgrade_over_quota.
+		 * @param string $reason  The lock reason: membership_inactive, downgrade_over_quota, or (on the
+		 *                        Site Blocked page) site_inactive or demo_not_live.
 		 * @param array  $context The lock context.
 		 */
 		return (string) apply_filters('wu_backend_lock_message', $message, $reason, $context);

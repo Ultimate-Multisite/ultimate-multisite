@@ -24,6 +24,16 @@ defined('ABSPATH') || exit;
 
 $message = \WP_Ultimo\Managers\Site_Manager::get_instance()->get_backend_lock_message($reason, $args);
 
+/*
+ * This page has no wubox, so it cannot open the resubscribe modal that
+ * preselects the previous plan. For a lapsed membership, the Renew button
+ * goes to the Account page, where Renew opens that modal. The direct link
+ * stays for upgrades (sites above the plan quota).
+ */
+$renew_modal_url = $args['renew_modal_url'] ?? '';
+$primary_url     = $renew_modal_url && $account_url ? $account_url : $renew_url;
+$show_account    = $account_url && $primary_url !== $account_url;
+
 ?>
 <style>
 	.wu-backend-lock h1 { margin: 0 0 12px; padding: 0; border: 0; font-size: 22px; line-height: 1.3; color: #1d2327; }
@@ -42,15 +52,15 @@ $message = \WP_Ultimo\Managers\Site_Manager::get_instance()->get_backend_lock_me
 
 	<p><?php echo wp_kses_post($message); ?></p>
 
-	<?php if ($is_owner && ($renew_url || $account_url)) : ?>
+	<?php if ($is_owner && ($primary_url || $account_url)) : ?>
 
 		<div class="wu-backend-lock-actions">
 
-			<?php if ($renew_url) : ?>
-				<a class="button button-primary button-large" href="<?php echo esc_url($renew_url); ?>"><?php echo esc_html($renew_label); ?></a>
+			<?php if ($primary_url) : ?>
+				<a class="button button-primary button-large" href="<?php echo esc_url($primary_url); ?>"><?php echo esc_html($renew_label); ?></a>
 			<?php endif; ?>
 
-			<?php if ($account_url) : ?>
+			<?php if ($show_account) : ?>
 				<a class="button button-large" href="<?php echo esc_url($account_url); ?>"><?php esc_html_e('Go to your Account page', 'ultimate-multisite'); ?></a>
 			<?php endif; ?>
 

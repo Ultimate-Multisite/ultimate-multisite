@@ -516,10 +516,17 @@ class Site_Actions_Element extends Base_Element {
 		}
 
 		/*
-		 * A lapsed membership (expired, cancelled, on hold) has nothing left to
-		 * cancel; its customer is offered to resubscribe instead.
+		 * A lapsed membership without a gateway subscription has nothing left to
+		 * cancel; its customer is offered to resubscribe instead. An expired
+		 * membership can still have a live subscription (for example Stripe
+		 * `past_due`, which keeps retrying payment), so cancellation stays
+		 * available while a subscription exists. Cancelled memberships never
+		 * show it.
 		 */
-		if ($this->membership && $this->membership->is_recurring() && ! wu_membership_can_be_renewed($this->membership)) {
+		$has_gateway_subscription = $this->membership && '' !== (string) $this->membership->get_gateway_subscription_id();
+
+		if ($this->membership && $this->membership->is_recurring() && Membership_Status::CANCELLED !== $this->membership->get_status()
+			&& (! wu_membership_can_be_renewed($this->membership) || $has_gateway_subscription)) {
 			$actions = array_merge(
 				[
 					'cancel_membership' => [
