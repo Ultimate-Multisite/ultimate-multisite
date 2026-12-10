@@ -674,13 +674,22 @@ class Site_Duplicator {
 	 * the requested title while the database contains the template title, causing update_option()
 	 * to incorrectly treat the requested title as unchanged and skip the database write.
 	 *
+	 * update_option() also compares against the *filtered* old value. Plugins that filter
+	 * `option_blogname` with their own in-memory cache (Polylang caches translated option values
+	 * per blog and language) return the requested title read before the table copy, so the write
+	 * is skipped even with a clean object cache. The stored row is therefore checked afterwards
+	 * and written directly when it still differs.
+	 *
 	 * @since 2.21.0
+	 * @since n.e.x.t Verifies the stored row and writes it directly when a filtered read skipped the update.
 	 *
 	 * @param int    $to_site_id Destination blog ID.
 	 * @param string $title      Requested destination title.
 	 * @return void
 	 */
 	private static function persist_destination_title($to_site_id, $title): void {
+
+		global $wpdb;
 
 		switch_to_blog($to_site_id);
 
@@ -689,6 +698,18 @@ class Site_Duplicator {
 			wp_cache_delete('notoptions', 'options');
 			wp_cache_delete('blogname', 'options');
 			update_option('blogname', $title);
+
+			$expected = (string) sanitize_option('blogname', $title);
+			$stored   = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", 'blogname')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+			if (null !== $stored && $expected !== $stored) {
+				$wpdb->update($wpdb->options, ['option_value' => $expected], ['option_name' => 'blogname']); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+				wp_cache_delete('alloptions', 'options');
+				wp_cache_delete('notoptions', 'options');
+				wp_cache_delete('blogname', 'options');
+				clean_blog_cache($to_site_id);
+			}
 		} finally {
 			restore_current_blog();
 		}
