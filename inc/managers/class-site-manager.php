@@ -78,6 +78,13 @@ class Site_Manager extends Base_Manager {
 
 		add_action('admin_init', [$this, 'lock_backend'], 5);
 
+		/*
+		 * WordPress refuses admin pages the user cannot access (such as the
+		 * Account page for users who are not the site owner) before admin_init.
+		 * Explain the lock there too, instead of a generic permission error.
+		 */
+		add_action('admin_page_access_denied', [$this, 'lock_backend']);
+
 		add_filter('rest_pre_dispatch', [$this, 'lock_backend_rest'], 10, 3);
 
 		add_action('admin_notices', [$this, 'backend_lock_notice']);
@@ -593,37 +600,167 @@ class Site_Manager extends Base_Manager {
 				return;
 			}
 
-			wp_send_json_error(new \WP_Error('wu_backend_locked', $this->get_backend_lock_message($lock['reason'])), 403);
+			$context = $this->get_backend_lock_context(wu_get_current_site(), $lock);
+
+			wp_send_json_error(new \WP_Error('wu_backend_locked', wp_strip_all_tags($this->get_backend_lock_message($lock['reason'], $context))), 403);
 		}
+
+		$context = $this->get_backend_lock_context(wu_get_current_site(), $lock);
 
 		/**
 		 * Filters the admin pages (the `page` query arg) that stay open on a locked backend.
+		 *
+		 * The pages only stay open for the site owner, who renews from them.
 		 *
 		 * @since 2.21.0
 		 *
 		 * @param string[] $pages Allowed admin pages.
 		 */
-		$allowed_pages = apply_filters('wu_backend_lock_allowed_pages', ['account']);
+		$allowed_pages = apply_filters('wu_backend_lock_allowed_pages', ['account', 'wu-checkout']);
 
 		global $pagenow;
 
-		if ('admin.php' === $pagenow && in_array(wu_request('page'), $allowed_pages, true)) {
+		if ($context['is_owner'] && 'admin.php' === $pagenow && in_array(wu_request('page'), $allowed_pages, true)) {
 			return;
 		}
 
 		$is_get_request = 'GET' === strtoupper(sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')));
 
-		if ($is_get_request && current_user_can('wu_manage_membership')) { // phpcs:ignore WordPress.WP.Capabilities.Unknown
-			wp_safe_redirect(add_query_arg('page', 'account', admin_url('admin.php')));
+		if ($is_get_request && $context['is_owner']) {
+			$redirect_url = $this->get_backend_lock_redirect_url($context);
 
-			exit;
+			if ($redirect_url) {
+				wp_safe_redirect($redirect_url);
+
+				exit;
+			}
 		}
 
 		wp_die(
-			esc_html($this->get_backend_lock_message($lock['reason'])),
-			esc_html__('Dashboard not available', 'ultimate-multisite'),
+			wu_get_template_contents('site-lock/backend-locked', $context), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The view escapes its output.
+			esc_html($context['title']),
 			['response' => 403]
 		);
+	}
+
+	/**
+	 * Collects what the backend lock screens need to explain the lock.
+	 *
+	 * The site owner (the customer of the site membership) gets renewal links.
+	 * Other users of the site are pointed to the site owner instead.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Site              $site The locked site.
+	 * @param array{locked: bool, reason: string} $lock The lock evaluation.
+	 * @return array
+	 */
+	public function get_backend_lock_context($site, $lock) {
+
+		$membership = $site ? $site->get_membership() : false;
+		$customer   = $membership ? $membership->get_customer() : false;
+		$current    = wu_get_current_customer();
+		$is_owner   = $customer && $current && $current->get_id() === $customer->get_id();
+		$plan       = $membership ? $membership->get_plan() : false;
+		$owner_user = $customer ? $customer->get_user() : false;
+		$reason     = $lock['reason'] ?? 'none';
+
+		$can_renew = $is_owner && $membership && ('downgrade_over_quota' === $reason || wu_membership_can_be_renewed($membership));
+
+		/*
+		 * The resubscribe modal preselects the previous plan before sending the
+		 * customer to checkout. It is only usable where wubox is loaded.
+		 */
+		$renew_modal_url = '';
+
+		if ($can_renew && 'downgrade_over_quota' !== $reason) {
+			$renew_modal_url = wu_get_form_url(
+				'resubscribe_membership',
+				[
+					'membership'   => $membership->get_hash(),
+					'redirect_url' => rawurlencode(wu_get_current_url()),
+				]
+			);
+		}
+
+		/*
+		 * Only users of the site get the owner's contact details. Any signed-in
+		 * network user can reach a locked site's admin, and the owner's email
+		 * must not be disclosed to them.
+		 */
+		$show_owner = $owner_user && $site && is_user_member_of_blog(get_current_user_id(), $site->get_id());
+
+		$expiration_date = '';
+
+		if ($membership && $membership->get_date_expiration()) {
+			$expiration_date = date_i18n(get_option('date_format'), wu_date($membership->get_date_expiration())->getTimestamp());
+		}
+
+		$context = [
+			'reason'          => $reason,
+			'site'            => $site,
+			'membership'      => $membership,
+			'is_owner'        => (bool) $is_owner,
+			'is_cancelled'    => $membership && Membership_Status::CANCELLED === $membership->get_status(),
+			'title'           => $is_owner ? __('Your dashboard is paused', 'ultimate-multisite') : __('This dashboard is paused', 'ultimate-multisite'),
+			'site_title'      => $site ? $site->get_title() : '',
+			'site_url'        => $site ? $site->get_active_site_url() : '',
+			'plan_name'       => $plan ? $plan->get_name() : '',
+			'expiration_date' => $expiration_date,
+			'renew_url'       => $can_renew ? wu_get_membership_update_url($membership) : '',
+			'renew_modal_url' => $renew_modal_url,
+			'renew_label'     => 'downgrade_over_quota' === $reason ? __('Upgrade your plan', 'ultimate-multisite') : __('Renew your membership', 'ultimate-multisite'),
+			'account_url'     => $is_owner && $site ? add_query_arg('page', 'account', get_admin_url($site->get_id(), 'admin.php')) : '',
+			'owner_name'      => $show_owner ? $owner_user->display_name : '',
+			'owner_email'     => $show_owner ? $owner_user->user_email : '',
+			'home_url'        => network_home_url('/'),
+			'network_name'    => get_network() ? get_network()->site_name : '',
+			'logout_url'      => wp_logout_url(network_home_url('/')),
+		];
+
+		/**
+		 * Filters what the backend lock screens show.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param array                               $context The lock context.
+		 * @param \WP_Ultimo\Models\Site              $site    The locked site.
+		 * @param array{locked: bool, reason: string} $lock    The lock evaluation.
+		 */
+		return apply_filters('wu_backend_lock_context', $context, $site, $lock);
+	}
+
+	/**
+	 * Returns where site owners are sent when they open a locked dashboard.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $context The lock context, see get_backend_lock_context().
+	 * @return string
+	 */
+	protected function get_backend_lock_redirect_url($context) {
+
+		$url = $context['account_url'];
+
+		if ('page' === wu_get_setting('block_backend_redirect', 'account')) {
+			$page_url = \WP_Ultimo\Checkout\Checkout_Pages::get_instance()->get_page_url('block_backend');
+
+			if ($page_url && $context['site']) {
+				$url = add_query_arg('wu_blocked_site', $context['site']->get_id(), $page_url);
+			}
+		}
+
+		/**
+		 * Filters where site owners are sent when they open a locked dashboard.
+		 *
+		 * Return an empty string to show the dashboard paused page instead.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string $url     The redirect URL.
+		 * @param array  $context The lock context.
+		 */
+		return (string) apply_filters('wu_backend_lock_redirect_url', $url, $context);
 	}
 
 	/**
@@ -666,11 +803,17 @@ class Site_Manager extends Base_Manager {
 			return $result;
 		}
 
-		return new \WP_Error('wu_backend_locked', $this->get_backend_lock_message($lock['reason']), ['status' => 403]);
+		$context = $this->get_backend_lock_context(wu_get_current_site(), $lock);
+
+		return new \WP_Error('wu_backend_locked', wp_strip_all_tags($this->get_backend_lock_message($lock['reason'], $context)), ['status' => 403]);
 	}
 
 	/**
 	 * Shows why the backend is restricted on the pages that stay open.
+	 *
+	 * The notice carries the `wu-admin-notice` class so it stays visible on
+	 * Ultimate Multisite pages that hide third-party admin notices, such as
+	 * the Account page.
 	 *
 	 * @since 2.21.0
 	 * @return void
@@ -687,7 +830,13 @@ class Site_Manager extends Base_Manager {
 			return;
 		}
 
-		printf('<div class="notice notice-warning"><p>%s</p></div>', esc_html($this->get_backend_lock_message($lock['reason'])));
+		$context = $this->get_backend_lock_context(wu_get_current_site(), $lock);
+
+		if ($context['renew_modal_url']) {
+			add_wubox();
+		}
+
+		wu_get_template('site-lock/backend-notice', $context);
 	}
 
 	/**
@@ -715,18 +864,107 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Returns the message shown when the backend is restricted.
 	 *
+	 * Site owners are told why the dashboard is paused and how to unlock it;
+	 * other users of the site are asked to contact the site owner. Network
+	 * admins can replace the site owner message for lapsed memberships with
+	 * the "Backend Block Message" setting.
+	 *
 	 * @since 2.21.0
 	 *
-	 * @param string $reason The lock reason.
-	 * @return string
+	 * @param string $reason  The lock reason.
+	 * @param array  $context The lock context, see get_backend_lock_context().
+	 * @return string Message HTML, safe to print.
 	 */
-	protected function get_backend_lock_message($reason) {
+	public function get_backend_lock_message($reason, $context = []) {
 
-		if ('downgrade_over_quota' === $reason) {
-			return __('This site is above the number of sites allowed by your current plan, so its dashboard is not available. Upgrade your plan to unlock it.', 'ultimate-multisite');
+		$is_owner   = ! empty($context['is_owner']);
+		$site_title = '' !== ($context['site_title'] ?? '') ? $context['site_title'] : __('this site', 'ultimate-multisite');
+		$site_title = '<strong>' . esc_html($site_title) . '</strong>';
+
+		if ('site_inactive' === $reason) {
+			// These reasons describe the site, not the membership, which can be active.
+			$message = $is_owner
+				// translators: %s: site title.
+				? sprintf(__('%s is currently inactive. Please contact support to activate it.', 'ultimate-multisite'), $site_title)
+				// translators: %s: site title.
+				: sprintf(__('%s is currently inactive. Please contact the site owner.', 'ultimate-multisite'), $site_title);
+		} elseif ('demo_not_live' === $reason) {
+			$message = $is_owner
+				// translators: %s: site title.
+				? sprintf(__('%s is not live yet. Use Go Live in its dashboard to open it to visitors.', 'ultimate-multisite'), $site_title)
+				// translators: %s: site title.
+				: sprintf(__('%s is not live yet. Please check back later.', 'ultimate-multisite'), $site_title);
+		} elseif ('downgrade_over_quota' === $reason) {
+			$message = $is_owner
+				// translators: %s: site title.
+				? sprintf(__('%s is above the number of sites included in your current plan, so it is paused. Upgrade your plan to unlock it.', 'ultimate-multisite'), $site_title)
+				// translators: %s: site title.
+				: sprintf(__('%s is above the number of sites included in its plan, so its dashboard is paused. Please ask the site owner to upgrade the plan.', 'ultimate-multisite'), $site_title);
+		} elseif ( ! $is_owner) {
+			// translators: %s: site title.
+			$message = sprintf(__('The membership for %s is no longer active, so its dashboard is paused. Please contact the site owner to renew it.', 'ultimate-multisite'), $site_title);
+		} else {
+			$message = $this->get_custom_backend_lock_message($context);
+
+			if ('' === $message) {
+				$plan_name       = esc_html($context['plan_name'] ?? '');
+				$expiration_date = esc_html($context['expiration_date'] ?? '');
+
+				if ( ! empty($context['is_cancelled'])) {
+					// translators: %s: site title.
+					$message = sprintf(__('Your membership was cancelled, so %s is paused. Resubscribe to unlock it.', 'ultimate-multisite'), $site_title);
+				} elseif ($plan_name && $expiration_date) {
+					// translators: %1$s: plan name, %2$s: expiration date, %3$s: site title.
+					$message = sprintf(__('Your %1$s membership ended on %2$s, so %3$s is paused. Renew your membership to unlock it.', 'ultimate-multisite'), $plan_name, $expiration_date, $site_title);
+				} else {
+					// translators: %s: site title.
+					$message = sprintf(__('Your membership is no longer active, so %s is paused. Renew your membership to unlock it.', 'ultimate-multisite'), $site_title);
+				}
+			}
 		}
 
-		return __('Your membership is no longer active, so this dashboard is not available. Renew or change your plan on the Account page to unlock it.', 'ultimate-multisite');
+		/**
+		 * Filters the message shown when a site backend is restricted.
+		 *
+		 * The message is printed through wp_kses_post(), and stripped of tags
+		 * for AJAX and REST responses.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param string $message The message HTML.
+		 * @param string $reason  The lock reason: membership_inactive, downgrade_over_quota, or (on the
+		 *                        Site Blocked page) site_inactive or demo_not_live.
+		 * @param array  $context The lock context.
+		 */
+		return (string) apply_filters('wu_backend_lock_message', $message, $reason, $context);
+	}
+
+	/**
+	 * Returns the custom site owner message from the "Backend Block Message" setting.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $context The lock context.
+	 * @return string The message with its placeholders replaced, or an empty string.
+	 */
+	protected function get_custom_backend_lock_message($context) {
+
+		$message = trim((string) wu_get_setting('block_backend_message', ''));
+
+		if ('' === $message) {
+			return '';
+		}
+
+		$replacements = [
+			'{site_title}'      => esc_html($context['site_title'] ?? ''),
+			'{site_url}'        => esc_url($context['site_url'] ?? ''),
+			'{plan_name}'       => esc_html($context['plan_name'] ?? ''),
+			'{expiration_date}' => esc_html($context['expiration_date'] ?? ''),
+			'{renew_url}'       => esc_url($context['renew_url'] ?? ''),
+			'{account_url}'     => esc_url($context['account_url'] ?? ''),
+		];
+
+		return wp_kses_post(strtr($message, $replacements));
 	}
 
 	/**
@@ -1085,7 +1323,11 @@ class Site_Manager extends Base_Manager {
 				$redirect_url   = $checkout_pages->get_page_url('block_frontend');
 
 				if ($redirect_url) {
-					wp_safe_redirect($redirect_url);
+					/*
+					 * Pass the blocked site along, so the "Blocked Site" block on
+					 * that page can offer its owner the right renew link.
+					 */
+					wp_safe_redirect(add_query_arg('wu_blocked_site', $site->get_id(), $redirect_url));
 
 					exit;
 				}

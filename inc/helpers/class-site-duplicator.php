@@ -224,6 +224,31 @@ class Site_Duplicator {
 	}
 
 	/**
+	 * Copy the offloaded media of the template into the clone's own storage location.
+	 *
+	 * A failure is logged and never fails the duplication: the clone stays
+	 * usable and the copier can be run again for the same site.
+	 *
+	 * @since n.e.x.t
+	 * @param int $from_site_id Template blog ID.
+	 * @param int $site_id      Destination blog ID.
+	 * @return void
+	 */
+	private static function copy_offloaded_media(int $from_site_id, int $site_id): void {
+
+		try {
+			// The copier logs the failed attachments itself.
+			\WP_Ultimo\Duplication\Media_Offload_Copier::get_instance()->copy_media($from_site_id, $site_id);
+		} catch (\Throwable $exception) {
+			wu_log_add(
+				'site-duplication',
+				sprintf('Site %d: copying offloaded media of template %d stopped: %s', $site_id, $from_site_id, $exception->getMessage()),
+				LogLevel::WARNING
+			);
+		}
+	}
+
+	/**
 	 * Delete per-site options that the options-table copy brought over from the template.
 	 *
 	 * The options table is copied whole, so values that only make sense for one
@@ -649,13 +674,22 @@ class Site_Duplicator {
 	 * the requested title while the database contains the template title, causing update_option()
 	 * to incorrectly treat the requested title as unchanged and skip the database write.
 	 *
+	 * update_option() also compares against the *filtered* old value. Plugins that filter
+	 * `option_blogname` with their own in-memory cache (Polylang caches translated option values
+	 * per blog and language) return the requested title read before the table copy, so the write
+	 * is skipped even with a clean object cache. The stored row is therefore checked afterwards
+	 * and written directly when it still differs.
+	 *
 	 * @since 2.21.0
+	 * @since n.e.x.t Verifies the stored row and writes it directly when a filtered read skipped the update.
 	 *
 	 * @param int    $to_site_id Destination blog ID.
 	 * @param string $title      Requested destination title.
 	 * @return void
 	 */
 	private static function persist_destination_title($to_site_id, $title): void {
+
+		global $wpdb;
 
 		switch_to_blog($to_site_id);
 
@@ -664,6 +698,18 @@ class Site_Duplicator {
 			wp_cache_delete('notoptions', 'options');
 			wp_cache_delete('blogname', 'options');
 			update_option('blogname', $title);
+
+			$expected = (string) sanitize_option('blogname', $title);
+			$stored   = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", 'blogname')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+			if (null !== $stored && $expected !== $stored) {
+				$wpdb->update($wpdb->options, ['option_value' => $expected], ['option_name' => 'blogname']); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+				wp_cache_delete('alloptions', 'options');
+				wp_cache_delete('notoptions', 'options');
+				wp_cache_delete('blogname', 'options');
+				clean_blog_cache($to_site_id);
+			}
 		} finally {
 			restore_current_blog();
 		}
@@ -936,6 +982,31 @@ class Site_Duplicator {
 			microtime(true) - $profile_stage,
 			array('template_site_id' => (int) $template_site_id)
 			);
+
+			/*
+			* Give the clone its own copy of offloaded media.
+			*
+			* copy_files() only copies the template's local uploads, so cloned
+			* attachments of an offloaded template still point at the template's
+			* remote objects. Adapters registered on wu_duplicate_media_adapters
+			* copy them; with none registered this does nothing. Never fatal.
+			*
+			* Runs after verify_kit_integrity(): its Kit backfill writes the
+			* template's raw values, which would bring back the template's media
+			* URLs after the rewrite.
+			*
+			* @since n.e.x.t
+			*/
+			if ($args->copy_files) {
+				$profile_stage = microtime(true);
+				self::copy_offloaded_media($template_site_id, (int) $args->to_site_id);
+				self::profile_sovereign_provisioning_stage(
+				(int) $args->to_site_id,
+				'um_duplicator.copy_offloaded_media',
+				microtime(true) - $profile_stage,
+				array('template_site_id' => (int) $template_site_id)
+				);
+			}
 
 			if ($args->keep_users) {
 				$profile_stage = microtime(true);

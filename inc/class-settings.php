@@ -1311,6 +1311,69 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 
 		$this->add_field(
 			'memberships',
+			'block_backend_redirect',
+			[
+				'title'   => __('Backend Block Destination', 'ultimate-multisite'),
+				'desc'    => __('Where to send site owners who open a restricted dashboard. Other users of the site see a page asking them to contact the site owner.', 'ultimate-multisite'),
+				'type'    => 'select',
+				'default' => 'account',
+				'options' => [
+					'account' => __('The Account page of the site (renew or change plan there)', 'ultimate-multisite'),
+					'page'    => __('A page on the main site', 'ultimate-multisite'),
+				],
+				'require' => [
+					'block_backend' => 1,
+				],
+			]
+		);
+
+		$this->add_field(
+			'memberships',
+			'default_block_backend_page',
+			[
+				'title'     => __('Backend Block Page', 'ultimate-multisite'),
+				'desc'      => __('Select a page on the main site to send site owners to. The blocked site is passed along, so the "Blocked Site" block or the [wu_blocked_site] shortcode on that page shows the right renew link.', 'ultimate-multisite'),
+				'tooltip'   => '',
+				'html_attr' => [
+					'data-base-link'    => get_admin_url(wu_get_main_site_id(), 'post.php?action=edit&post'),
+					'data-model'        => 'page',
+					'data-value-field'  => 'ID',
+					'data-label-field'  => 'post_title',
+					'data-search-field' => 'post_title',
+					'data-max-items'    => 1,
+				],
+				'require'   => [
+					'block_backend'          => 1,
+					'block_backend_redirect' => 'page',
+				],
+			]
+		);
+
+		$this->add_field(
+			'memberships',
+			'block_backend_message',
+			[
+				'title'       => __('Backend Block Message', 'ultimate-multisite'),
+				'desc'        => sprintf(
+					/* translators: %s: list of placeholders. */
+					__('Message shown to site owners when the dashboard is restricted because the membership lapsed. Leave empty to use the default message. Basic HTML is allowed. Available placeholders: %s.', 'ultimate-multisite'),
+					'<code>{site_title}</code>, <code>{site_url}</code>, <code>{plan_name}</code>, <code>{expiration_date}</code>, <code>{renew_url}</code>, <code>{account_url}</code>'
+				),
+				'type'        => 'textarea',
+				'allow_html'  => true,
+				'default'     => '',
+				'placeholder' => __('Your {plan_name} membership for {site_title} ended on {expiration_date}, so its dashboard is paused. Renew your membership to unlock it.', 'ultimate-multisite'),
+				'html_attr'   => [
+					'rows' => 4,
+				],
+				'require'     => [
+					'block_backend' => 1,
+				],
+			]
+		);
+
+		$this->add_field(
+			'memberships',
 			'block_frontend_grace_period',
 			[
 				'title'   => __('Frontend Block Grace Period', 'ultimate-multisite'),
@@ -2348,6 +2411,8 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 			'block_frontend_grace_period'        => 0,
 			'block_backend'                      => 0,
 			'block_backend_grace_period'         => 0,
+			'block_backend_redirect'             => 'account',
+			'block_backend_message'              => '',
 			'enable_multiple_memberships'        => 0,
 			'enable_multiple_sites'              => 0,
 			'block_sites_on_downgrade'           => 'none',
