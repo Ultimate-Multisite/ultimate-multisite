@@ -1289,8 +1289,14 @@ class SSO {
 	 * a network admin session (GHSA-qh2w-5cww-9wxr).
 	 *
 	 * Hosts on the network domain, its subdomains, and the main site's own
-	 * mapped domains are operated by the network owner and keep the previous
-	 * behaviour.
+	 * mapped domains are operated by the network owner, so a network
+	 * administrator keeps the previous behaviour there. Everyone else is
+	 * attached to a customer site on those hosts only when they belong to it:
+	 * a session for a site the user has no role on is of no use to them, and a
+	 * site that gates its pages on membership (a private preview) bounces such
+	 * a visitor straight back into the SSO flow, which the freshly issued
+	 * session would restart forever. The main site is the account hub for the
+	 * whole network and stays open to every user.
 	 *
 	 * @since 2.19.0
 	 *
@@ -1313,6 +1319,10 @@ class SSO {
 			$allowed = $site_id > 0
 				&& ! $this->is_privileged_sso_user($user_id)
 				&& is_user_member_of_blog($user_id, $site_id);
+		} elseif ($site_id > 0 && ! is_main_site($site_id)) {
+			$allowed = $this->is_privileged_sso_user($user_id)
+				|| is_user_member_of_blog($user_id, $site_id)
+				|| $this->is_frontend_admin_dashboard_site($site_id);
 		}
 
 		/**
@@ -1404,6 +1414,23 @@ class SSO {
 	private function is_privileged_sso_user(int $user_id): bool {
 
 		return is_super_admin($user_id) || user_can($user_id, 'manage_network');
+	}
+
+	/**
+	 * Checks whether a site is the WP Frontend Admin global dashboard site.
+	 *
+	 * Users are signed in to that site without being members of it, by design,
+	 * so the membership rule for customer sites does not apply to it.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $site_id Site ID.
+	 * @return bool
+	 */
+	private function is_frontend_admin_dashboard_site(int $site_id): bool {
+
+		return function_exists('WPFA_Global_Dashboard_Obj')
+			&& (int) \WPFA_Global_Dashboard_Obj()->get_dashboard_site_id() === $site_id;
 	}
 
 	/**
