@@ -14,6 +14,7 @@
 #   'n.e.x.t'              -> '2.20.0'   e.g. _deprecated_function( __METHOD__, 'n.e.x.t' )
 # And in readme.txt:
 #   Version [n.e.x.t] - Released on ...  -> Version [2.20.0] - Released on ...
+#   = n.e.x.t =                          -> = 2.20.0 =
 #
 # Usage:
 #   bin/replace-next-version.sh 2.20.0   Replace placeholders with 2.20.0 (stable versions only)
@@ -43,7 +44,7 @@ PATHSPECS=(
 )
 
 # Extended regex matching any placeholder this script replaces.
-PLACEHOLDER_REGEX="@(since|deprecated)[[:space:]]+n\.e\.x\.t|'[^']*n\.e\.x\.t'|^Version \[n\.e\.x\.t\]"
+PLACEHOLDER_REGEX="@(since|deprecated)[[:space:]]+n\.e\.x\.t|'[^']*n\.e\.x\.t'|^Version \[n\.e\.x\.t\]|^= n\.e\.x\.t ="
 
 usage() {
 	echo "Usage: $(basename "$0") <version>   Replace n.e.x.t placeholders with <version>"
@@ -167,7 +168,10 @@ replace_in_file() {
 	local version="$2"
 
 	if [[ "$(basename "$file")" == "readme.txt" ]]; then
-		sed -i.bak -E "s/^Version \[n\.e\.x\.t\]/Version [$version]/" "$file"
+		sed -i.bak -E \
+			-e "s/^Version \[n\.e\.x\.t\]/Version [$version]/" \
+			-e "s/^= n\.e\.x\.t =$/= $version =/" \
+			"$file"
 	else
 		sed -i.bak -E \
 			-e "s/(@(since|deprecated)[[:space:]]+)n\.e\.x\.t/\\1$version/g" \
