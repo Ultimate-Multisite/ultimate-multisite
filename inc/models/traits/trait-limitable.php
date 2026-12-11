@@ -221,6 +221,46 @@ trait Limitable {
 	}
 
 	/**
+	 * Adds the effective subtype defaults (e.g. user roles) to the baseline.
+	 *
+	 * The edit form renders every subtype with its defaults, so unchanged
+	 * submissions would otherwise look like overrides.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $baseline Baseline limitations as array.
+	 * @param array $submitted Submitted modules.
+	 * @return array
+	 */
+	protected function add_subtype_defaults_to_baseline($baseline, $submitted) {
+
+		$repository = Limitations::repository();
+
+		foreach ($submitted as $limitation_id => $module) {
+			$class_name = $repository[ $limitation_id ] ?? '';
+
+			if ( ! $class_name || ! is_subclass_of($class_name, \WP_Ultimo\Limitations\Limit_Subtype::class) || ! isset($module['limit']) || ! is_array($module['limit'])) {
+				continue;
+			}
+
+			$limits = $baseline[ $limitation_id ]['limit'] ?? [];
+			$limits = is_array($limits) ? $limits : [];
+
+			$instance = new $class_name([]);
+
+			foreach (array_keys($module['limit']) as $subtype) {
+				if ( ! isset($limits[ $subtype ])) {
+					$limits[ $subtype ] = $instance->get_default_permissions($subtype);
+				}
+			}
+
+			$baseline[ $limitation_id ]['limit'] = $limits;
+		}
+
+		return $baseline;
+	}
+
+	/**
 	 * @inheritdoc
 	 */
 	public function handle_limitations(): void {
@@ -269,7 +309,9 @@ trait Limitable {
 			/*
 			 * Set the new permissions, based on the diff.
 			 */
-			$limitations = wu_array_recursive_diff($modules_to_save, $current_limitations->to_array());
+			$baseline = $this->add_subtype_defaults_to_baseline($current_limitations->to_array(), $modules_to_save);
+
+			$limitations = wu_array_recursive_diff($modules_to_save, $baseline);
 		} elseif ($this->get_type() !== 'plan') {
 			$limitations = wu_array_recursive_diff($modules_to_save, Limitations::get_empty()->to_array());
 		} else {

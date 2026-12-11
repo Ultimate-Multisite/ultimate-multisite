@@ -189,6 +189,34 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey('users', $saved);
 	}
 
+	public function test_unchanged_role_defaults_are_not_stored_as_overrides(): void {
+
+		$plan       = $this->create_plan_with_sites_limit(5);
+		$membership = $this->create_membership_on_plan($plan);
+
+		$modules = $this->get_form_modules($membership);
+
+		$modules['users']['limit'] = [
+			'subscriber' => [
+				'enabled' => true,
+				'number'  => '',
+			],
+			'editor'     => [
+				'enabled' => true,
+				'number'  => '3',
+			],
+		];
+
+		$this->submit_modules($modules);
+
+		$membership->handle_limitations();
+
+		$saved = $membership->meta['wu_limitations'];
+
+		$this->assertArrayNotHasKey('subscriber', $saved['users']['limit'] ?? []);
+		$this->assertEquals('3', $saved['users']['limit']['editor']['number']);
+	}
+
 	public function test_changing_plan_clears_limitation_overrides(): void {
 
 		$plan_a = $this->create_plan_with_sites_limit(5);
@@ -237,14 +265,7 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 
 		$membership->swap($cart);
 
-		$modules = [];
-
-		foreach (Limitations::get_empty()->to_array() as $id => $default) {
-			$modules[ $id ] = [
-				'enabled' => (int) $default['enabled'],
-				'limit'   => $default['limit'],
-			];
-		}
+		$modules = $this->get_form_modules($membership);
 
 		$modules['sites'] = [
 			'enabled' => 1,
@@ -264,14 +285,7 @@ class Limitable_Trait_Test extends WP_UnitTestCase {
 		$plan       = $this->create_saved_product();
 		$membership = $this->create_membership_on_plan($plan);
 
-		$modules = [];
-
-		foreach (Limitations::get_empty()->to_array() as $id => $default) {
-			$modules[ $id ] = [
-				'enabled' => (int) $default['enabled'],
-				'limit'   => $default['limit'],
-			];
-		}
+		$modules = $this->get_form_modules($membership);
 
 		$modules['sites'] = [
 			'enabled' => 0,
