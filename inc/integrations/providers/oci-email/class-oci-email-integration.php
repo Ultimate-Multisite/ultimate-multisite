@@ -51,6 +51,7 @@ class OCI_Email_Integration extends Integration {
 				'WU_OCI_EMAIL_SPF_INCLUDE',
 				'WU_OCI_EMAIL_DOMAIN_ENDPOINT',
 				'WU_OCI_EMAIL_APPROVED_SENDER_LOCAL_PART',
+				'WU_OCI_EMAIL_MAX_SENDERS_PER_SITE',
 			]
 		);
 	}
@@ -117,6 +118,19 @@ class OCI_Email_Integration extends Integration {
 		$local_part = sanitize_key($this->get_credential('WU_OCI_EMAIL_APPROVED_SENDER_LOCAL_PART'));
 
 		return $local_part ?: 'support';
+	}
+
+	/**
+	 * Returns the maximum number of approved senders a single site may have.
+	 *
+	 * @since n.e.x.t
+	 * @return int
+	 */
+	public function get_max_senders_per_site(): int {
+
+		$limit = (int) $this->get_credential('WU_OCI_EMAIL_MAX_SENDERS_PER_SITE');
+
+		return $limit > 0 ? $limit : 5;
 	}
 
 	/**
@@ -198,7 +212,8 @@ class OCI_Email_Integration extends Integration {
 				__('OCI Email Delivery API error (HTTP %1$d): %2$s', 'ultimate-multisite'),
 				$status_code,
 				$error_message
-			)
+			),
+			['status' => (int) $status_code]
 		);
 	}
 
@@ -269,7 +284,12 @@ class OCI_Email_Integration extends Integration {
 			'WU_OCI_EMAIL_APPROVED_SENDER_LOCAL_PART' => [
 				'title'       => __('OCI Approved Sender Local Part', 'ultimate-multisite'),
 				'placeholder' => __('support', 'ultimate-multisite'),
-				'desc'        => __('Optional. Used to create or reuse an OCI approved sender such as support@example.com when a domain is verified.', 'ultimate-multisite'),
+				'desc'        => __('Optional. Used to create or reuse the first OCI approved sender (such as support@example.com) when a domain is mapped, and suggested to customers when they add their own senders.', 'ultimate-multisite'),
+			],
+			'WU_OCI_EMAIL_MAX_SENDERS_PER_SITE'       => [
+				'title'       => __('OCI Approved Senders Per Site', 'ultimate-multisite'),
+				'placeholder' => __('5', 'ultimate-multisite'),
+				'desc'        => __('Optional. Maximum number of approved sender addresses a site owner can add across their mapped domains. Defaults to 5.', 'ultimate-multisite'),
 			],
 		];
 	}

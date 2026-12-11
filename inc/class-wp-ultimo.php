@@ -406,6 +406,7 @@ final class WP_Ultimo {
 		require_once wu_path('inc/functions/customer.php');
 		require_once wu_path('inc/functions/discount-code.php');
 		require_once wu_path('inc/functions/domain.php');
+		require_once wu_path('inc/functions/transactional-senders.php');
 		require_once wu_path('inc/functions/event.php');
 		require_once wu_path('inc/functions/membership.php');
 		require_once wu_path('inc/functions/payment.php');
@@ -596,6 +597,7 @@ final class WP_Ultimo {
 		\WP_Ultimo\UI\Account_Summary_Element::get_instance();
 		\WP_Ultimo\UI\Limits_Element::get_instance();
 		\WP_Ultimo\UI\Domain_Mapping_Element::get_instance();
+		\WP_Ultimo\UI\Transactional_Senders_Element::get_instance();
 		\WP_Ultimo\UI\Site_Maintenance_Element::get_instance();
 		\WP_Ultimo\UI\Template_Switching_Element::get_instance();
 		\WP_Ultimo\UI\Magic_Link_Url_Element::get_instance();
