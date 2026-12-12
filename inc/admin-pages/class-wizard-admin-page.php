@@ -96,10 +96,12 @@ abstract class Wizard_Admin_Page extends Base_Admin_Page {
 		 * Redirect GET requests to that section's URL so code reading the raw request parameter
 		 * (settings saves, side panels) agrees with the section being displayed.
 		 */
-		$requested_section = isset($_GET[ $this->section_slug ]) ? sanitize_key(wp_unslash($_GET[ $this->section_slug ])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		$request_method    = isset($_SERVER['REQUEST_METHOD']) ? strtoupper(sanitize_key(wp_unslash($_SERVER['REQUEST_METHOD']))) : 'GET';
+		// The raw value is only compared with the canonical slug, never output or stored.
+		$has_requested_section = isset($_GET[ $this->section_slug ]); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$requested_section     = $has_requested_section && is_scalar($_GET[ $this->section_slug ]) ? (string) wp_unslash($_GET[ $this->section_slug ]) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$request_method        = isset($_SERVER['REQUEST_METHOD']) ? strtoupper(sanitize_key(wp_unslash($_SERVER['REQUEST_METHOD']))) : 'GET';
 
-		if ('' !== $requested_section && $requested_section !== $current_section && 'GET' === $request_method && ! headers_sent()) {
+		if ($has_requested_section && $requested_section !== $current_section && 'GET' === $request_method && ! headers_sent()) {
 			wp_safe_redirect($this->get_section_link($current_section));
 
 			exit;
@@ -365,7 +367,10 @@ abstract class Wizard_Admin_Page extends Base_Admin_Page {
 
 		$visible_sections = array_filter($sections, fn($item) => wu_get_isset($item, 'addon') === false);
 
-		$default_section = current(array_keys($visible_sections));
+		// Hidden sections are not in the navigation, so prefer the first selectable section.
+		$selectable_sections = array_filter($visible_sections, fn($item) => ! wu_get_isset($item, 'invisible'));
+
+		$default_section = current(array_keys($selectable_sections ?: $visible_sections));
 		$current_section = isset($_GET[ $this->section_slug ]) ? sanitize_key($_GET[ $this->section_slug ]) : $default_section; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		if ( ! isset($sections[ $current_section ])) {
