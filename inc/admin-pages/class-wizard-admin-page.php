@@ -91,6 +91,20 @@ abstract class Wizard_Admin_Page extends Base_Admin_Page {
 			return;
 		}
 
+		/*
+		 * Unknown slugs (typos, stale bookmarks, removed add-ons) fall back to a valid section.
+		 * Redirect GET requests to that section's URL so code reading the raw request parameter
+		 * (settings saves, side panels) agrees with the section being displayed.
+		 */
+		$requested_section = isset($_GET[ $this->section_slug ]) ? sanitize_key(wp_unslash($_GET[ $this->section_slug ])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$request_method    = isset($_SERVER['REQUEST_METHOD']) ? strtoupper(sanitize_key(wp_unslash($_SERVER['REQUEST_METHOD']))) : 'GET';
+
+		if ('' !== $requested_section && $requested_section !== $current_section && 'GET' === $request_method && ! headers_sent()) {
+			wp_safe_redirect($this->get_section_link($current_section));
+
+			exit;
+		}
+
 		$this->current_section = $this->prepare_section_for_display($sections[ $current_section ]);
 
 		/*
