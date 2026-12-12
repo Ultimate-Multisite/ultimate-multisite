@@ -85,7 +85,13 @@ abstract class Wizard_Admin_Page extends Base_Admin_Page {
 		/*
 		 * Sets current section for future reference.
 		 */
-		$this->current_section = $this->prepare_section_for_display($sections[ $this->get_current_section() ]);
+		$current_section = $this->get_current_section();
+
+		if ( ! isset($sections[ $current_section ])) {
+			return;
+		}
+
+		$this->current_section = $this->prepare_section_for_display($sections[ $current_section ]);
 
 		/*
 		 * Process save, if necessary
@@ -343,9 +349,14 @@ abstract class Wizard_Admin_Page extends Base_Admin_Page {
 
 		$sections = $this->get_sections();
 
-		$sections = array_filter($sections, fn($item) => wu_get_isset($item, 'addon') === false);
+		$visible_sections = array_filter($sections, fn($item) => wu_get_isset($item, 'addon') === false);
 
-		$current_section = isset($_GET[ $this->section_slug ]) ? sanitize_key($_GET[ $this->section_slug ]) : current(array_keys($sections)); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$default_section = current(array_keys($visible_sections));
+		$current_section = isset($_GET[ $this->section_slug ]) ? sanitize_key($_GET[ $this->section_slug ]) : $default_section; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+		if ( ! isset($sections[ $current_section ])) {
+			return $default_section;
+		}
 
 		return $current_section;
 	}
