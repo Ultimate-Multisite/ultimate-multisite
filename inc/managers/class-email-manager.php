@@ -101,6 +101,22 @@ class Email_Manager extends Base_Manager {
 	protected $pending_invoice_attachments = [];
 
 	/**
+	 * Sender captured before WordPress parses the current mail attempt's headers.
+	 *
+	 * @since n.e.x.t
+	 * @var string
+	 */
+	protected $mail_attempt_from = '';
+
+	/**
+	 * PHPMailer instance initialized for the current mail attempt.
+	 *
+	 * @since n.e.x.t
+	 * @var object|null
+	 */
+	protected $mail_attempt_mailer;
+
+	/**
 	 * Key in a secondary network's setup state marking its default system emails as created.
 	 *
 	 * Stored in Table::NETWORK_TABLE_VERSIONS_OPTION, which is already loaded on
@@ -138,6 +154,8 @@ class Email_Manager extends Base_Manager {
 		/*
 		 * Create a log when a mail send fails.
 		 */
+		add_filter('wp_mail', [$this, 'capture_mail_attempt'], PHP_INT_MAX);
+		add_action('phpmailer_init', [$this, 'capture_mailer_for_attempt'], PHP_INT_MAX);
 		add_action('wp_mail_failed', [$this, 'log_mailer_failure']);
 
 		add_action('wp_ajax_wu_get_event_payload_placeholders', [$this, 'get_event_placeholders']);
@@ -1114,8 +1132,150 @@ class Email_Manager extends Base_Manager {
 	 */
 	public function log_mailer_failure($error): void {
 
-		if (is_wp_error($error)) {
-			wu_log_add('mailer-errors', $error->get_error_message(), LogLevel::ERROR);
+		if (! is_wp_error($error)) {
+			return;
 		}
+
+		$message = $error->get_error_message();
+		$context = $this->get_mailer_failure_context($error);
+
+		if ($context) {
+			$message .= ' [' . implode('; ', $context) . ']';
+		}
+
+		wu_log_add('mailer-errors', $message, LogLevel::ERROR);
+	}
+
+	/**
+	 * Captures details that WordPress removes while parsing mail headers.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $mail The current wp_mail() arguments.
+	 * @return array Unchanged wp_mail() arguments.
+	 */
+	public function capture_mail_attempt($mail): array {
+
+		$this->mail_attempt_from   = $this->get_from_header($mail['headers'] ?? []);
+		$this->mail_attempt_mailer = null;
+
+		return $mail;
+	}
+
+	/**
+	 * Records that PHPMailer initialization belongs to the current mail attempt.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param object $mailer The PHPMailer instance.
+	 * @return void
+	 */
+	public function capture_mailer_for_attempt($mailer): void {
+
+		$this->mail_attempt_mailer = $mailer;
+	}
+
+	/**
+	 * Builds the extra details logged next to a mailer failure.
+	 *
+	 * PHPMailer's own message can be generic (e.g. "Could not instantiate mail
+	 * function."), so we add the recipients, subject and transport that the
+	 * `wp_mail_failed` payload and the PHPMailer instance expose. The message
+	 * body and attachments are intentionally left out.
+	 *
+	 * @since 2.20.1
+	 *
+	 * @param \WP_Error $error The error with the mailer.
+	 * @return array<int, string> Pieces formatted as "label: value".
+	 */
+	protected function get_mailer_failure_context($error): array {
+
+		$data = $error->get_error_data();
+		$data = is_array($data) ? $data : [];
+
+		$context = [];
+
+		$recipients = array_filter((array) ($data['to'] ?? []), 'is_scalar');
+
+		if ($recipients) {
+			$context[] = 'to: ' . implode(', ', $recipients);
+		}
+
+		$from = $this->mail_attempt_from ?: $this->get_from_header($data['headers'] ?? []);
+		$from = preg_replace('/[\r\n]+/', ' ', $from);
+
+		if ($from) {
+			$context[] = 'from: ' . $from;
+		}
+
+		if (isset($data['subject']) && is_scalar($data['subject']) && '' !== (string) $data['subject']) {
+			$context[] = 'subject: ' . preg_replace('/[\r\n]+/', ' ', (string) $data['subject']);
+		}
+
+		$mailer      = $this->mail_attempt_mailer;
+		$mailer_type = '';
+		$smtp_host   = '';
+		$smtp_port   = null;
+
+		if (is_object($mailer)) {
+			$mailer_type = $mailer->Mailer; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+			$smtp_host   = $mailer->Host; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+			$smtp_port   = $mailer->Port; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+		}
+
+		if (! empty($mailer_type)) {
+			$context[] = 'mailer: ' . $mailer_type;
+
+			if ('mail' === $mailer_type) {
+				$sendmail_path = ini_get('sendmail_path');
+
+				if ($sendmail_path) {
+					$context[] = 'sendmail_path: ' . $sendmail_path;
+				}
+			} elseif ('smtp' === $mailer_type && ! empty($smtp_host)) {
+				$context[] = 'smtp_host: ' . $smtp_host;
+
+				if (! empty($smtp_port)) {
+					$context[] = 'smtp_port: ' . $smtp_port;
+				}
+			}
+		}
+
+		if (isset($data['phpmailer_exception_code'])) {
+			$context[] = 'code: ' . $data['phpmailer_exception_code'];
+		}
+
+		return $context;
+	}
+
+	/**
+	 * Extracts the From header value from the wp_mail headers argument.
+	 *
+	 * @since 2.20.1
+	 *
+	 * @param string|array $headers Headers as passed to wp_mail().
+	 * @return string The From value, or an empty string.
+	 */
+	protected function get_from_header($headers): string {
+
+		if (! is_array($headers)) {
+			$headers = explode("\n", str_replace("\r\n", "\n", (string) $headers));
+		}
+
+		$from = '';
+
+		foreach ($headers as $header) {
+			if (! is_string($header)) {
+				continue;
+			}
+
+			$parts = explode(':', $header, 2);
+
+			if (2 === count($parts) && 'from' === strtolower(trim($parts[0]))) {
+				$from = trim($parts[1]);
+			}
+		}
+
+		return $from;
 	}
 }
