@@ -349,9 +349,9 @@ abstract class Wizard_Admin_Page extends Base_Admin_Page {
 
 		$sections = $this->get_sections();
 
-		$sections = array_filter($sections, fn($item) => wu_get_isset($item, 'addon') === false);
+		$visible_sections = array_filter($sections, fn($item) => wu_get_isset($item, 'addon') === false);
 
-		$default_section = current(array_keys($sections));
+		$default_section = current(array_keys($visible_sections));
 		$current_section = isset($_GET[ $this->section_slug ]) ? sanitize_key($_GET[ $this->section_slug ]) : $default_section; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		if ( ! isset($sections[ $current_section ])) {
