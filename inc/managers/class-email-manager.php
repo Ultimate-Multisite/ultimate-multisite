@@ -1202,6 +1202,7 @@ class Email_Manager extends Base_Manager {
 		}
 
 		$from = $this->mail_attempt_from ?: $this->get_from_header($data['headers'] ?? []);
+		$from = preg_replace('/[\r\n]+/', ' ', $from);
 
 		if ($from) {
 			$context[] = 'from: ' . $from;
@@ -1261,12 +1262,20 @@ class Email_Manager extends Base_Manager {
 			$headers = explode("\n", str_replace("\r\n", "\n", (string) $headers));
 		}
 
+		$from = '';
+
 		foreach ($headers as $header) {
-			if (is_string($header) && 0 === stripos(trim($header), 'from:')) {
-				return trim(substr(trim($header), 5));
+			if (! is_string($header)) {
+				continue;
+			}
+
+			$parts = explode(':', $header, 2);
+
+			if (2 === count($parts) && 'from' === strtolower(trim($parts[0]))) {
+				$from = trim($parts[1]);
 			}
 		}
 
-		return '';
+		return $from;
 	}
 }
