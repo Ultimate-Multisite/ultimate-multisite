@@ -9,6 +9,8 @@
 
 namespace WP_Ultimo\Duplication;
 
+use Psr\Log\LogLevel;
+
 // Exit if accessed directly
 defined('ABSPATH') || exit;
 
@@ -24,6 +26,11 @@ defined('ABSPATH') || exit;
  *         $adapters[] = new \WP_Ultimo\Duplication\Local_Reoffload_Adapter(['my_offloaded', 'my_remote_path']);
  *         return $adapters;
  *     });
+ *
+ * It needs the clone's local files, so it only works when template file
+ * copying is on. With copying off it claims nothing and logs the attachments
+ * it skipped; hosts that copy objects remotely with their own adapter can
+ * turn template file copying off.
  *
  * It only edits the clone's postmeta: it never deletes or modifies remote
  * objects, and fires `wu_duplicate_media_reoffload` for plugins that need to
@@ -87,7 +94,18 @@ class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 
 		$uploads = wp_get_upload_dir();
 
-		return empty($uploads['error']) && is_file(trailingslashit($uploads['basedir']) . $relative_path);
+		if ( ! empty($uploads['error']) || ! is_file(trailingslashit($uploads['basedir']) . $relative_path)) {
+			// Template file copying is off or the file is missing: it cannot be re-uploaded, so keep the offload meta.
+			wu_log_add(
+				'site-duplication',
+				sprintf('Site %d: attachment %d kept its offload meta: the local file %s is missing, so it cannot be offloaded again.', get_current_blog_id(), $attachment_id, $relative_path),
+				LogLevel::WARNING
+			);
+
+			return false;
+		}
+
+		return true;
 	}
 
 	/**

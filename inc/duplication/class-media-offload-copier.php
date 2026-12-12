@@ -23,6 +23,11 @@ defined('ABSPATH') || exit;
  * template's remote objects. This step asks each adapter to copy those objects
  * to the new site's location and then rewrites media URLs that the copy moved.
  *
+ * The step runs independently of the template file copying setting, so hosts
+ * that copy media remotely can turn local file copying off and avoid a
+ * duplicate of the uploads folder in every clone. The URL prefix rewrite runs
+ * in both modes.
+ *
  * The step never aborts a duplication: failures are logged and summarized in
  * the returned WP_Error. With no adapter registered it does nothing.
  *
@@ -144,8 +149,11 @@ class Media_Offload_Copier {
 		 * Register media-offload adapters used when a site is duplicated.
 		 *
 		 * Each adapter implements \WP_Ultimo\Duplication\Media_Offload_Adapter
-		 * (or at least its supports() and copy() methods). Adapters run only
-		 * when the "Copy Media on Template Duplication" setting is enabled.
+		 * (or at least its supports() and copy() methods). Adapters run
+		 * whether or not the "Copy Media on Template Duplication" setting is
+		 * enabled: hosts that copy objects remotely can turn template file
+		 * copying off. Adapters that need the local files (such as
+		 * Local_Reoffload_Adapter) skip attachments whose file is missing.
 		 *
 		 * @since n.e.x.t
 		 * @param object[] $adapters     Registered adapters.

@@ -32,6 +32,10 @@ defined('ABSPATH') || exit;
  * error and leaves the attachment untouched. It only reads from the source
  * keys: it never deletes or modifies them.
  *
+ * The copy happens remotely and needs no local files, so a host using this
+ * adapter can turn off template file copying: the clone's uploads folder
+ * stays empty and the content URLs still move to the clone's own prefix.
+ *
  * Meta used (written by Advanced Media Offloader): `advmo_offloaded`,
  * `advmo_path` (the object directory of the attachment) and `advmo_bucket`.
  *
