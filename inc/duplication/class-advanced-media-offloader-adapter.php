@@ -142,7 +142,12 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 			}
 		}
 
-		update_post_meta($new_attachment, 'advmo_path', $destination_path);
+		/*
+		 * Advanced Media Offloader stores the object directory with a trailing
+		 * slash and builds every URL as advmo_path . file name. Without it the
+		 * copy's URLs lose the slash before the file name and every image 404s.
+		 */
+		update_post_meta($new_attachment, 'advmo_path', trailingslashit($destination_path));
 
 		return true;
 	}
