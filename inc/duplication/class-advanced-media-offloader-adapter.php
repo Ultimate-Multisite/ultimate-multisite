@@ -60,6 +60,26 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	}
 
 	/**
+	 * Repair a missing trailing slash on the object directory the clone inherited.
+	 *
+	 * Templates made while the adapter dropped the slash keep a path such as
+	 * `sites/12/2026/12`, so their URLs read `.../2026/12file.webp`. Fixing it first
+	 * gives the copier a well formed URL to work out the moved prefix from.
+	 *
+	 * @since n.e.x.t
+	 * @param int $attachment_id Attachment ID in the destination site.
+	 * @return void
+	 */
+	public function prepare(int $attachment_id) {
+
+		$path = (string) get_post_meta($attachment_id, 'advmo_path', true);
+
+		if ('' !== trim($path, '/') && ! str_ends_with($path, '/') && get_post_meta($attachment_id, 'advmo_offloaded', true)) {
+			update_post_meta($attachment_id, 'advmo_path', trailingslashit($path));
+		}
+	}
+
+	/**
 	 * Copy every object of the attachment, then repoint `advmo_path`.
 	 *
 	 * The meta is rewritten only once every object was copied, so a failure

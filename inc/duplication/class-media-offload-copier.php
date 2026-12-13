@@ -288,6 +288,14 @@ class Media_Offload_Copier {
 			$url_before = $this->get_recorded_source_url($attachment_id, $to_blog_id);
 
 			if ('' === $url_before) {
+				/*
+				 * Let the adapter repair malformed meta inherited from the template
+				 * (such as a missing trailing slash) so the recorded URL is well formed.
+				 */
+				if (method_exists($adapter, 'prepare')) {
+					$adapter->prepare($attachment_id);
+				}
+
 				$url_before = (string) wp_get_attachment_url($attachment_id);
 
 				update_post_meta(
@@ -547,7 +555,25 @@ class Media_Offload_Copier {
 		$from = implode('/', $before) . '/';
 		$to   = implode('/', $after) . '/';
 
-		return $from === $to ? null : [
+		if ($from === $to) {
+			return null;
+		}
+
+		/*
+		 * The prefix must turn the old URL into the new one exactly. A malformed
+		 * old URL (for example a missing slash before the file name) otherwise
+		 * yields a prefix that is too short, and rewriting it would corrupt
+		 * unrelated URLs such as `sites/<template>/` into `sites/<clone>/<template>/`.
+		 * Skipping the rewrite is safe: the old objects still exist.
+		 */
+		$old = self::strip_scheme($url_before);
+		$new = self::strip_scheme($url_after);
+
+		if ( ! str_starts_with($old, $from) || $to . substr($old, strlen($from)) !== $new) {
+			return null;
+		}
+
+		return [
 			'from' => $from,
 			'to'   => $to,
 		];
