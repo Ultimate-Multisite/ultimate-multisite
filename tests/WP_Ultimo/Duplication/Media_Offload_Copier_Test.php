@@ -602,4 +602,48 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 
 		restore_current_blog();
 	}
+
+	/**
+	 * The copied attachment keeps the trailing slash Advanced Media Offloader appends file names to.
+	 */
+	public function test_amo_adapter_keeps_trailing_slash_on_copied_path() {
+
+		$keys = [];
+
+		add_filter(
+			'wu_duplicate_media_copy_object',
+			function ($result, $source_key, $destination_key) use (&$keys) {
+				$keys[] = $destination_key;
+
+				return true;
+			},
+			10,
+			3
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$attachment = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => 'With metadata',
+			]
+		);
+
+		update_post_meta($attachment, '_wp_attached_file', '2026/11/photo.jpg');
+		update_post_meta($attachment, 'advmo_offloaded', '1');
+		update_post_meta($attachment, 'advmo_path', 'networks/1/sites/' . $this->from_blog_id . '/2026/11/');
+
+		$adapter = new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter();
+
+		$this->assertTrue($adapter->copy($this->from_blog_id, $this->to_blog_id, $attachment, $attachment));
+
+		$expected = 'networks/1/sites/' . $this->to_blog_id . '/2026/11/';
+
+		$this->assertSame($expected, get_post_meta($attachment, 'advmo_path', true));
+		$this->assertSame($expected . 'photo.jpg', $keys[0]);
+
+		restore_current_blog();
+	}
 }
