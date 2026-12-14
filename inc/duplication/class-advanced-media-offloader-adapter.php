@@ -28,9 +28,13 @@ defined('ABSPATH') || exit;
  *         return my_provider_copy($context['bucket'], $source_key, $destination_key); // true|WP_Error.
  *     }, 10, 4);
  *
- * Without a handler on `wu_duplicate_media_copy_object` the adapter returns an
- * error and leaves the attachment untouched. It only reads from the source
- * keys: it never deletes or modifies them.
+ * A host that supports bulk operations can instead handle
+ * `wu_duplicate_media_copy_objects`, which receives every object pair for one
+ * attachment. Returning null falls back to the per-object filter above.
+ *
+ * Without a handler on either filter the adapter returns an error and leaves
+ * the attachment untouched. It only reads from the source keys: it never
+ * deletes or modifies them.
  *
  * The copy happens remotely and needs no local files, so a host using this
  * adapter can turn off template file copying: the clone's uploads folder
@@ -134,31 +138,61 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 			return new \WP_Error('media_offload_no_objects', __('The attachment has no file metadata, so its offloaded objects cannot be listed.', 'ultimate-multisite'));
 		}
 
+		$objects = [];
+
 		foreach ($files as $file) {
-			/**
-			 * Copies one remote object, server side, from the template's location to the new site's.
-			 *
-			 * Must only read the source key. Return true on success or a WP_Error;
-			 * null means no handler is registered. Never put secrets (keys, tokens) in the error.
-			 *
-			 * @since n.e.x.t
-			 * @param true|\WP_Error|null $result          Copy result.
-			 * @param string              $source_key      Source object key.
-			 * @param string              $destination_key Destination object key.
-			 * @param array               $context         bucket, from_blog, to_blog and attachment_id.
-			 */
-			$result = apply_filters('wu_duplicate_media_copy_object', null, $source_path . '/' . $file, $destination_path . '/' . $file, $context);
+			$objects[ $source_path . '/' . $file ] = $destination_path . '/' . $file;
+		}
 
-			if (null === $result) {
-				return new \WP_Error('media_offload_no_copy_handler', __('No handler is registered to copy offloaded objects.', 'ultimate-multisite'));
-			}
+		/**
+		 * Copies all remote objects of one attachment in a single server-side operation.
+		 *
+		 * Must only read the source keys. Return true when every object was copied,
+		 * a WP_Error when any object failed, or null to use the per-object fallback.
+		 * Never put secrets (keys, tokens) in the error.
+		 *
+		 * @since n.e.x.t
+		 * @param true|\WP_Error|null   $result  Copy result.
+		 * @param array<string, string> $objects Source key => destination key pairs.
+		 * @param array                 $context bucket, from_blog, to_blog and attachment_id.
+		 */
+		$result = apply_filters('wu_duplicate_media_copy_objects', null, $objects, $context);
 
-			if (is_wp_error($result)) {
-				return $result;
-			}
+		if (is_wp_error($result)) {
+			return $result;
+		}
 
-			if (true !== $result) {
-				return new \WP_Error('media_offload_copy_object_failed', __('An offloaded object could not be copied.', 'ultimate-multisite'));
+		if (null !== $result && true !== $result) {
+			return new \WP_Error('media_offload_copy_object_failed', __('An offloaded object could not be copied.', 'ultimate-multisite'));
+		}
+
+		if (null === $result) {
+			foreach ($objects as $source_key => $destination_key) {
+				/**
+				 * Copies one remote object, server side, from the template's location to the new site's.
+				 *
+				 * Must only read the source key. Return true on success or a WP_Error;
+				 * null means no handler is registered. Never put secrets (keys, tokens) in the error.
+				 *
+				 * @since n.e.x.t
+				 * @param true|\WP_Error|null $result          Copy result.
+				 * @param string              $source_key      Source object key.
+				 * @param string              $destination_key Destination object key.
+				 * @param array               $context         bucket, from_blog, to_blog and attachment_id.
+				 */
+				$result = apply_filters('wu_duplicate_media_copy_object', null, $source_key, $destination_key, $context);
+
+				if (null === $result) {
+					return new \WP_Error('media_offload_no_copy_handler', __('No handler is registered to copy offloaded objects.', 'ultimate-multisite'));
+				}
+
+				if (is_wp_error($result)) {
+					return $result;
+				}
+
+				if (true !== $result) {
+					return new \WP_Error('media_offload_copy_object_failed', __('An offloaded object could not be copied.', 'ultimate-multisite'));
+				}
 			}
 		}
 

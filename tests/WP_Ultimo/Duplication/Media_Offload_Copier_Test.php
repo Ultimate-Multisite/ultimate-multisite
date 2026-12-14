@@ -686,4 +686,172 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 
 		restore_current_blog();
 	}
+
+	/**
+	 * A bulk handler receives every object pair once and bypasses the legacy handler.
+	 */
+	public function test_amo_adapter_bulk_handler_copies_all_objects() {
+
+		$bulk_calls   = [];
+		$single_calls = 0;
+
+		add_filter(
+			'wu_duplicate_media_copy_objects',
+			function ($result, $objects, $context) use (&$bulk_calls) {
+				$bulk_calls[] = [$objects, $context];
+
+				return true;
+			},
+			10,
+			3
+		);
+		add_filter(
+			'wu_duplicate_media_copy_object',
+			function () use (&$single_calls) {
+				++$single_calls;
+
+				return true;
+			}
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$attachment = $this->create_amo_attachment();
+		$adapter    = new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter();
+
+		$this->assertTrue($adapter->copy($this->from_blog_id, $this->to_blog_id, $attachment, $attachment));
+
+		$source      = 'networks/1/sites/' . $this->from_blog_id . '/2026/11/';
+		$destination = 'networks/1/sites/' . $this->to_blog_id . '/2026/11/';
+
+		$this->assertSame($destination, get_post_meta($attachment, 'advmo_path', true));
+		$this->assertCount(1, $bulk_calls);
+		$this->assertSame(
+			[
+				$source . 'photo.jpg'       => $destination . 'photo.jpg',
+				$source . 'photo-full.jpg'  => $destination . 'photo-full.jpg',
+				$source . 'photo-thumb.jpg' => $destination . 'photo-thumb.jpg',
+			],
+			$bulk_calls[0][0]
+		);
+		$this->assertSame($attachment, $bulk_calls[0][1]['attachment_id']);
+		$this->assertSame(0, $single_calls);
+
+		restore_current_blog();
+	}
+
+	/**
+	 * A null bulk result preserves the existing per-object handler contract.
+	 */
+	public function test_amo_adapter_null_bulk_result_falls_back_to_single_objects() {
+
+		$bulk_calls   = 0;
+		$single_calls = [];
+
+		add_filter(
+			'wu_duplicate_media_copy_objects',
+			function () use (&$bulk_calls) {
+				++$bulk_calls;
+
+				return null;
+			}
+		);
+		add_filter(
+			'wu_duplicate_media_copy_object',
+			function ($result, $source_key, $destination_key) use (&$single_calls) {
+				$single_calls[ $source_key ] = $destination_key;
+
+				return true;
+			},
+			10,
+			3
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$attachment = $this->create_amo_attachment();
+		$adapter    = new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter();
+
+		$this->assertTrue($adapter->copy($this->from_blog_id, $this->to_blog_id, $attachment, $attachment));
+		$this->assertSame(1, $bulk_calls);
+		$this->assertCount(3, $single_calls);
+		$this->assertSame('networks/1/sites/' . $this->to_blog_id . '/2026/11/', get_post_meta($attachment, 'advmo_path', true));
+
+		restore_current_blog();
+	}
+
+	/**
+	 * A bulk operation that reports a partial failure leaves the attachment path unchanged.
+	 */
+	public function test_amo_adapter_partial_bulk_failure_keeps_source_path() {
+
+		$copied       = [];
+		$single_calls = 0;
+
+		add_filter(
+			'wu_duplicate_media_copy_objects',
+			function ($result, $objects) use (&$copied) {
+				$copied[] = array_key_first($objects);
+
+				return new \WP_Error('stub_partial_failure', 'One object failed');
+			},
+			10,
+			2
+		);
+		add_filter(
+			'wu_duplicate_media_copy_object',
+			function () use (&$single_calls) {
+				++$single_calls;
+
+				return true;
+			}
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$attachment = $this->create_amo_attachment();
+		$source     = 'networks/1/sites/' . $this->from_blog_id . '/2026/11/';
+		$result     = (new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter())->copy($this->from_blog_id, $this->to_blog_id, $attachment, $attachment);
+
+		$this->assertWPError($result);
+		$this->assertSame('stub_partial_failure', $result->get_error_code());
+		$this->assertSame($source, get_post_meta($attachment, 'advmo_path', true));
+		$this->assertSame([$source . 'photo.jpg'], $copied);
+		$this->assertSame(0, $single_calls);
+
+		restore_current_blog();
+	}
+
+	/**
+	 * Create an Advanced Media Offloader attachment with multiple remote objects.
+	 *
+	 * @return int Attachment ID.
+	 */
+	private function create_amo_attachment(): int {
+
+		$attachment = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => 'Bulk copy',
+			]
+		);
+
+		update_post_meta($attachment, '_wp_attached_file', '2026/11/photo.jpg');
+		update_post_meta(
+			$attachment,
+			'_wp_attachment_metadata',
+			[
+				'original_image' => 'photo-full.jpg',
+				'sizes'          => [
+					'thumbnail' => ['file' => 'photo-thumb.jpg'],
+				],
+			]
+		);
+		update_post_meta($attachment, 'advmo_offloaded', '1');
+		update_post_meta($attachment, 'advmo_bucket', 'bucket');
+		update_post_meta($attachment, 'advmo_path', 'networks/1/sites/' . $this->from_blog_id . '/2026/11/');
+
+		return (int) $attachment;
+	}
 }
