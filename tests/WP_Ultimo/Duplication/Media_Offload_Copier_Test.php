@@ -808,6 +808,81 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A source object sent to two destinations is copied to both, in separate bulk calls.
+	 */
+	public function test_amo_adapter_bulk_copies_shared_source_to_each_destination() {
+
+		$first  = $this->create_amo_attachment('same.jpg');
+		$second = $this->create_amo_attachment('same.jpg');
+		$copies = [];
+
+		add_filter(
+			'wu_duplicate_media_destination_path',
+			fn($destination, $source, $from, $to, $attachment) => $destination . '/a' . $attachment,
+			10,
+			5
+		);
+		add_filter(
+			'wu_duplicate_media_copy_objects',
+			function ($result, $pairs) use (&$copies) {
+				$copies[] = $pairs;
+
+				return true;
+			},
+			10,
+			2
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$results = (new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter())->copy_attachments($this->from_blog_id, $this->to_blog_id, [$first, $second]);
+
+		$this->assertSame([
+			$first  => true,
+			$second => true,
+		], $results);
+		$this->assertStringEndsWith('/a' . $first . '/', get_post_meta($first, 'advmo_path', true));
+		$this->assertStringEndsWith('/a' . $second . '/', get_post_meta($second, 'advmo_path', true));
+
+		restore_current_blog();
+
+		$this->assertCount(2, $copies);
+	}
+
+	/**
+	 * A per-object handler that throws fails only that attachment; the next one is still copied.
+	 */
+	public function test_amo_adapter_fallback_exception_fails_only_its_attachment() {
+
+		$first  = $this->create_amo_attachment('one.jpg');
+		$second = $this->create_amo_attachment('two.jpg');
+
+		add_filter(
+			'wu_duplicate_media_copy_object',
+			function ($result, $source_key) {
+				if (str_ends_with($source_key, 'one.jpg')) {
+					throw new \RuntimeException('Handler failed');
+				}
+
+				return true;
+			},
+			10,
+			2
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$results = (new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter())->copy_attachments($this->from_blog_id, $this->to_blog_id, [$first, $second]);
+
+		$this->assertWPError($results[ $first ]);
+		$this->assertSame('media_offload_copy_handler_exception', $results[ $first ]->get_error_code());
+		$this->assertTrue($results[ $second ]);
+		$this->assertSame('networks/1/sites/' . $this->to_blog_id . '/2026/11/', get_post_meta($second, 'advmo_path', true));
+
+		restore_current_blog();
+	}
+
+	/**
 	 * Async mode records a pending copy and defers the work to the background job.
 	 */
 	public function test_async_mode_defers_copy_to_background_job() {

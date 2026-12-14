@@ -189,6 +189,8 @@ class Media_Offload_Copier {
 			return false;
 		}
 
+		$queued_at = time();
+
 		switch_to_blog($to_blog_id);
 
 		try {
@@ -196,7 +198,7 @@ class Media_Offload_Copier {
 				[
 					'from_blog'   => $from_blog_id,
 					'state'       => 'pending',
-					'queued_at'   => time(),
+					'queued_at'   => $queued_at,
 					'started_at'  => 0,
 					'finished_at' => 0,
 					'elapsed'     => 0,
@@ -208,15 +210,15 @@ class Media_Offload_Copier {
 					'failures'    => [],
 				]
 			);
+
+			// The worker needs this record; without it, copy now instead.
+			$saved = self::get_status();
+			$saved = 'pending' === ($saved['state'] ?? '') && (int) ($saved['queued_at'] ?? 0) === $queued_at;
 		} finally {
 			restore_current_blog();
 		}
 
-		try {
-			$queued = (bool) $this->queue_async_pass($from_blog_id, $to_blog_id, 0);
-		} catch (\Throwable $exception) {
-			$queued = false;
-		}
+		$queued = $saved && $this->queue_async_pass($from_blog_id, $to_blog_id, 0) > 0;
 
 		if ( ! $queued) {
 			switch_to_blog($to_blog_id);
@@ -234,20 +236,60 @@ class Media_Offload_Copier {
 	 * @param int $from_blog_id Template blog ID.
 	 * @param int $to_blog_id   Destination blog ID.
 	 * @param int $delay        Seconds to wait; 0 runs as soon as possible.
-	 * @return int Action ID, 0 when nothing was queued.
+	 * @return int Action ID, 0 when nothing was queued (also when the scheduler threw).
 	 */
 	protected function queue_async_pass(int $from_blog_id, int $to_blog_id, int $delay): int {
 
-		$args = [
+		global $_wp_switched_stack;
+
+		$args  = [
 			'from_blog' => $from_blog_id,
 			'to_blog'   => $to_blog_id,
 		];
+		$depth = is_array($_wp_switched_stack) ? count($_wp_switched_stack) : 0;
 
-		if ($delay > 0) {
-			return (int) wu_schedule_single_action(time() + $delay, self::ASYNC_HOOK, $args, 'wu_media_offload');
+		try {
+			if ($delay > 0) {
+				return (int) wu_schedule_single_action(time() + $delay, self::ASYNC_HOOK, $args, 'wu_media_offload');
+			}
+
+			return (int) wu_enqueue_async_action(self::ASYNC_HOOK, $args, 'wu_media_offload');
+		} catch (\Throwable $exception) {
+			// wu_switch_blog_and_run() does not restore the blog when its callback throws.
+			while (is_array($_wp_switched_stack) && count($_wp_switched_stack) > $depth) {
+				restore_current_blog();
+			}
+
+			return 0;
 		}
+	}
 
-		return (int) wu_enqueue_async_action(self::ASYNC_HOOK, $args, 'wu_media_offload');
+	/**
+	 * Give up a background copy whose next pass could not be queued.
+	 *
+	 * Keeps the cursor, so the copy can resume if it is queued again; the clone
+	 * keeps serving the objects it was not given yet.
+	 *
+	 * @since n.e.x.t
+	 * @param array $status       Current status (destination blog is current).
+	 * @param int   $from_blog_id Template blog ID.
+	 * @param int   $to_blog_id   Destination blog ID.
+	 * @return void
+	 */
+	protected function fail_unscheduled(array $status, int $from_blog_id, int $to_blog_id): void {
+
+		$status['state']       = 'failed';
+		$status['finished_at'] = time();
+		$status['elapsed']     = $status['finished_at'] - (int) ($status['queued_at'] ?? 0);
+		$status['failures'][0] = 'media_offload_schedule_failed: The next background pass could not be queued.';
+
+		self::save_status($status);
+
+		wu_log_add(
+			'site-duplication',
+			sprintf('Site %d: the background copy of the offloaded media of template %d stopped: its next pass could not be queued (cursor %d).', $to_blog_id, $from_blog_id, (int) ($status['cursor'] ?? 0)),
+			LogLevel::ERROR
+		);
 	}
 
 	/**
@@ -274,7 +316,14 @@ class Media_Offload_Copier {
 			return;
 		}
 
-		$adapters = $this->get_adapters($from_blog_id, $to_blog_id);
+		// Resolved in the scheduler's context, like the synchronous copy; a throwing registry is retried below.
+		try {
+			$adapters        = $this->get_adapters($from_blog_id, $to_blog_id);
+			$adapter_failure = empty($adapters) ? 'media_offload_no_adapter: No media-offload adapter is available.' : '';
+		} catch (\Throwable $exception) {
+			$adapters        = [];
+			$adapter_failure = 'media_offload_adapter_exception: ' . $exception->getMessage();
+		}
 
 		switch_to_blog($to_blog_id);
 
@@ -294,8 +343,8 @@ class Media_Offload_Copier {
 			self::save_status($status);
 
 			// The host's storage may be unavailable for now: retried like a failed attachment.
-			if (empty($adapters)) {
-				$status['failures'][0] = 'media_offload_no_adapter: No media-offload adapter is available.';
+			if ('' !== $adapter_failure) {
+				$status['failures'][0] = $adapter_failure;
 
 				$this->finish_async_round($status, $from_blog_id, $to_blog_id);
 
@@ -312,7 +361,10 @@ class Media_Offload_Copier {
 					$status['cursor'] = $summary['last_id'];
 
 					self::save_status($status);
-					$this->queue_async_pass($from_blog_id, $to_blog_id, 0);
+
+					if ($this->queue_async_pass($from_blog_id, $to_blog_id, 0) < 1) {
+						$this->fail_unscheduled($status, $from_blog_id, $to_blog_id);
+					}
 
 					return;
 				}
@@ -377,7 +429,11 @@ class Media_Offload_Copier {
 			self::save_status($status);
 
 			// Back off: 1, 2, 4 ... minutes.
-			$this->queue_async_pass($from_blog_id, $to_blog_id, MINUTE_IN_SECONDS * (2 ** ($status['attempts'] - 1)));
+			if ($this->queue_async_pass($from_blog_id, $to_blog_id, MINUTE_IN_SECONDS * (2 ** ($status['attempts'] - 1))) < 1) {
+				$status['failures'] = array_slice($failures, 0, 50, true);
+
+				$this->fail_unscheduled($status, $from_blog_id, $to_blog_id);
+			}
 
 			return;
 		}
@@ -461,35 +517,57 @@ class Media_Offload_Copier {
 	 */
 	protected function get_kept_urls(int $to_blog_id): array {
 
-		global $wpdb;
-
 		$kept_urls = [];
 		$last_id   = 0;
 
 		do {
-			$attachment_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->prepare(
-					"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND ID > %d ORDER BY ID ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					$last_id,
-					self::BATCH_SIZE
-				)
-			);
+			$attachment_ids = $this->get_attachment_ids_after($last_id);
 
 			foreach ($attachment_ids as $attachment_id) {
-				$attachment_id = (int) $attachment_id;
-				$last_id       = $attachment_id;
+				$last_id = $attachment_id;
 
 				if ((int) get_post_meta($attachment_id, self::COPIED_META, true) === $to_blog_id) {
 					continue;
 				}
 
-				$kept_urls = array_merge($kept_urls, $this->get_attachment_kept_urls($attachment_id, $to_blog_id));
+				foreach ($this->get_attachment_kept_urls($attachment_id, $to_blog_id) as $url) {
+					$kept_urls[] = $url;
+				}
 			}
 
 			$fetched = count($attachment_ids);
 		} while ($fetched >= self::BATCH_SIZE);
 
 		return $kept_urls;
+	}
+
+	/**
+	 * One page of the current blog's attachment IDs (keyset pagination).
+	 *
+	 * Keyset pagination keeps memory flat and is unaffected by meta writes.
+	 *
+	 * @since n.e.x.t
+	 * @param int $after_id Return IDs greater than this.
+	 * @return int[]
+	 * @throws \RuntimeException When the query fails: an empty page must mean the end of the attachments.
+	 */
+	protected function get_attachment_ids_after(int $after_id): array {
+
+		global $wpdb;
+
+		$attachment_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND ID > %d ORDER BY ID ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$after_id,
+				self::BATCH_SIZE
+			)
+		);
+
+		if ('' !== $wpdb->last_error) {
+			throw new \RuntimeException('The attachment list could not be read.');
+		}
+
+		return array_map('intval', $attachment_ids);
 	}
 
 	/**
@@ -576,8 +654,6 @@ class Media_Offload_Copier {
 	 */
 	protected function process_attachments(array $adapters, int $from_blog_id, int $to_blog_id, int $after_id = 0, float $deadline = 0.0): array {
 
-		global $wpdb;
-
 		$summary = [
 			'failures'  => [],
 			'kept_urls' => [],
@@ -595,20 +671,9 @@ class Media_Offload_Copier {
 		$chunk_size = min(self::BATCH_SIZE, max(1, (int) apply_filters('wu_duplicate_media_copy_chunk_size', self::COPY_CHUNK_SIZE)));
 
 		do {
-			// Keyset pagination keeps memory flat and is unaffected by the meta writes below.
-			$attachment_ids = array_map(
-				'intval',
-				$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-					$wpdb->prepare(
-						"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND ID > %d ORDER BY ID ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-						$summary['last_id'],
-						self::BATCH_SIZE
-					)
-				)
-			);
-
-			$fetched = count($attachment_ids);
-			$chunk   = [];
+			$attachment_ids = $this->get_attachment_ids_after($summary['last_id']);
+			$fetched        = count($attachment_ids);
+			$chunk          = [];
 
 			foreach ($attachment_ids as $index => $attachment_id) {
 				if ((int) get_post_meta($attachment_id, self::COPIED_META, true) !== $to_blog_id) {
@@ -681,7 +746,9 @@ class Media_Offload_Copier {
 			 * current URL and, if the adapter moved it before failing, the URL
 			 * its references still use (recovered by the next run).
 			 */
-			$summary['kept_urls'] = array_merge($summary['kept_urls'], $this->get_attachment_kept_urls($attachment_id, $to_blog_id));
+			foreach ($this->get_attachment_kept_urls($attachment_id, $to_blog_id) as $url) {
+				$summary['kept_urls'][] = $url;
+			}
 		}
 	}
 

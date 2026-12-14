@@ -102,18 +102,19 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 
 		$results = $this->copy_attachments($from_blog, $to_blog, [$new_attachment]);
 
-		return $results[ $new_attachment ] ?? new \WP_Error('media_offload_copy_object_failed', __('An offloaded object could not be copied.', 'ultimate-multisite'));
+		return $results[ $new_attachment ] ?? self::copy_failed_error();
 	}
 
 	/**
 	 * Copy the objects of several attachments together, then repoint each `advmo_path`.
 	 *
 	 * The object pairs of all the attachments go to `wu_duplicate_media_copy_objects`
-	 * in one call (per bucket), so a host can copy them concurrently. Without a
-	 * bulk handler each object goes through `wu_duplicate_media_copy_object`.
+	 * in as few calls as possible (one per bucket, unless a source object must go
+	 * to two destinations), so a host can copy them concurrently. Without a bulk
+	 * handler each attachment's objects go through `wu_duplicate_media_copy_object`.
 	 *
 	 * An attachment's meta is rewritten only once every one of its objects was
-	 * copied; a failed object fails only the attachment it belongs to.
+	 * copied; a failed object fails only the attachments it belongs to.
 	 *
 	 * @since n.e.x.t
 	 * @param int   $from_blog      Template blog ID.
@@ -125,51 +126,48 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 
 		$results = [];
 		$plans   = [];
-		$groups  = [];
 
 		foreach ($attachment_ids as $attachment_id) {
 			$attachment_id = (int) $attachment_id;
 			$plan          = $this->plan_copy($from_blog, $to_blog, $attachment_id);
 
-			if ( ! is_array($plan)) {
+			if (is_array($plan)) {
+				$plans[ $attachment_id ] = $plan;
+			} else {
 				$results[ $attachment_id ] = $plan;
-
-				continue;
-			}
-
-			$plans[ $attachment_id ] = $plan;
-
-			foreach ($plan['pairs'] as $source_key => $destination_key) {
-				$groups[ $plan['bucket'] ]['pairs'][ $source_key ]    = $destination_key;
-				$groups[ $plan['bucket'] ]['owners'][ $source_key ][] = $attachment_id;
 			}
 		}
 
-		$copied = [];
-
-		foreach ($groups as $bucket => $group) {
-			$copied[ $bucket ] = $this->copy_objects((string) $bucket, $group['pairs'], $group['owners'], $from_blog, $to_blog);
-		}
+		$copied = $this->copy_planned_objects($plans, $from_blog, $to_blog);
 
 		foreach ($plans as $attachment_id => $plan) {
-			$results[ $attachment_id ] = true;
+			if (null === $copied) {
+				// No bulk handler: copy this attachment's objects one by one, with its own context.
+				$result = $this->copy_plan_one_by_one($plan, $attachment_id, $from_blog, $to_blog);
+			} else {
+				$result = true;
 
-			foreach (array_keys($plan['pairs']) as $source_key) {
-				$result = $copied[ $plan['bucket'] ][ $source_key ] ?? null;
+				foreach ($plan['pairs'] as $source_key => $destination_key) {
+					$object = $copied[ $plan['bucket'] ][ $source_key . "\0" . $destination_key ] ?? null;
 
-				if (true !== $result) {
-					$results[ $attachment_id ] = is_wp_error($result) ? $result : new \WP_Error('media_offload_copy_object_failed', __('An offloaded object could not be copied.', 'ultimate-multisite'));
+					if (true !== $object) {
+						$result = is_wp_error($object) ? $object : self::copy_failed_error();
 
-					continue 2;
+						break;
+					}
 				}
 			}
 
-			/*
-			 * Advanced Media Offloader stores the object directory with a trailing
-			 * slash and builds every URL as advmo_path . file name. Without it the
-			 * copy's URLs lose the slash before the file name and every image 404s.
-			 */
-			update_post_meta($attachment_id, 'advmo_path', trailingslashit($plan['destination_path']));
+			if (true === $result) {
+				/*
+				 * Advanced Media Offloader stores the object directory with a trailing
+				 * slash and builds every URL as advmo_path . file name. Without it the
+				 * copy's URLs lose the slash before the file name and every image 404s.
+				 */
+				update_post_meta($attachment_id, 'advmo_path', trailingslashit($plan['destination_path']));
+			}
+
+			$results[ $attachment_id ] = $result;
 		}
 
 		return $results;
@@ -234,129 +232,142 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	}
 
 	/**
-	 * Copy object pairs of one bucket: through the bulk handler, or one at a time.
+	 * Copy the planned objects through the bulk handler.
+	 *
+	 * Pairs are grouped per bucket into calls in which every source key has one
+	 * destination; identical pairs of different attachments are sent once.
 	 *
 	 * @since n.e.x.t
-	 * @param string                 $bucket    Bucket the objects live in.
-	 * @param array<string,string>   $pairs     Source key => destination key.
-	 * @param array<string,int[]>    $owners    Source key => attachment IDs it belongs to.
-	 * @param int                    $from_blog Template blog ID.
-	 * @param int                    $to_blog   Destination blog ID.
-	 * @return array<string, true|\WP_Error> Result per source key.
+	 * @param array $plans     Attachment ID => plan from plan_copy().
+	 * @param int   $from_blog Template blog ID.
+	 * @param int   $to_blog   Destination blog ID.
+	 * @return array<string, array<string, true|\WP_Error>>|null Bucket => "source\0destination" => result,
+	 *         or null when no bulk handler is registered.
 	 */
-	protected function copy_objects(string $bucket, array $pairs, array $owners, int $from_blog, int $to_blog): array {
+	protected function copy_planned_objects(array $plans, int $from_blog, int $to_blog): ?array {
 
-		$attachment_ids = array_values(array_unique(array_merge(...array_values($owners))));
+		$calls = [];
 
-		/**
-		 * Copies many remote objects, server side, from the template's location to the new site's.
-		 *
-		 * Lets a host copy the objects concurrently. Must only read the source
-		 * keys. Return true when every object was copied, a WP_Error when none
-		 * was, an array of source key => true|WP_Error for per-object results
-		 * (a missing key counts as failed), or null when no bulk handler is
-		 * registered: each object then goes through `wu_duplicate_media_copy_object`.
-		 * Never put secrets (keys, tokens) in an error.
-		 *
-		 * @since n.e.x.t
-		 * @param true|\WP_Error|array|null $result  Copy result.
-		 * @param array<string,string>      $pairs   Source key => destination key.
-		 * @param array                     $context bucket, from_blog, to_blog and attachment_ids.
-		 */
-		$result = apply_filters(
-			'wu_duplicate_media_copy_objects',
-			null,
-			$pairs,
-			[
-				'bucket'         => $bucket,
-				'from_blog'      => $from_blog,
-				'to_blog'        => $to_blog,
-				'attachment_ids' => $attachment_ids,
-			]
-		);
+		foreach ($plans as $attachment_id => $plan) {
+			foreach ($plan['pairs'] as $source_key => $destination_key) {
+				$index = 0;
 
-		if (null === $result) {
-			return $this->copy_objects_one_by_one($bucket, $pairs, $owners, $from_blog, $to_blog);
-		}
+				// The first call that does not send this source elsewhere.
+				while (isset($calls[ $plan['bucket'] ][ $index ]['pairs'][ $source_key ]) && $calls[ $plan['bucket'] ][ $index ]['pairs'][ $source_key ] !== $destination_key) {
+					++$index;
+				}
 
-		$results = [];
-
-		foreach (array_keys($pairs) as $source_key) {
-			if (true === $result || is_wp_error($result)) {
-				$results[ $source_key ] = $result;
-			} elseif (is_array($result) && (true === ($result[ $source_key ] ?? null) || is_wp_error($result[ $source_key ] ?? null))) {
-				$results[ $source_key ] = $result[ $source_key ];
-			} else {
-				$results[ $source_key ] = new \WP_Error('media_offload_copy_object_failed', __('An offloaded object could not be copied.', 'ultimate-multisite'));
+				$calls[ $plan['bucket'] ][ $index ]['pairs'][ $source_key ]        = $destination_key;
+				$calls[ $plan['bucket'] ][ $index ]['ids'][ (int) $attachment_id ] = true;
 			}
 		}
 
-		return $results;
+		$copied = [];
+
+		foreach ($calls as $bucket => $bucket_calls) {
+			foreach ($bucket_calls as $call) {
+				$context = [
+					'bucket'         => (string) $bucket,
+					'from_blog'      => $from_blog,
+					'to_blog'        => $to_blog,
+					'attachment_ids' => array_keys($call['ids']),
+				];
+
+				try {
+					/**
+					 * Copies many remote objects, server side, from the template's location to the new site's.
+					 *
+					 * Lets a host copy the objects concurrently. Must only read the source
+					 * keys. Return true when every object was copied, a WP_Error when none
+					 * was, an array of source key => true|WP_Error for per-object results
+					 * (a missing key counts as failed), or null when no bulk handler is
+					 * registered: each attachment's objects then go through
+					 * `wu_duplicate_media_copy_object`. Never put secrets (keys, tokens) in an error.
+					 *
+					 * @since n.e.x.t
+					 * @param true|\WP_Error|array|null $result  Copy result.
+					 * @param array<string,string>      $pairs   Source key => destination key.
+					 * @param array                     $context bucket, from_blog, to_blog and attachment_ids.
+					 */
+					$result = apply_filters('wu_duplicate_media_copy_objects', null, $call['pairs'], $context);
+				} catch (\Throwable $exception) {
+					$result = new \WP_Error('media_offload_copy_handler_exception', $exception->getMessage());
+				}
+
+				if (null === $result) {
+					return null;
+				}
+
+				foreach ($call['pairs'] as $source_key => $destination_key) {
+					$object = is_array($result) ? ($result[ $source_key ] ?? null) : $result;
+
+					$copied[ $bucket ][ $source_key . "\0" . $destination_key ] = true === $object || is_wp_error($object) ? $object : self::copy_failed_error();
+				}
+			}
+		}
+
+		return $copied;
 	}
 
 	/**
-	 * Copy object pairs through the per-object filter, skipping the rest of a failed attachment.
+	 * Copy one attachment's objects through the per-object filter, stopping at the first failure.
 	 *
 	 * @since n.e.x.t
-	 * @param string               $bucket    Bucket the objects live in.
-	 * @param array<string,string> $pairs     Source key => destination key.
-	 * @param array<string,int[]>  $owners    Source key => attachment IDs it belongs to.
-	 * @param int                  $from_blog Template blog ID.
-	 * @param int                  $to_blog   Destination blog ID.
-	 * @return array<string, true|\WP_Error> Result per source key; skipped keys are absent.
+	 * @param array $plan          Plan from plan_copy().
+	 * @param int   $attachment_id Attachment ID in the destination site.
+	 * @param int   $from_blog     Template blog ID.
+	 * @param int   $to_blog       Destination blog ID.
+	 * @return true|\WP_Error
 	 */
-	protected function copy_objects_one_by_one(string $bucket, array $pairs, array $owners, int $from_blog, int $to_blog): array {
+	protected function copy_plan_one_by_one(array $plan, int $attachment_id, int $from_blog, int $to_blog) {
 
-		$results = [];
-		$failed  = [];
+		$context = [
+			'bucket'        => $plan['bucket'],
+			'from_blog'     => $from_blog,
+			'to_blog'       => $to_blog,
+			'attachment_id' => $attachment_id,
+		];
 
-		foreach ($pairs as $source_key => $destination_key) {
-			$attachment_ids = $owners[ $source_key ] ?? [];
-
-			// The attachments of this object already failed: copying it changes nothing.
-			if ( ! empty($attachment_ids) && empty(array_diff($attachment_ids, array_keys($failed)))) {
-				continue;
+		foreach ($plan['pairs'] as $source_key => $destination_key) {
+			try {
+				/**
+				 * Copies one remote object, server side, from the template's location to the new site's.
+				 *
+				 * Must only read the source key. Return true on success or a WP_Error;
+				 * null means no handler is registered. Never put secrets (keys, tokens) in the error.
+				 *
+				 * @since n.e.x.t
+				 * @param true|\WP_Error|null $result          Copy result.
+				 * @param string              $source_key      Source object key.
+				 * @param string              $destination_key Destination object key.
+				 * @param array               $context         bucket, from_blog, to_blog and attachment_id.
+				 */
+				$result = apply_filters('wu_duplicate_media_copy_object', null, (string) $source_key, $destination_key, $context);
+			} catch (\Throwable $exception) {
+				$result = new \WP_Error('media_offload_copy_handler_exception', $exception->getMessage());
 			}
-
-			/**
-			 * Copies one remote object, server side, from the template's location to the new site's.
-			 *
-			 * Must only read the source key. Return true on success or a WP_Error;
-			 * null means no handler is registered. Never put secrets (keys, tokens) in the error.
-			 *
-			 * @since n.e.x.t
-			 * @param true|\WP_Error|null $result          Copy result.
-			 * @param string              $source_key      Source object key.
-			 * @param string              $destination_key Destination object key.
-			 * @param array               $context         bucket, from_blog, to_blog and attachment_id.
-			 */
-			$result = apply_filters(
-				'wu_duplicate_media_copy_object',
-				null,
-				$source_key,
-				$destination_key,
-				[
-					'bucket'        => $bucket,
-					'from_blog'     => $from_blog,
-					'to_blog'       => $to_blog,
-					'attachment_id' => (int) ($attachment_ids[0] ?? 0),
-				]
-			);
 
 			if (null === $result) {
-				$result = new \WP_Error('media_offload_no_copy_handler', __('No handler is registered to copy offloaded objects.', 'ultimate-multisite'));
-			} elseif (true !== $result && ! is_wp_error($result)) {
-				$result = new \WP_Error('media_offload_copy_object_failed', __('An offloaded object could not be copied.', 'ultimate-multisite'));
+				return new \WP_Error('media_offload_no_copy_handler', __('No handler is registered to copy offloaded objects.', 'ultimate-multisite'));
 			}
 
-			$results[ $source_key ] = $result;
-
 			if (true !== $result) {
-				$failed += array_fill_keys($attachment_ids, true);
+				return is_wp_error($result) ? $result : self::copy_failed_error();
 			}
 		}
 
-		return $results;
+		return true;
+	}
+
+	/**
+	 * Error for an object that was not reported as copied.
+	 *
+	 * @since n.e.x.t
+	 * @return \WP_Error
+	 */
+	protected static function copy_failed_error(): \WP_Error {
+
+		return new \WP_Error('media_offload_copy_object_failed', __('An offloaded object could not be copied.', 'ultimate-multisite'));
 	}
 
 	/**
