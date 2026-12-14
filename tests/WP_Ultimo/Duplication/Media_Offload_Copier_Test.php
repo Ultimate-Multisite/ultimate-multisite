@@ -284,6 +284,46 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A malformed old URL (no slash before the file name) must not yield a short prefix
+	 * that rewrites `sites/<template>/` into `sites/<clone>/<template>/`.
+	 */
+	public function test_get_moved_prefix_ignores_malformed_source_url() {
+
+		$this->assertNull(
+			Media_Offload_Copier::get_moved_prefix('https://cdn.example.com/networks/1/sites/186woocommerce-placeholder.webp', 'https://cdn.example.com/networks/1/sites/190/woocommerce-placeholder.webp')
+		);
+		$this->assertNull(
+			Media_Offload_Copier::get_moved_prefix('https://cdn.example.com/networks/1/sites/186/2026/12a.webp', 'https://cdn.example.com/networks/1/sites/190/2026/12/a.webp')
+		);
+	}
+
+	/**
+	 * The adapter restores a missing trailing slash inherited from the template.
+	 */
+	public function test_amo_adapter_prepare_restores_trailing_slash() {
+
+		switch_to_blog($this->to_blog_id);
+
+		$attachment = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => 'No slash',
+			]
+		);
+
+		update_post_meta($attachment, 'advmo_offloaded', '1');
+		update_post_meta($attachment, 'advmo_path', 'networks/1/sites/' . $this->from_blog_id . '/2026/12');
+
+		$adapter = new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter();
+		$adapter->prepare($attachment);
+
+		$this->assertSame('networks/1/sites/' . $this->from_blog_id . '/2026/12/', get_post_meta($attachment, 'advmo_path', true));
+
+		restore_current_blog();
+	}
+
+	/**
 	 * A failed attachment under the same prefix defers the rewrite, so its
 	 * references keep pointing at the template's existing object.
 	 */
