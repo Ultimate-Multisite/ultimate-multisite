@@ -411,6 +411,52 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed database rewrite stays pending and is applied by the next run.
+	 */
+	public function test_failed_database_rewrite_is_applied_by_next_run() {
+
+		global $wpdb;
+
+		$failed     = false;
+		$to_blog_id = $this->to_blog_id;
+		$break      = static function ($query) use (&$failed, $wpdb, $to_blog_id) {
+			if ( ! $failed && str_starts_with($query, "UPDATE `{$wpdb->options}` SET `option_value`") && str_contains($query, 'sites/' . $to_blog_id . '/')) {
+				$failed = true;
+
+				return str_replace($wpdb->options, $wpdb->options . '_missing', $query);
+			}
+
+			return $query;
+		};
+
+		add_filter('query', $break);
+
+		$result = Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id);
+
+		remove_filter('query', $break);
+
+		$this->assertWPError($result);
+		$this->assertSame('media_offload_rewrite_failed', $result->get_error_code());
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertNotEmpty(Media_Offload_Copier::get_pending_rewrites());
+		$this->assertStringContainsString('sites/' . $this->from_blog_id . '/', get_option('theme_mods_test')['logo']);
+
+		restore_current_blog();
+
+		$this->assertTrue(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+		$this->assertCount(1, $this->adapter->copied);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame([], Media_Offload_Copier::get_pending_rewrites());
+		$this->assertStringContainsString('sites/' . $this->to_blog_id . '/', get_option('theme_mods_test')['logo']);
+
+		restore_current_blog();
+	}
+
+	/**
 	 * An attachment the adapter moved before the run stopped (so no prefix was
 	 * stored) is recovered by the next run, although no adapter claims it any more.
 	 */
@@ -684,6 +730,390 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 		$this->assertSame($expected, get_post_meta($attachment, 'advmo_path', true));
 		$this->assertSame($expected . 'photo.jpg', $keys[0]);
 
+		restore_current_blog();
+	}
+
+	/**
+	 * Create an Advanced Media Offloader attachment in the clone that still points at the template.
+	 *
+	 * @param string $file File name.
+	 * @return int Attachment ID.
+	 */
+	private function create_amo_attachment(string $file): int {
+
+		switch_to_blog($this->to_blog_id);
+
+		$attachment = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => $file,
+			]
+		);
+
+		update_post_meta($attachment, '_wp_attached_file', '2026/11/' . $file);
+		update_post_meta($attachment, 'advmo_offloaded', '1');
+		update_post_meta($attachment, 'advmo_bucket', 'bucket');
+		update_post_meta($attachment, 'advmo_path', 'networks/1/sites/' . $this->from_blog_id . '/2026/11/');
+
+		restore_current_blog();
+
+		return (int) $attachment;
+	}
+
+	/**
+	 * The bulk handler receives the objects of several attachments in one call; the per-object filter is not used.
+	 */
+	public function test_amo_adapter_copies_attachments_through_bulk_handler() {
+
+		$first  = $this->create_amo_attachment('one.jpg');
+		$second = $this->create_amo_attachment('two.jpg');
+		$calls  = [];
+		$single = 0;
+
+		add_filter(
+			'wu_duplicate_media_copy_objects',
+			function ($result, $pairs, $context) use (&$calls) {
+				$calls[] = [$pairs, $context];
+
+				return true;
+			},
+			10,
+			3
+		);
+		add_filter(
+			'wu_duplicate_media_copy_object',
+			function () use (&$single) {
+				++$single;
+
+				return true;
+			}
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$results = (new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter())->copy_attachments($this->from_blog_id, $this->to_blog_id, [$first, $second]);
+
+		$expected = 'networks/1/sites/' . $this->to_blog_id . '/2026/11/';
+
+		$this->assertSame([
+			$first  => true,
+			$second => true,
+		], $results);
+		$this->assertSame($expected, get_post_meta($first, 'advmo_path', true));
+		$this->assertSame($expected, get_post_meta($second, 'advmo_path', true));
+
+		restore_current_blog();
+
+		$this->assertCount(1, $calls);
+		$this->assertSame(
+			[
+				'networks/1/sites/' . $this->from_blog_id . '/2026/11/one.jpg' => $expected . 'one.jpg',
+				'networks/1/sites/' . $this->from_blog_id . '/2026/11/two.jpg' => $expected . 'two.jpg',
+			],
+			$calls[0][0]
+		);
+		$this->assertSame('bucket', $calls[0][1]['bucket']);
+		$this->assertSame([$first, $second], $calls[0][1]['attachment_ids']);
+		$this->assertSame(0, $single);
+	}
+
+	/**
+	 * One failed object fails only its own attachment, whose path stays unchanged.
+	 */
+	public function test_amo_adapter_bulk_partial_failure_keeps_failed_path() {
+
+		$first  = $this->create_amo_attachment('one.jpg');
+		$second = $this->create_amo_attachment('two.jpg');
+		$source = 'networks/1/sites/' . $this->from_blog_id . '/2026/11/';
+
+		add_filter(
+			'wu_duplicate_media_copy_objects',
+			function ($result, $pairs) use ($source) {
+				$results = array_fill_keys(array_keys($pairs), true);
+
+				$results[ $source . 'two.jpg' ] = new \WP_Error('stub_copy_failed', 'Stub copy failed');
+
+				return $results;
+			},
+			10,
+			2
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$results = (new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter())->copy_attachments($this->from_blog_id, $this->to_blog_id, [$first, $second]);
+
+		$this->assertTrue($results[ $first ]);
+		$this->assertWPError($results[ $second ]);
+		$this->assertSame('stub_copy_failed', $results[ $second ]->get_error_code());
+		$this->assertSame('networks/1/sites/' . $this->to_blog_id . '/2026/11/', get_post_meta($first, 'advmo_path', true));
+		$this->assertSame($source, get_post_meta($second, 'advmo_path', true));
+
+		restore_current_blog();
+	}
+
+	/**
+	 * A source object sent to two destinations is copied to both, in separate bulk calls.
+	 */
+	public function test_amo_adapter_bulk_copies_shared_source_to_each_destination() {
+
+		$first  = $this->create_amo_attachment('same.jpg');
+		$second = $this->create_amo_attachment('same.jpg');
+		$copies = [];
+
+		add_filter(
+			'wu_duplicate_media_destination_path',
+			fn($destination, $source, $from, $to, $attachment) => $destination . '/a' . $attachment,
+			10,
+			5
+		);
+		add_filter(
+			'wu_duplicate_media_copy_objects',
+			function ($result, $pairs) use (&$copies) {
+				$copies[] = $pairs;
+
+				return true;
+			},
+			10,
+			2
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$results = (new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter())->copy_attachments($this->from_blog_id, $this->to_blog_id, [$first, $second]);
+
+		$this->assertSame([
+			$first  => true,
+			$second => true,
+		], $results);
+		$this->assertStringEndsWith('/a' . $first . '/', get_post_meta($first, 'advmo_path', true));
+		$this->assertStringEndsWith('/a' . $second . '/', get_post_meta($second, 'advmo_path', true));
+
+		restore_current_blog();
+
+		$this->assertCount(2, $copies);
+	}
+
+	/**
+	 * A per-object handler that throws fails only that attachment; the next one is still copied.
+	 */
+	public function test_amo_adapter_fallback_exception_fails_only_its_attachment() {
+
+		$first  = $this->create_amo_attachment('one.jpg');
+		$second = $this->create_amo_attachment('two.jpg');
+
+		add_filter(
+			'wu_duplicate_media_copy_object',
+			function ($result, $source_key) {
+				if (str_ends_with($source_key, 'one.jpg')) {
+					throw new \RuntimeException('Handler failed');
+				}
+
+				return true;
+			},
+			10,
+			2
+		);
+
+		switch_to_blog($this->to_blog_id);
+
+		$results = (new \WP_Ultimo\Duplication\Advanced_Media_Offloader_Adapter())->copy_attachments($this->from_blog_id, $this->to_blog_id, [$first, $second]);
+
+		$this->assertWPError($results[ $first ]);
+		$this->assertSame('media_offload_copy_handler_exception', $results[ $first ]->get_error_code());
+		$this->assertTrue($results[ $second ]);
+		$this->assertSame('networks/1/sites/' . $this->to_blog_id . '/2026/11/', get_post_meta($second, 'advmo_path', true));
+
+		restore_current_blog();
+	}
+
+	/**
+	 * Async mode records a pending copy and defers the work to the background job.
+	 */
+	public function test_async_mode_defers_copy_to_background_job() {
+
+		if ( ! function_exists('as_enqueue_async_action')) {
+			$this->markTestSkipped('Action Scheduler is not loaded');
+		}
+
+		add_filter('wu_duplicate_media_async', '__return_true');
+
+		$copier = Media_Offload_Copier::get_instance();
+
+		$this->assertTrue($copier->copy_media($this->from_blog_id, $this->to_blog_id));
+		$this->assertCount(0, $this->adapter->copied);
+
+		switch_to_blog($this->to_blog_id);
+		$this->assertSame('pending', Media_Offload_Copier::get_status()['state']);
+		restore_current_blog();
+
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		$this->assertCount(1, $this->adapter->copied);
+
+		switch_to_blog($this->to_blog_id);
+
+		$status = Media_Offload_Copier::get_status();
+
+		$this->assertSame('done', $status['state']);
+		$this->assertSame(1, $status['copied']);
+		$this->assertSame(
+			['logo' => 'https://cdn.example.com/sites/' . $this->to_blog_id . '/2026/11/image.jpg'],
+			get_option('theme_mods_test')
+		);
+
+		restore_current_blog();
+
+		// A duplicate action for a finished copy does nothing.
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		$this->assertCount(1, $this->adapter->copied);
+	}
+
+	/**
+	 * The URL rewrite waits until a pass examined every attachment.
+	 */
+	public function test_async_rewrite_waits_for_complete_pass() {
+
+		if ( ! function_exists('as_enqueue_async_action')) {
+			$this->markTestSkipped('Action Scheduler is not loaded');
+		}
+
+		$from_url = 'https://cdn.example.com/sites/' . $this->from_blog_id . '/2026/11/';
+		$to_url   = 'https://cdn.example.com/sites/' . $this->to_blog_id . '/2026/11/';
+
+		switch_to_blog($this->to_blog_id);
+
+		$second = wp_insert_post(
+			[
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+				'post_title'  => 'Second',
+			]
+		);
+
+		update_post_meta($second, 'stub_path', 'cdn.example.com/sites/' . $this->from_blog_id . '/2026/11/second.jpg');
+		update_option('theme_mods_second', ['logo' => $from_url . 'second.jpg']);
+
+		restore_current_blog();
+
+		add_filter('wu_duplicate_media_async', '__return_true');
+		add_filter('wu_duplicate_media_async_time_budget', '__return_zero');
+		add_filter('wu_duplicate_media_copy_chunk_size', fn() => 1);
+
+		$copier = Media_Offload_Copier::get_instance();
+
+		$copier->copy_media($this->from_blog_id, $this->to_blog_id);
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		// First attachment copied, second not reached: nothing rewritten yet.
+		$this->assertCount(1, $this->adapter->copied);
+
+		switch_to_blog($this->to_blog_id);
+		$this->assertSame(['logo' => $from_url . 'image.jpg'], get_option('theme_mods_test'));
+		$this->assertSame(['logo' => $from_url . 'second.jpg'], get_option('theme_mods_second'));
+		$this->assertSame('running', Media_Offload_Copier::get_status()['state']);
+		restore_current_blog();
+
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		$this->assertCount(2, $this->adapter->copied);
+
+		switch_to_blog($this->to_blog_id);
+		$this->assertSame(['logo' => $to_url . 'image.jpg'], get_option('theme_mods_test'));
+		$this->assertSame(['logo' => $to_url . 'second.jpg'], get_option('theme_mods_second'));
+		$this->assertSame('done', Media_Offload_Copier::get_status()['state']);
+		restore_current_blog();
+	}
+
+	/**
+	 * A failed background rewrite retries the round and finishes after it succeeds.
+	 */
+	public function test_async_failed_database_rewrite_is_retried() {
+
+		if ( ! function_exists('as_enqueue_async_action')) {
+			$this->markTestSkipped('Action Scheduler is not loaded');
+		}
+
+		global $wpdb;
+
+		add_filter('wu_duplicate_media_async', '__return_true');
+		add_filter('wu_duplicate_media_async_max_attempts', fn() => 2);
+
+		$failed     = false;
+		$to_blog_id = $this->to_blog_id;
+		$break      = static function ($query) use (&$failed, $wpdb, $to_blog_id) {
+			if ( ! $failed && str_starts_with($query, "UPDATE `{$wpdb->options}` SET `option_value`") && str_contains($query, 'sites/' . $to_blog_id . '/')) {
+				$failed = true;
+
+				return str_replace($wpdb->options, $wpdb->options . '_missing', $query);
+			}
+
+			return $query;
+		};
+
+		add_filter('query', $break);
+
+		$copier = Media_Offload_Copier::get_instance();
+
+		$copier->copy_media($this->from_blog_id, $this->to_blog_id);
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		remove_filter('query', $break);
+
+		switch_to_blog($this->to_blog_id);
+
+		$status = Media_Offload_Copier::get_status();
+
+		$this->assertSame('pending', $status['state']);
+		$this->assertSame(1, $status['attempts']);
+		$this->assertNotEmpty(Media_Offload_Copier::get_pending_rewrites());
+
+		restore_current_blog();
+
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame('done', Media_Offload_Copier::get_status()['state']);
+		$this->assertSame([], Media_Offload_Copier::get_pending_rewrites());
+
+		restore_current_blog();
+	}
+
+	/**
+	 * A failed attachment is retried by later rounds, then the copy is marked failed.
+	 */
+	public function test_async_failure_is_retried_then_marked_failed() {
+
+		if ( ! function_exists('as_enqueue_async_action')) {
+			$this->markTestSkipped('Action Scheduler is not loaded');
+		}
+
+		add_filter('wu_duplicate_media_async', '__return_true');
+		add_filter('wu_duplicate_media_async_max_attempts', fn() => 2);
+
+		$this->adapter->fail = true;
+
+		$copier = Media_Offload_Copier::get_instance();
+
+		$copier->copy_media($this->from_blog_id, $this->to_blog_id);
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		switch_to_blog($this->to_blog_id);
+		$status = Media_Offload_Copier::get_status();
+		$this->assertSame('pending', $status['state']);
+		$this->assertSame(1, $status['attempts']);
+		restore_current_blog();
+
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		switch_to_blog($this->to_blog_id);
+		$status = Media_Offload_Copier::get_status();
+		$this->assertSame('failed', $status['state']);
+		$this->assertSame(1, $status['failed']);
+		$this->assertArrayHasKey($this->attachment_id, $status['failures']);
 		restore_current_blog();
 	}
 }

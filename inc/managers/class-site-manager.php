@@ -142,6 +142,9 @@ class Site_Manager extends Base_Manager {
 		// Async handler for demo site deletion.
 		add_action('wu_async_delete_demo_site', [$this, 'async_delete_demo_site'], 10, 1);
 
+		// Background copy of a clone's offloaded media (wu_duplicate_media_async).
+		add_action('wu_async_copy_offloaded_media', [$this, 'async_copy_offloaded_media'], 10, 2);
+
 		// Admin bar notice for keep-until-live demo sites.
 		add_action('admin_bar_menu', [$this, 'add_demo_admin_bar_menu'], 999);
 
@@ -2617,6 +2620,20 @@ class Site_Manager extends Base_Manager {
 			// Mark the site as notified to prevent duplicate emails.
 			$site->update_meta('wu_demo_expiring_notified', 1);
 		}
+	}
+
+	/**
+	 * Async handler for one pass of a clone's background media copy.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $from_site_id Template site ID.
+	 * @param int $to_site_id   Clone site ID.
+	 * @return void
+	 */
+	public function async_copy_offloaded_media($from_site_id, $to_site_id): void {
+
+		\WP_Ultimo\Duplication\Media_Offload_Copier::get_instance()->run_async_pass($from_site_id, $to_site_id);
 	}
 
 	/**

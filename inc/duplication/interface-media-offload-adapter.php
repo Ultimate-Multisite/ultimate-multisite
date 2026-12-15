@@ -24,6 +24,11 @@ defined('ABSPATH') || exit;
  * Adapters must never delete or modify objects at the source location, and must
  * never put secrets (keys, tokens) in the errors they return: messages are logged.
  *
+ * Optional: an adapter may also implement
+ * `copy_attachments(int $from_blog, int $to_blog, int[] $attachment_ids): array`
+ * returning true|WP_Error per attachment ID. The copier then hands it chunks
+ * of attachments at once, so it can copy their objects concurrently.
+ *
  * @since n.e.x.t
  */
 interface Media_Offload_Adapter {
