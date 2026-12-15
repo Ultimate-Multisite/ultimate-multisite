@@ -299,7 +299,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 
 		$this->assertTrue( $result );
 
-		$saved = wu_get_events( [ 'slug' => 'manager-save' ] );
+		$saved = wu_get_events( ['slug' => 'manager-save'] );
 
 		$this->assertNotEmpty( $saved );
 		$this->assertSame( 'system', $saved[0]->get_initiator() );

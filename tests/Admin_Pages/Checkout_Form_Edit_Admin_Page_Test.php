@@ -989,7 +989,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
 		$this->page->object = $this->checkout_form;
 
-		$fields = $this->page->get_thank_you_page_fields();
+		$fields        = $this->page->get_thank_you_page_fields();
 		$direct_fields = [
 			'conversion_snippets',
 			'after_checkout_action',

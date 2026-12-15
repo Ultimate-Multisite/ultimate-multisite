@@ -19,10 +19,10 @@ if ( ! class_exists('MUCD_Functions') ) {
 		 * @return boolean true | false
 		 */
 		public static function valid_windows_dir_path($path) {
-			if (strpos($path, ':') == 1 && preg_match('/[a-zA-Z]/', $path[0])) {
+			if (1 === strpos($path, ':') && preg_match('/[a-zA-Z]/', $path[0])) {
 						$tmp  = substr($path, 2);
 						$bool = preg_match('/^[^*?"<>|:]*$/', $tmp);
-						return (1 == $bool); // so that it will return only true and false
+						return (1 === (int) $bool); // so that it will return only true and false
 			}
 
 					return false;
@@ -38,7 +38,7 @@ if ( ! class_exists('MUCD_Functions') ) {
 		public static function valid_unix_dir_path($path) {
 			$reg  = '/^(\/([a-zA-Z0-9+$_.-])+)*\/?$/';
 			$bool = preg_match($reg, $path);
-			return (1 == $bool);
+			return (1 === (int) $bool);
 		}
 
 		/**
@@ -95,7 +95,7 @@ if ( ! class_exists('MUCD_Functions') ) {
 			$site_list     = [];
 			$network_blogs = self::get_sites(apply_filters('mucd_get_site_list_args', []));
 			foreach ( $network_blogs as $blog ) {
-				if (self::is_duplicable($blog['blog_id']) && MUCD_SITE_DUPLICATION_EXCLUDE != $blog['blog_id']) {
+				if (self::is_duplicable($blog['blog_id']) && (int) MUCD_SITE_DUPLICATION_EXCLUDE !== (int) $blog['blog_id']) {
 					$site_list[] = $blog;
 				}
 			}
@@ -114,7 +114,7 @@ if ( ! class_exists('MUCD_Functions') ) {
 		 */
 		public static function value_in_array($value, $array, $key): bool {
 			foreach ($array as $row) {
-				if (isset($row[ $key ]) && $row[ $key ] == $value) {
+				if (isset($row[ $key ]) && $row[ $key ] == $value) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- Row values are loosely typed DB strings.
 					return true;
 				}
 			}

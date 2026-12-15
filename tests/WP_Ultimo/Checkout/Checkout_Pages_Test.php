@@ -2633,9 +2633,9 @@ class Checkout_Pages_Test extends \WP_UnitTestCase {
 			'headers' => '',
 		];
 
-		$result         = $this->pages->rewrite_new_user_notification_email($email, $user, 'Blogname');
-		$subsite_login  = site_url('wp-login.php', 'login');
-		$network_login  = network_site_url('wp-login.php', 'login');
+		$result        = $this->pages->rewrite_new_user_notification_email($email, $user, 'Blogname');
+		$subsite_login = site_url('wp-login.php', 'login');
+		$network_login = network_site_url('wp-login.php', 'login');
 
 		restore_current_blog();
 
