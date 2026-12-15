@@ -411,6 +411,52 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A failed database rewrite stays pending and is applied by the next run.
+	 */
+	public function test_failed_database_rewrite_is_applied_by_next_run() {
+
+		global $wpdb;
+
+		$failed     = false;
+		$to_blog_id = $this->to_blog_id;
+		$break      = static function ($query) use (&$failed, $wpdb, $to_blog_id) {
+			if ( ! $failed && str_starts_with($query, "UPDATE `{$wpdb->options}` SET `option_value`") && str_contains($query, 'sites/' . $to_blog_id . '/')) {
+				$failed = true;
+
+				return str_replace($wpdb->options, $wpdb->options . '_missing', $query);
+			}
+
+			return $query;
+		};
+
+		add_filter('query', $break);
+
+		$result = Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id);
+
+		remove_filter('query', $break);
+
+		$this->assertWPError($result);
+		$this->assertSame('media_offload_rewrite_failed', $result->get_error_code());
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertNotEmpty(Media_Offload_Copier::get_pending_rewrites());
+		$this->assertStringContainsString('sites/' . $this->from_blog_id . '/', get_option('theme_mods_test')['logo']);
+
+		restore_current_blog();
+
+		$this->assertTrue(Media_Offload_Copier::get_instance()->copy_media($this->from_blog_id, $this->to_blog_id));
+		$this->assertCount(1, $this->adapter->copied);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame([], Media_Offload_Copier::get_pending_rewrites());
+		$this->assertStringContainsString('sites/' . $this->to_blog_id . '/', get_option('theme_mods_test')['logo']);
+
+		restore_current_blog();
+	}
+
+	/**
 	 * An attachment the adapter moved before the run stopped (so no prefix was
 	 * stored) is recovered by the next run, although no adapter claims it any more.
 	 */
@@ -978,6 +1024,61 @@ class Media_Offload_Copier_Test extends WP_UnitTestCase {
 		$this->assertSame(['logo' => $to_url . 'image.jpg'], get_option('theme_mods_test'));
 		$this->assertSame(['logo' => $to_url . 'second.jpg'], get_option('theme_mods_second'));
 		$this->assertSame('done', Media_Offload_Copier::get_status()['state']);
+		restore_current_blog();
+	}
+
+	/**
+	 * A failed background rewrite retries the round and finishes after it succeeds.
+	 */
+	public function test_async_failed_database_rewrite_is_retried() {
+
+		if ( ! function_exists('as_enqueue_async_action')) {
+			$this->markTestSkipped('Action Scheduler is not loaded');
+		}
+
+		global $wpdb;
+
+		add_filter('wu_duplicate_media_async', '__return_true');
+		add_filter('wu_duplicate_media_async_max_attempts', fn() => 2);
+
+		$failed     = false;
+		$to_blog_id = $this->to_blog_id;
+		$break      = static function ($query) use (&$failed, $wpdb, $to_blog_id) {
+			if ( ! $failed && str_starts_with($query, "UPDATE `{$wpdb->options}` SET `option_value`") && str_contains($query, 'sites/' . $to_blog_id . '/')) {
+				$failed = true;
+
+				return str_replace($wpdb->options, $wpdb->options . '_missing', $query);
+			}
+
+			return $query;
+		};
+
+		add_filter('query', $break);
+
+		$copier = Media_Offload_Copier::get_instance();
+
+		$copier->copy_media($this->from_blog_id, $this->to_blog_id);
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		remove_filter('query', $break);
+
+		switch_to_blog($this->to_blog_id);
+
+		$status = Media_Offload_Copier::get_status();
+
+		$this->assertSame('pending', $status['state']);
+		$this->assertSame(1, $status['attempts']);
+		$this->assertNotEmpty(Media_Offload_Copier::get_pending_rewrites());
+
+		restore_current_blog();
+
+		$copier->run_async_pass($this->from_blog_id, $this->to_blog_id);
+
+		switch_to_blog($this->to_blog_id);
+
+		$this->assertSame('done', Media_Offload_Copier::get_status()['state']);
+		$this->assertSame([], Media_Offload_Copier::get_pending_rewrites());
+
 		restore_current_blog();
 	}
 

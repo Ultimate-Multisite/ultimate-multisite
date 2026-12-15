@@ -147,14 +147,12 @@ class Media_Offload_Copier {
 		try {
 			$summary = $this->process_attachments($adapters, $from_blog_id, $to_blog_id);
 
-			$this->apply_pending_rewrites($summary['kept_urls'], $to_blog_id);
+			$rewrite_failures = $this->apply_pending_rewrites($summary['kept_urls'], $to_blog_id);
 		} finally {
 			restore_current_blog();
 		}
 
-		if (empty($summary['failures'])) {
-			return true;
-		}
+		$result = null;
 
 		foreach ($summary['failures'] as $attachment_id => $reason) {
 			wu_log_add(
@@ -164,15 +162,43 @@ class Media_Offload_Copier {
 			);
 		}
 
-		return new \WP_Error(
-			'media_offload_copy_failed',
-			sprintf(
-				// translators: %d is the number of attachments that could not be copied.
-				__('%d offloaded attachments could not be copied to the new site.', 'ultimate-multisite'),
-				count($summary['failures'])
-			),
-			['failures' => $summary['failures']]
-		);
+		if ( ! empty($summary['failures'])) {
+			$result = new \WP_Error(
+				'media_offload_copy_failed',
+				sprintf(
+					// translators: %d is the number of attachments that could not be copied.
+					__('%d offloaded attachments could not be copied to the new site.', 'ultimate-multisite'),
+					count($summary['failures'])
+				),
+				['failures' => $summary['failures']]
+			);
+		}
+
+		if ( ! empty($rewrite_failures)) {
+			foreach ($rewrite_failures as $from => $to) {
+				wu_log_add(
+					'site-duplication',
+					sprintf('Site %d: rewriting the copied media URL prefix from %s to %s failed and remains pending.', $to_blog_id, $from, $to),
+					LogLevel::WARNING
+				);
+			}
+
+			if (null === $result) {
+				$result = new \WP_Error();
+			}
+
+			$result->add(
+				'media_offload_rewrite_failed',
+				sprintf(
+					// translators: %d is the number of URL prefixes that could not be rewritten.
+					__('%d copied media URL prefixes could not be rewritten and will be retried.', 'ultimate-multisite'),
+					count($rewrite_failures)
+				),
+				['failures' => $rewrite_failures]
+			);
+		}
+
+		return $result ?? true;
 	}
 
 	/**
@@ -256,7 +282,7 @@ class Media_Offload_Copier {
 			return (int) wu_enqueue_async_action(self::ASYNC_HOOK, $args, 'wu_media_offload');
 		} catch (\Throwable $exception) {
 			// wu_switch_blog_and_run() does not restore the blog when its callback throws.
-			while (is_array($_wp_switched_stack) && count($_wp_switched_stack) > $depth) {
+			while (is_array($_wp_switched_stack) && isset($_wp_switched_stack[ $depth ])) {
 				restore_current_blog();
 			}
 
@@ -370,7 +396,11 @@ class Media_Offload_Copier {
 				}
 
 				// Every attachment was examined: only now is the kept-URL list complete.
-				$this->apply_pending_rewrites($this->get_kept_urls($to_blog_id), $to_blog_id);
+				$rewrite_failures = $this->apply_pending_rewrites($this->get_kept_urls($to_blog_id), $to_blog_id);
+
+				if ( ! empty($rewrite_failures)) {
+					$status['failures'][0] = sprintf('%d copied media URL prefixes could not be rewritten and remain pending.', count($rewrite_failures));
+				}
 			} catch (\Throwable $exception) {
 				$status['failures'][0] = 'media_offload_pass_failed: ' . $exception->getMessage();
 			}
@@ -1028,9 +1058,9 @@ class Media_Offload_Copier {
 	 * @since n.e.x.t
 	 * @param string[] $kept_urls  Scheme-less URLs that must keep resolving.
 	 * @param int      $to_blog_id Destination blog ID (the current blog).
-	 * @return void
+	 * @return array<string,string> Prefixes whose database rewrite failed.
 	 */
-	protected function apply_pending_rewrites(array $kept_urls, int $to_blog_id): void {
+	protected function apply_pending_rewrites(array $kept_urls, int $to_blog_id): array {
 
 		$pending = self::get_pending_rewrites();
 		$ready   = [];
@@ -1046,13 +1076,16 @@ class Media_Offload_Copier {
 		}
 
 		if (empty($ready)) {
-			return;
+			return [];
 		}
 
-		$this->rewrite_urls($ready, $to_blog_id);
+		$failed    = $this->rewrite_urls($ready, $to_blog_id);
+		$rewritten = array_diff_key($ready, $failed);
 
-		// Forget only what was rewritten; deferred prefixes stay for the next run.
-		self::save_pending_rewrites(array_diff_key(self::get_pending_rewrites(), $ready));
+		// Forget only successful rewrites; deferred and failed prefixes stay pending.
+		self::save_pending_rewrites(array_diff_key(self::get_pending_rewrites(), $rewritten));
+
+		return $failed;
 	}
 
 	/**
@@ -1156,9 +1189,9 @@ class Media_Offload_Copier {
 	 * @since n.e.x.t
 	 * @param array<string,string> $url_map     Old prefix => new prefix, without scheme.
 	 * @param int                  $to_blog_id  Destination blog ID.
-	 * @return void
+	 * @return array<string,string> Prefixes whose database rewrite failed.
 	 */
-	protected function rewrite_urls(array $url_map, int $to_blog_id): void {
+	protected function rewrite_urls(array $url_map, int $to_blog_id): array {
 
 		global $wpdb;
 
@@ -1166,8 +1199,10 @@ class Media_Offload_Copier {
 		require_once WP_ULTIMO_PLUGIN_DIR . '/inc/duplication/duplicate.php';
 
 		$prefix = $wpdb->get_blog_prefix($to_blog_id);
+		$failed = [];
 
 		foreach ($url_map as $from => $to) {
+			$succeeded    = true;
 			$replacements = [
 				$from                          => $to,
 				str_replace('/', '\\/', $from) => str_replace('/', '\\/', $to),
@@ -1175,12 +1210,18 @@ class Media_Offload_Copier {
 
 			foreach (\MUCD_Option::get_fields_to_update() as $table => $fields) {
 				foreach ($replacements as $from_string => $to_string) {
-					\MUCD_Data::update_as_warning($prefix . $table, $fields, $from_string, $to_string, (string) $table);
+					$succeeded = \MUCD_Data::update_as_warning_result($prefix . $table, $fields, $from_string, $to_string, (string) $table) && $succeeded;
 				}
+			}
+
+			if ( ! $succeeded) {
+				$failed[ $from ] = $to;
 			}
 		}
 
 		$this->invalidate_rewritten_caches(array_values($url_map));
+
+		return $failed;
 	}
 
 	/**
