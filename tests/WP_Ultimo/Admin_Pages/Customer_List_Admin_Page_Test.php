@@ -121,7 +121,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * init() registers the export_customers action on plugins_loaded.
+	 * Tests that init() registers the export_customers action on plugins_loaded.
 	 */
 	public function test_init_registers_export_customers_action(): void {
 
@@ -361,7 +361,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * export_customers() returns early when wu_action is not wu_export_customers.
+	 * Tests that export_customers() returns early when wu_action is not wu_export_customers.
 	 */
 	public function test_export_customers_returns_early_when_no_action(): void {
 
@@ -375,7 +375,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * export_customers() calls wp_die when nonce is invalid.
+	 * Tests that export_customers() calls wp_die when nonce is invalid.
 	 */
 	public function test_export_customers_dies_on_invalid_nonce(): void {
 
@@ -392,7 +392,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_forms() does not throw.
+	 * Tests that register_forms() does not throw.
 	 */
 	public function test_register_forms_does_not_throw(): void {
 
@@ -402,7 +402,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_forms() is callable.
+	 * Tests that register_forms() is callable.
 	 */
 	public function test_register_forms_is_callable(): void {
 
@@ -414,7 +414,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_add_new_customer_modal() outputs HTML form.
+	 * Tests that render_add_new_customer_modal() outputs HTML form.
 	 */
 	public function test_render_add_new_customer_modal_outputs_html(): void {
 
@@ -426,7 +426,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_add_new_customer_modal() is callable.
+	 * Tests that render_add_new_customer_modal() is callable.
 	 */
 	public function test_render_add_new_customer_modal_is_callable(): void {
 
@@ -438,7 +438,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_add_new_customer_modal() sends JSON error when customer creation fails.
+	 * Tests that handle_add_new_customer_modal() sends JSON error when customer creation fails.
 	 *
 	 * When type is 'existing' and user_id is 0, wu_create_customer returns WP_Error.
 	 */
@@ -454,7 +454,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_add_new_customer_modal() is callable.
+	 * Tests that handle_add_new_customer_modal() is callable.
 	 */
 	public function test_handle_add_new_customer_modal_is_callable(): void {
 
@@ -462,7 +462,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_add_new_customer_modal() with type 'new' and missing email sends JSON error.
+	 * Tests that handle_add_new_customer_modal() with type 'new' and missing email sends JSON error.
 	 */
 	public function test_handle_add_new_customer_modal_new_type_missing_email(): void {
 
@@ -477,7 +477,7 @@ class Customer_List_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_add_new_customer_modal() with type 'new' and valid email sends JSON error
+	 * Tests that handle_add_new_customer_modal() with type 'new' and valid email sends JSON error
 	 * when username is already taken (exercises the new-user branch).
 	 */
 	public function test_handle_add_new_customer_modal_new_type_with_valid_email(): void {
