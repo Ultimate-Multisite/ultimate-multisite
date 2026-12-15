@@ -1327,7 +1327,7 @@ class Checkout_Pages_Test extends \WP_UnitTestCase {
 
 		$called = false;
 
-		$callback = function ($url, $key, $user_login, $user_data) use (&$called) {
+		$callback = function ($url, $key, $user_login, $user_data) use (&$called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$called = true;
 			// Integration overrides the destination but keeps host.
 			return add_query_arg('via', 'integration', $url);

@@ -79,7 +79,7 @@ class WooCommerce_API_Client_Test extends \WP_UnitTestCase {
 
 		$client = new WooCommerce_API_Client('https://store.example.com');
 
-		add_filter('pre_http_request', function ($preempt, $args, $url) {
+		add_filter('pre_http_request', function ($preempt, $args, $url) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$this->assertSame('POST', $args['method']);
 			$this->assertSame('application/json', $args['headers']['Content-Type']);
 

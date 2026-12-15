@@ -1143,7 +1143,7 @@ class Cart_Coverage_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wu_checkout_calculate_prorate_credits',
-			function ($credit) {
+			function ($credit) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				return 5.00; // Force a fixed credit
 			}
 		);
@@ -2644,7 +2644,7 @@ class Cart_Coverage_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wu_cart_product_amount',
-			function ($amount) {
+			function ($amount) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				return 75.00; // Override to 75
 			}
 		);
@@ -2680,7 +2680,7 @@ class Cart_Coverage_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wu_cart_product_setup_fee',
-			function ($fee) {
+			function ($fee) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				return 25.00; // Override to 25
 			}
 		);

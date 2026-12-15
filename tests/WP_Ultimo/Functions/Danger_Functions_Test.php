@@ -36,7 +36,7 @@ class Danger_Functions_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wu_drop_tables',
-			function ($tables) use (&$filter_called) {
+			function ($tables) use (&$filter_called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$filter_called = true;
 				// Return empty array to prevent actual table drops.
 				return [];

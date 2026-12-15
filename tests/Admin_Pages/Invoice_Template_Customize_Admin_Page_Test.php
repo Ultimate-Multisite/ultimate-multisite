@@ -303,8 +303,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// wp_safe_redirect + exit expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- wp_safe_redirect + exit expected.
 		}
 		ob_get_clean();
 
@@ -323,8 +322,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -344,8 +342,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -364,8 +361,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -384,8 +380,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -404,8 +399,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -424,8 +418,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -446,8 +439,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -478,8 +470,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -498,8 +489,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -518,8 +508,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -540,8 +529,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -564,8 +552,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 
@@ -589,8 +576,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// expected.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- expected.
 		}
 		ob_get_clean();
 

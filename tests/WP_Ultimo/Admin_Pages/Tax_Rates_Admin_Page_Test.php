@@ -33,14 +33,6 @@ class Tax_Rates_Admin_Page_Test extends WP_UnitTestCase {
 		$this->page = new Tax_Rates_Admin_Page();
 	}
 
-	/**
-	 * Tear down test fixtures.
-	 */
-	protected function tearDown(): void {
-
-		parent::tearDown();
-	}
-
 	// -------------------------------------------------------------------------
 	// Page properties
 	// -------------------------------------------------------------------------
