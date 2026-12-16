@@ -78,7 +78,7 @@ defined('ABSPATH') || exit;
 				<div class="row-actions">
 					<span class="edit">
 						<a
-							title="Edit Field"
+							title="<?php esc_attr_e('Edit Field', 'ultimate-multisite'); ?>"
 							class="wubox"
 							:href="'<?php // phpcs:ignore Squiz.PHP.EmbeddedPhp
 							echo esc_attr(
