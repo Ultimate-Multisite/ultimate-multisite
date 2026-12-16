@@ -17,6 +17,9 @@
  * @since 2.3.0
  */
 
+// This is a command-line script that runs without WordPress, so its APIs are not available.
+// phpcs:disable WordPress.WP.AlternativeFunctions
+
 // ── Bootstrap just enough of WordPress to load the schema classes ───────────
 
 $plugin_root = dirname(__DIR__, 2); // ultimate-multisite/
