@@ -17,8 +17,8 @@
  * @since 2.3.0
  */
 
-// This is a command-line script that runs without WordPress, so its APIs are not available.
-// phpcs:disable WordPress.WP.AlternativeFunctions
+// This command-line script runs without WordPress and writes a PHP file, so WP APIs and HTML escaping do not apply.
+// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.Security.EscapeOutput
 
 // ── Bootstrap just enough of WordPress to load the schema classes ───────────
 

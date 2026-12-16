@@ -494,7 +494,7 @@ class Network_Exporter {
 			// If the zip was created, extract it to the sites directory
 			if (file_exists($site_zip)) {
 				$this->extract_zip_to_directory($site_zip, $site_dir);
-				wp_delete_file($site_zip);
+				$this->delete_temp_file($site_zip);
 			}
 		}
 	}
@@ -770,6 +770,24 @@ class Network_Exporter {
 	}
 
 	/**
+	 * Delete a temporary export file.
+	 *
+	 * Uses unlink() on purpose: these files hold site data, and the
+	 * wp_delete_file filter would let another plugin leave them on disk.
+	 *
+	 * @since n.e.x.t
+	 * @param string $file File to delete.
+	 * @return void
+	 */
+	private function delete_temp_file(string $file): void {
+
+		if (! unlink($file)) { // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Temporary site data must not be kept by a filter.
+			/* translators: %s: file path. */
+			wu_log_add('network-export', sprintf(__('Could not delete temporary export file: %s', 'ultimate-multisite'), $file), \Psr\Log\LogLevel::ERROR);
+		}
+	}
+
+	/**
 	 * Delete directory recursively.
 	 *
 	 * @since 2.5.0
@@ -788,7 +806,7 @@ class Network_Exporter {
 			if (is_dir($path)) {
 				$this->delete_directory($path);
 			} else {
-				wp_delete_file($path);
+				$this->delete_temp_file($path);
 			}
 		}
 		rmdir($dir); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes an emptied staging folder without needing WP_Filesystem credentials.
