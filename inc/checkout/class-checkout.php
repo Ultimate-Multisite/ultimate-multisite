@@ -598,8 +598,26 @@ class Checkout {
 			$validation = $this->validate();
 
 			if (is_wp_error($validation)) {
+				/**
+				 * Fires when a non-final checkout step fails validation.
+				 * Final-step failures fire wu_checkout_transaction_rolled_back instead.
+				 *
+				 * @since n.e.x.t
+				 * @param \WP_Error $validation The validation errors.
+				 * @param Checkout  $checkout   The checkout instance.
+				 */
+				do_action('wu_checkout_step_validation_failed', $validation, $this);
+
 				wp_send_json_error($validation);
 			}
+
+			/**
+			 * Fires when a non-final checkout step passes validation.
+			 *
+			 * @since n.e.x.t
+			 * @param Checkout $checkout The checkout instance.
+			 */
+			do_action('wu_checkout_step_validated', $this);
 
 			/*
 			 * Persist the validated step immediately. The front-end still performs a
