@@ -518,7 +518,7 @@ class Field implements \JsonSerializable {
 	protected function validate_textarea_field($value) {
 
 		if ($this->allow_html) {
-			return stripslashes(wp_filter_post_kses(addslashes($value)));
+			return wp_kses_post($value);
 		}
 
 		return wp_strip_all_tags(stripslashes($value));

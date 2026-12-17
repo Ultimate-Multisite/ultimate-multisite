@@ -134,7 +134,18 @@ class Credits {
 	protected function normalize_custom_credit_html($html): string {
 		$html = is_string($html) ? $html : (string) $html;
 
-		return '[object Object]' === trim($html) ? $this->get_default_custom_credit_html() : $html;
+		if ('[object Object]' === trim($html)) {
+			return $this->get_default_custom_credit_html();
+		}
+
+		// Repair values that accumulated layers of backslashes from repeated saves.
+		$guard = 10;
+
+		while ($guard-- > 0 && preg_match('/\\\\"|\\\\\\\\/', $html)) {
+			$html = stripslashes($html);
+		}
+
+		return $html;
 	}
 
 	/**
