@@ -1273,6 +1273,15 @@ class Checkout_Element extends Base_Element {
 
 		$this->step_name = $this->step['id'] ?? '';
 
+		/**
+		 * Fires once the checkout step is resolved and the form is about to render.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param \WP_Ultimo\UI\Checkout_Element $element The checkout element being rendered.
+		 */
+		do_action('wu_checkout_element_render', $this);
+
 		/*
 		 * Hack-y way to make signup available on the template.
 		 */
