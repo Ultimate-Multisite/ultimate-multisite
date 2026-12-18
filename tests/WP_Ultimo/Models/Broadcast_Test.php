@@ -304,7 +304,7 @@ class Broadcast_Test extends WP_UnitTestCase {
 	/**
 	 * Test that to_array() populates lazy-loaded meta properties (issue #469).
 	 *
-	 * migrated_from_id and notice_type are only loaded from meta when their
+	 * The migrated_from_id and notice_type are only loaded from meta when their
 	 * getter is first called. Without the to_array() override they remain null.
 	 */
 	public function test_to_array_includes_lazy_loaded_meta_properties(): void {

@@ -243,7 +243,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	/**
 	 * Helper: extract the WP_Error from a response (handles both WP_Error and WP_REST_Response wrapping WP_Error).
 	 *
-	 * rest_ensure_response() wraps most values in WP_REST_Response, but returns WP_Error as-is
+	 * The rest_ensure_response() wraps most values in WP_REST_Response, but returns WP_Error as-is
 	 * in some WordPress test environments. This helper normalises both cases.
 	 *
 	 * @param mixed $result The result from a trait method.
@@ -270,7 +270,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * get_rest_base() returns slug when rest_base is empty.
+	 * Tests that get_rest_base() returns slug when rest_base is empty.
 	 */
 	public function test_get_rest_base_falls_back_to_slug(): void {
 
@@ -278,7 +278,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_rest_base() returns rest_base when it is set.
+	 * Tests that get_rest_base() returns rest_base when it is set.
 	 */
 	public function test_get_rest_base_returns_rest_base_when_set(): void {
 
@@ -295,7 +295,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * enable_rest_api() registers rest_api_init hooks when API is enabled.
+	 * Tests that enable_rest_api() registers rest_api_init hooks when API is enabled.
 	 */
 	public function test_enable_rest_api_registers_hooks_when_enabled(): void {
 
@@ -310,7 +310,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * enable_rest_api() does NOT register hooks when API is disabled.
+	 * Tests that enable_rest_api() does NOT register hooks when API is disabled.
 	 */
 	public function test_enable_rest_api_skips_hooks_when_disabled(): void {
 
@@ -330,7 +330,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * register_routes_general() fires the wu_rest_register_routes_general action.
+	 * Tests that register_routes_general() fires the wu_rest_register_routes_general action.
 	 */
 	public function test_register_routes_general_fires_action(): void {
 
@@ -351,7 +351,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_routes_general() skips route registration when no endpoints enabled.
+	 * Tests that register_routes_general() skips route registration when no endpoints enabled.
 	 */
 	public function test_register_routes_general_skips_when_no_endpoints(): void {
 
@@ -367,7 +367,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_routes_general() only registers get_items when create_item disabled.
+	 * Tests that register_routes_general() only registers get_items when create_item disabled.
 	 */
 	public function test_register_routes_general_only_get_items(): void {
 
@@ -392,7 +392,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_routes_general() only registers create_item when get_items disabled.
+	 * Tests that register_routes_general() only registers create_item when get_items disabled.
 	 */
 	public function test_register_routes_general_only_create_item(): void {
 
@@ -421,7 +421,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * register_routes_with_id() fires the wu_rest_register_routes_with_id action.
+	 * Tests that register_routes_with_id() fires the wu_rest_register_routes_with_id action.
 	 */
 	public function test_register_routes_with_id_fires_action(): void {
 
@@ -440,7 +440,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_routes_with_id() skips registration when no id-based endpoints enabled.
+	 * Tests that register_routes_with_id() skips registration when no id-based endpoints enabled.
 	 */
 	public function test_register_routes_with_id_skips_when_no_endpoints(): void {
 
@@ -455,7 +455,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_routes_with_id() registers all three id-based endpoints.
+	 * Tests that register_routes_with_id() registers all three id-based endpoints.
 	 */
 	public function test_register_routes_with_id_all_endpoints(): void {
 
@@ -478,7 +478,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * get_item_rest() returns WP_Error when item not found.
+	 * Tests that get_item_rest() returns WP_Error when item not found.
 	 */
 	public function test_get_item_rest_returns_error_when_not_found(): void {
 
@@ -493,7 +493,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_item_rest() returns item when found.
+	 * Tests that get_item_rest() returns item when found.
 	 */
 	public function test_get_item_rest_returns_item_when_found(): void {
 
@@ -514,7 +514,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * get_items_rest() returns a WP_REST_Response with pagination headers.
+	 * Tests that get_items_rest() returns a WP_REST_Response with pagination headers.
 	 */
 	public function test_get_items_rest_returns_response_with_headers(): void {
 
@@ -536,7 +536,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_items_rest() defaults page and per_page when not provided.
+	 * Tests that get_items_rest() defaults page and per_page when not provided.
 	 */
 	public function test_get_items_rest_defaults_pagination(): void {
 
@@ -550,7 +550,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_items_rest() clamps per_page < 1 to 10.
+	 * Tests that get_items_rest() clamps per_page < 1 to 10.
 	 */
 	public function test_get_items_rest_clamps_per_page_below_one(): void {
 
@@ -564,7 +564,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_items_rest() returns second page correctly.
+	 * Tests that get_items_rest() returns second page correctly.
 	 */
 	public function test_get_items_rest_second_page(): void {
 
@@ -588,7 +588,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * get_collection_params() returns page and per_page keys.
+	 * Tests that get_collection_params() returns page and per_page keys.
 	 */
 	public function test_get_collection_params_returns_expected_keys(): void {
 
@@ -599,7 +599,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_collection_params() page has correct defaults.
+	 * Tests that get_collection_params() page has correct defaults.
 	 */
 	public function test_get_collection_params_page_defaults(): void {
 
@@ -611,7 +611,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_collection_params() per_page has correct defaults.
+	 * Tests that get_collection_params() per_page has correct defaults.
 	 */
 	public function test_get_collection_params_per_page_defaults(): void {
 
@@ -627,7 +627,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * create_item_rest() returns item on success (no saver function path).
+	 * Tests that create_item_rest() returns item on success (no saver function path).
 	 */
 	public function test_create_item_rest_success_via_new_instance(): void {
 
@@ -642,7 +642,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * create_item_rest() returns WP_Error when save returns false.
+	 * Tests that create_item_rest() returns WP_Error when save returns false.
 	 */
 	public function test_create_item_rest_returns_error_when_save_fails(): void {
 
@@ -658,7 +658,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * create_item_rest() returns WP_Error response when save returns WP_Error.
+	 * Tests that create_item_rest() returns WP_Error response when save returns WP_Error.
 	 */
 	public function test_create_item_rest_returns_wp_error_response_when_save_errors(): void {
 
@@ -675,7 +675,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * create_item_rest() uses saver function when it exists.
+	 * Tests that create_item_rest() uses saver function when it exists.
 	 */
 	public function test_create_item_rest_uses_saver_function_when_exists(): void {
 
@@ -699,7 +699,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * update_item_rest() returns WP_Error when item not found.
+	 * Tests that update_item_rest() returns WP_Error when item not found.
 	 */
 	public function test_update_item_rest_returns_error_when_not_found(): void {
 
@@ -714,7 +714,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * update_item_rest() updates item successfully via set_* method.
+	 * Tests that update_item_rest() updates item successfully via set_* method.
 	 */
 	public function test_update_item_rest_success_via_setter(): void {
 
@@ -733,7 +733,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * update_item_rest() updates meta via update_meta_batch.
+	 * Tests that update_item_rest() updates meta via update_meta_batch.
 	 */
 	public function test_update_item_rest_updates_meta(): void {
 
@@ -751,7 +751,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * update_item_rest() returns WP_Error when setter method does not exist.
+	 * Tests that update_item_rest() returns WP_Error when setter method does not exist.
 	 */
 	public function test_update_item_rest_returns_error_for_missing_setter(): void {
 
@@ -769,7 +769,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * update_item_rest() returns WP_Error when save fails.
+	 * Tests that update_item_rest() returns WP_Error when save fails.
 	 */
 	public function test_update_item_rest_returns_error_when_save_fails(): void {
 
@@ -788,7 +788,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * update_item_rest() returns WP_Error response when save returns WP_Error.
+	 * Tests that update_item_rest() returns WP_Error response when save returns WP_Error.
 	 */
 	public function test_update_item_rest_returns_wp_error_response_when_save_errors(): void {
 
@@ -807,7 +807,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * update_item_rest() filters out credential keys.
+	 * Tests that update_item_rest() filters out credential keys.
 	 */
 	public function test_update_item_rest_filters_credential_keys(): void {
 
@@ -839,7 +839,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * delete_item_rest() returns WP_Error when item not found.
+	 * Tests that delete_item_rest() returns WP_Error when item not found.
 	 */
 	public function test_delete_item_rest_returns_error_when_not_found(): void {
 
@@ -853,7 +853,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * delete_item_rest() returns true on successful deletion.
+	 * Tests that delete_item_rest() returns true on successful deletion.
 	 */
 	public function test_delete_item_rest_success(): void {
 
@@ -870,7 +870,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * delete_item_rest() returns false when deletion fails.
+	 * Tests that delete_item_rest() returns false when deletion fails.
 	 */
 	public function test_delete_item_rest_returns_false_on_failure(): void {
 
@@ -892,7 +892,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * get_items_permissions_check() returns false when authorization fails.
+	 * Tests that get_items_permissions_check() returns false when authorization fails.
 	 */
 	public function test_get_items_permissions_check_returns_false_when_unauthorized(): void {
 
@@ -904,7 +904,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_items_permissions_check() applies wu_rest_get_items filter.
+	 * Tests that get_items_permissions_check() applies wu_rest_get_items filter.
 	 */
 	public function test_get_items_permissions_check_applies_filter(): void {
 
@@ -919,7 +919,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * create_item_permissions_check() returns false when unauthorized.
+	 * Tests that create_item_permissions_check() returns false when unauthorized.
 	 */
 	public function test_create_item_permissions_check_returns_false_when_unauthorized(): void {
 
@@ -930,7 +930,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_item_permissions_check() returns false when unauthorized.
+	 * Tests that get_item_permissions_check() returns false when unauthorized.
 	 */
 	public function test_get_item_permissions_check_returns_false_when_unauthorized(): void {
 
@@ -941,7 +941,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * update_item_permissions_check() returns false when unauthorized.
+	 * Tests that update_item_permissions_check() returns false when unauthorized.
 	 */
 	public function test_update_item_permissions_check_returns_false_when_unauthorized(): void {
 
@@ -952,7 +952,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * delete_item_permissions_check() returns false when unauthorized.
+	 * Tests that delete_item_permissions_check() returns false when unauthorized.
 	 */
 	public function test_delete_item_permissions_check_returns_false_when_unauthorized(): void {
 
@@ -977,7 +977,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * filter_schema_arguments() removes author_id for non-broadcast slugs.
+	 * Tests that filter_schema_arguments() removes author_id for non-broadcast slugs.
 	 */
 	public function test_filter_schema_arguments_removes_author_id_for_non_broadcast(): void {
 
@@ -993,7 +993,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() keeps author_id for broadcast slug.
+	 * Tests that filter_schema_arguments() keeps author_id for broadcast slug.
 	 */
 	public function test_filter_schema_arguments_keeps_author_id_for_broadcast(): void {
 
@@ -1013,7 +1013,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes list_order.
+	 * Tests that filter_schema_arguments() removes list_order.
 	 */
 	public function test_filter_schema_arguments_removes_list_order(): void {
 
@@ -1028,7 +1028,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes status for non-status slugs.
+	 * Tests that filter_schema_arguments() removes status for non-status slugs.
 	 */
 	public function test_filter_schema_arguments_removes_status_for_non_status_slugs(): void {
 
@@ -1043,7 +1043,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() keeps status for broadcast slug.
+	 * Tests that filter_schema_arguments() keeps status for broadcast slug.
 	 */
 	public function test_filter_schema_arguments_keeps_status_for_broadcast(): void {
 
@@ -1063,7 +1063,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes slug field for non-slug slugs.
+	 * Tests that filter_schema_arguments() removes slug field for non-slug slugs.
 	 */
 	public function test_filter_schema_arguments_removes_slug_field_for_non_slug_slugs(): void {
 
@@ -1078,7 +1078,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() keeps slug for broadcast slug.
+	 * Tests that filter_schema_arguments() keeps slug for broadcast slug.
 	 */
 	public function test_filter_schema_arguments_keeps_slug_for_broadcast(): void {
 
@@ -1098,7 +1098,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes price_variations for product slug.
+	 * Tests that filter_schema_arguments() removes price_variations for product slug.
 	 */
 	public function test_filter_schema_arguments_removes_price_variations_for_product(): void {
 
@@ -1118,7 +1118,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes line_items for payment slug.
+	 * Tests that filter_schema_arguments() removes line_items for payment slug.
 	 */
 	public function test_filter_schema_arguments_removes_line_items_for_payment(): void {
 
@@ -1138,7 +1138,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes site-specific fields for site slug.
+	 * Tests that filter_schema_arguments() removes site-specific fields for site slug.
 	 */
 	public function test_filter_schema_arguments_removes_site_fields(): void {
 
@@ -1161,7 +1161,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes email-specific fields for email slug.
+	 * Tests that filter_schema_arguments() removes email-specific fields for email slug.
 	 */
 	public function test_filter_schema_arguments_removes_email_fields(): void {
 
@@ -1184,7 +1184,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes message_targets for broadcast slug.
+	 * Tests that filter_schema_arguments() removes message_targets for broadcast slug.
 	 */
 	public function test_filter_schema_arguments_removes_message_targets_for_broadcast(): void {
 
@@ -1204,7 +1204,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() removes billing_address for all slugs.
+	 * Tests that filter_schema_arguments() removes billing_address for all slugs.
 	 */
 	public function test_filter_schema_arguments_removes_billing_address(): void {
 
@@ -1219,7 +1219,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * filter_schema_arguments() fires before and after filters.
+	 * Tests that filter_schema_arguments() fires before and after filters.
 	 */
 	public function test_filter_schema_arguments_fires_filters(): void {
 
@@ -1287,7 +1287,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * is_not_id_key() returns false for 'id'.
+	 * Tests that is_not_id_key() returns false for 'id'.
 	 */
 	public function test_is_not_id_key_filters_id(): void {
 
@@ -1301,7 +1301,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * is_not_id_key() also filters blog_id for site slug.
+	 * Tests that is_not_id_key() also filters blog_id for site slug.
 	 */
 	public function test_is_not_id_key_filters_blog_id_for_site_slug(): void {
 
@@ -1323,7 +1323,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	// -----------------------------------------------------------------------
 
 	/**
-	 * is_not_credential_key() returns false for credential keys.
+	 * Tests that is_not_credential_key() returns false for credential keys.
 	 */
 	public function test_is_not_credential_key_returns_false_for_credential_keys(): void {
 
@@ -1338,7 +1338,7 @@ class Rest_Api_Trait_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * is_not_credential_key() returns true for non-credential keys.
+	 * Tests that is_not_credential_key() returns true for non-credential keys.
 	 */
 	public function test_is_not_credential_key_returns_true_for_non_credential_keys(): void {
 

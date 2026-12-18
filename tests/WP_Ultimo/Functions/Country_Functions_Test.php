@@ -179,7 +179,7 @@ class Country_Functions_Test extends WP_UnitTestCase {
 	 * the English ordering of the source array.
 	 */
 	public function test_get_countries_sorted_by_translated_name(): void {
-		$filter = static function ($countries) {
+		$filter = static function ($countries) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return [
 				'BR' => 'برزیل',     // Brazil.
 				'US' => 'ایالات متحده', // United States.
@@ -202,7 +202,7 @@ class Country_Functions_Test extends WP_UnitTestCase {
 	 * Latin names sort by their natural letter, ignoring HTML entities.
 	 */
 	public function test_get_countries_sort_handles_html_entities(): void {
-		$filter = static function ($countries) {
+		$filter = static function ($countries) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return [
 				'AX' => '&Aring;land Islands',
 				'AL' => 'Albania',

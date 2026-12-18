@@ -148,7 +148,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * highlight_menu_slug is false.
+	 * Tests that highlight_menu_slug is false.
 	 */
 	public function test_highlight_menu_slug_is_false(): void {
 
@@ -160,7 +160,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * badge_count is 0.
+	 * Tests that badge_count is 0.
 	 */
 	public function test_badge_count_is_zero(): void {
 
@@ -172,7 +172,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * supported_panels contains admin_menu with manage_options.
+	 * Tests that supported_panels contains admin_menu with manage_options.
 	 */
 	public function test_supported_panels_contains_admin_menu(): void {
 
@@ -190,7 +190,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title() returns a non-empty string.
+	 * Tests that get_title() returns a non-empty string.
 	 */
 	public function test_get_title_returns_string(): void {
 
@@ -201,7 +201,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_title() contains 'Multisite' keyword.
+	 * Tests that get_title() contains 'Multisite' keyword.
 	 */
 	public function test_get_title_contains_multisite(): void {
 
@@ -209,7 +209,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_menu_title() returns a non-empty string.
+	 * Tests that get_menu_title() returns a non-empty string.
 	 */
 	public function test_get_menu_title_returns_string(): void {
 
@@ -263,7 +263,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_logo() returns a non-empty string (asset URL).
+	 * Tests that get_logo() returns a non-empty string (asset URL).
 	 */
 	public function test_get_logo_returns_string(): void {
 
@@ -274,7 +274,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_logo() references logo.webp.
+	 * Tests that get_logo() references logo.webp.
 	 */
 	public function test_get_logo_references_logo_webp(): void {
 
@@ -286,7 +286,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_sections() returns an array.
+	 * Tests that get_sections() returns an array.
 	 */
 	public function test_get_sections_returns_array(): void {
 
@@ -294,7 +294,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() is not empty.
+	 * Tests that get_sections() is not empty.
 	 */
 	public function test_get_sections_is_not_empty(): void {
 
@@ -302,7 +302,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() contains 'welcome' section.
+	 * Tests that get_sections() contains 'welcome' section.
 	 */
 	public function test_get_sections_contains_welcome(): void {
 
@@ -310,7 +310,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() contains 'configure' section.
+	 * Tests that get_sections() contains 'configure' section.
 	 */
 	public function test_get_sections_contains_configure(): void {
 
@@ -318,7 +318,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() contains 'install' section.
+	 * Tests that get_sections() contains 'install' section.
 	 */
 	public function test_get_sections_contains_install(): void {
 
@@ -326,7 +326,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() contains 'complete' section.
+	 * Tests that get_sections() contains 'complete' section.
 	 */
 	public function test_get_sections_contains_complete(): void {
 
@@ -414,7 +414,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_network_configuration_fields() returns an array.
+	 * Tests that get_network_configuration_fields() returns an array.
 	 */
 	public function test_get_network_configuration_fields_returns_array(): void {
 
@@ -422,7 +422,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_network_configuration_fields() is not empty.
+	 * Tests that get_network_configuration_fields() is not empty.
 	 */
 	public function test_get_network_configuration_fields_is_not_empty(): void {
 
@@ -430,7 +430,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_network_configuration_fields() contains subdomain_install field.
+	 * Tests that get_network_configuration_fields() contains subdomain_install field.
 	 */
 	public function test_get_network_configuration_fields_contains_subdomain_install(): void {
 
@@ -440,7 +440,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * subdomain_install field is a select type.
+	 * Tests that subdomain_install field is a select type.
 	 */
 	public function test_subdomain_install_field_is_select(): void {
 
@@ -450,7 +450,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * subdomain_install field has two options.
+	 * Tests that subdomain_install field has two options.
 	 */
 	public function test_subdomain_install_field_has_two_options(): void {
 
@@ -460,7 +460,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * subdomain_install field default is '1' (subdomain).
+	 * Tests that subdomain_install field default is '1' (subdomain).
 	 */
 	public function test_subdomain_install_field_default_is_subdomain(): void {
 
@@ -470,7 +470,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_network_configuration_fields() contains sitename field.
+	 * Tests that get_network_configuration_fields() contains sitename field.
 	 */
 	public function test_get_network_configuration_fields_contains_sitename(): void {
 
@@ -481,7 +481,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_network_configuration_fields() contains email field.
+	 * Tests that get_network_configuration_fields() contains email field.
 	 */
 	public function test_get_network_configuration_fields_contains_email(): void {
 
@@ -492,7 +492,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_network_configuration_fields() contains network_structure_header.
+	 * Tests that get_network_configuration_fields() contains network_structure_header.
 	 */
 	public function test_get_network_configuration_fields_contains_network_structure_header(): void {
 
@@ -503,7 +503,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_network_configuration_fields() contains backup_warning note.
+	 * Tests that get_network_configuration_fields() contains backup_warning note.
 	 */
 	public function test_get_network_configuration_fields_contains_backup_warning(): void {
 
@@ -514,7 +514,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * sitename field value defaults to blogname + ' Network'.
+	 * Tests that sitename field value defaults to blogname + ' Network'.
 	 */
 	public function test_sitename_field_value_contains_blogname(): void {
 
@@ -552,7 +552,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts() returns early when not on the multisite-setup screen.
+	 * Tests that register_scripts() returns early when not on the multisite-setup screen.
 	 *
 	 * We verify no scripts are enqueued when the current screen ID does not
 	 * match 'toplevel_page_wp-ultimo-multisite-setup'.
@@ -577,7 +577,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * setup_install() sends JSON error when user lacks manage_options.
+	 * Tests that setup_install() sends JSON error when user lacks manage_options.
 	 */
 	public function test_setup_install_sends_json_error_when_no_permission(): void {
 
@@ -591,7 +591,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * setup_install() returns early when installer step is not found.
+	 * Tests that setup_install() returns early when installer step is not found.
 	 */
 	public function test_setup_install_returns_early_when_installer_not_found(): void {
 
@@ -619,7 +619,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_configure() calls wp_die when user lacks manage_options.
+	 * Tests that handle_configure() calls wp_die when user lacks manage_options.
 	 */
 	public function test_handle_configure_dies_when_no_permission(): void {
 
@@ -631,7 +631,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_configure() stores transient and redirects when user has permission.
+	 * Tests that handle_configure() stores transient and redirects when user has permission.
 	 *
 	 * We test the transient storage side-effect; the redirect/exit is caught
 	 * by overriding wp_safe_redirect via a filter.
@@ -680,7 +680,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_configure() stores subdomain_install as false when value is '0'.
+	 * Tests that handle_configure() stores subdomain_install as false when value is '0'.
 	 */
 	public function test_handle_configure_stores_subdomain_install_false_when_zero(): void {
 
@@ -722,7 +722,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * section_welcome() runs without fatal error.
+	 * Tests that section_welcome() runs without fatal error.
 	 */
 	public function test_section_welcome_runs_without_error(): void {
 
@@ -738,7 +738,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * section_complete() outputs success markup when result=success.
+	 * Tests that section_complete() outputs success markup when result=success.
 	 */
 	public function test_section_complete_outputs_success_when_result_is_success(): void {
 
@@ -754,7 +754,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * section_complete() outputs manual instructions when result is not success and not multisite.
+	 * Tests that section_complete() outputs manual instructions when result is not success and not multisite.
 	 *
 	 * In the test environment, is_multisite() returns true (WP_TESTS_MULTISITE=1),
 	 * so the success branch is taken. We verify the method runs without error.
@@ -769,9 +769,9 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * section_complete() button uses visible WP button classes, not missing Tailwind ones.
+	 * Tests that section_complete() button uses visible WP button classes, not missing Tailwind ones.
 	 *
-	 * wu-bg-blue-600 is not compiled into framework.css and caused the button to be
+	 * The wu-bg-blue-600 is not compiled into framework.css and caused the button to be
 	 * rendered with white text on a transparent/white background (invisible). The fix
 	 * replaces it with standard WP 'button-primary' classes which are always styled.
 	 */
@@ -788,7 +788,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * section_complete() Continue button must point at the /network/ admin URL.
+	 * Tests that section_complete() Continue button must point at the /network/ admin URL.
 	 *
 	 * Regression: previously the button used wu_network_admin_url() which falls back
 	 * to admin_url() when is_multisite() returns false (e.g. when OPcache is still
@@ -825,7 +825,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * display_manual_instructions() outputs wp-config.php constants.
+	 * Tests that display_manual_instructions() outputs wp-config.php constants.
 	 */
 	public function test_display_manual_instructions_outputs_wp_config_constants(): void {
 
@@ -843,7 +843,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * display_manual_instructions() outputs DOMAIN_CURRENT_SITE constant.
+	 * Tests that display_manual_instructions() outputs DOMAIN_CURRENT_SITE constant.
 	 */
 	public function test_display_manual_instructions_outputs_domain_constant(): void {
 
@@ -859,7 +859,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * display_manual_instructions() outputs Step 1 heading.
+	 * Tests that display_manual_instructions() outputs Step 1 heading.
 	 */
 	public function test_display_manual_instructions_outputs_step_1_heading(): void {
 
@@ -875,9 +875,9 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * display_manual_instructions() refresh button uses WP button classes, not missing Tailwind ones.
+	 * Tests that display_manual_instructions() refresh button uses WP button classes, not missing Tailwind ones.
 	 *
-	 * wu-bg-green-600 is not compiled into framework.css, causing the "Refresh and
+	 * The wu-bg-green-600 is not compiled into framework.css, causing the "Refresh and
 	 * Check Again" button to be invisible (white text on transparent background).
 	 * The fix replaces it with standard WP 'button-primary' classes.
 	 */
@@ -901,7 +901,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_current_section() returns the first section key when no step param.
+	 * Tests that get_current_section() returns the first section key when no step param.
 	 */
 	public function test_get_current_section_returns_first_section_by_default(): void {
 
@@ -916,7 +916,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_current_section() returns the requested section when step param is set.
+	 * Tests that get_current_section() returns the requested section when step param is set.
 	 */
 	public function test_get_current_section_returns_requested_section(): void {
 
@@ -930,7 +930,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_section_link() returns a URL containing the section slug.
+	 * Tests that get_section_link() returns a URL containing the section slug.
 	 */
 	public function test_get_section_link_returns_url_with_section(): void {
 
@@ -940,7 +940,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_next_section_link() returns a URL for the next section.
+	 * Tests that get_next_section_link() returns a URL for the next section.
 	 */
 	public function test_get_next_section_link_returns_next_section(): void {
 
@@ -953,7 +953,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_first_section() returns the second section key (index 1).
+	 * Tests that get_first_section() returns the second section key (index 1).
 	 */
 	public function test_get_first_section_returns_second_key(): void {
 
@@ -966,7 +966,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels() returns an array with expected keys.
+	 * Tests that get_labels() returns an array with expected keys.
 	 */
 	public function test_get_labels_returns_array_with_expected_keys(): void {
 
@@ -978,7 +978,7 @@ class Multisite_Setup_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_classes() returns a non-empty string.
+	 * Tests that get_classes() returns a non-empty string.
 	 */
 	public function test_get_classes_returns_string(): void {
 

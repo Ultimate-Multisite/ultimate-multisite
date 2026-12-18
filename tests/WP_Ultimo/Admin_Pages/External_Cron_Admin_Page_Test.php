@@ -808,8 +808,7 @@ class External_Cron_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->ajax_toggle();
-		} catch (\WPAjaxDieContinueException $e) {
-			// Expected.
+		} catch (\WPAjaxDieContinueException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Expected.
 		}
 		$output = ob_get_clean();
 
@@ -838,8 +837,7 @@ class External_Cron_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->ajax_toggle();
-		} catch (\WPAjaxDieContinueException $e) {
-			// Expected.
+		} catch (\WPAjaxDieContinueException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Expected.
 		}
 		ob_get_clean();
 
@@ -884,8 +882,7 @@ class External_Cron_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->ajax_sync();
-		} catch (\WPAjaxDieContinueException $e) {
-			// Expected.
+		} catch (\WPAjaxDieContinueException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Expected.
 		}
 		ob_get_clean();
 
@@ -1064,8 +1061,7 @@ class External_Cron_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->output();
-		} catch (\Throwable $e) {
-			// Template may not exist in test env — acceptable.
+		} catch (\Throwable $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Template may not exist in test env — acceptable.
 		}
 		ob_get_clean();
 

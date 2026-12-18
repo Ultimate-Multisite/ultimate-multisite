@@ -1,4 +1,16 @@
-<?php defined('ABSPATH') || exit; ?>
+<?php
+/**
+ * Event log ASCII badge view
+ *
+ * ASCII badge used as the default content of the log viewer when no log file exists.
+ *
+ * @package WP_Ultimo
+ * @subpackage Views
+ * @since n.e.x.t
+ */
+
+defined('ABSPATH') || exit;
+?>
 No log file found.
 
 MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM

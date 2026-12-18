@@ -868,7 +868,7 @@ class Country_Test extends \WP_UnitTestCase {
 	 */
 	public function test_administrative_division_name_filter(): void {
 
-		add_filter('wu_country_get_administrative_division_name', function ($name) {
+		add_filter('wu_country_get_administrative_division_name', function ($name) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return 'custom division';
 		});
 
@@ -887,7 +887,7 @@ class Country_Test extends \WP_UnitTestCase {
 	 */
 	public function test_municipality_name_filter(): void {
 
-		add_filter('wu_country_get_municipality_name', function ($name) {
+		add_filter('wu_country_get_municipality_name', function ($name) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return 'town';
 		});
 

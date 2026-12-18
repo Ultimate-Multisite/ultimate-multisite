@@ -34,6 +34,24 @@ class Network_Exporter_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a wp_delete_file filter cannot keep temporary site data on disk.
+	 */
+	public function test_delete_directory_ignores_wp_delete_file_filter(): void {
+
+		$dir = trailingslashit(get_temp_dir()) . 'wu-export-cleanup-' . wp_generate_password(8, false);
+
+		mkdir($dir);
+		file_put_contents($dir . '/dump.sql', 'data');
+
+		add_filter('wp_delete_file', '__return_empty_string');
+
+		$method = new \ReflectionMethod(Network_Exporter::class, 'delete_directory');
+		$method->invoke(Network_Exporter::get_instance(), $dir);
+
+		$this->assertDirectoryDoesNotExist($dir);
+	}
+
+	/**
 	 * Test singleton returns correct instance.
 	 */
 	public function test_singleton_returns_correct_instance(): void {
