@@ -606,7 +606,15 @@ class Checkout {
 				 * @param \WP_Error $validation The validation errors.
 				 * @param Checkout  $checkout   The checkout instance.
 				 */
-				do_action('wu_checkout_step_validation_failed', $validation, $this);
+				try {
+					do_action('wu_checkout_step_validation_failed', $validation, $this);
+				} catch (\Throwable $e) {
+					/*
+					 * A listener must not prevent the visitor from seeing the
+					 * original validation errors.
+					 */
+					wu_maybe_log_error($e);
+				}
 
 				wp_send_json_error($validation);
 			}
@@ -617,7 +625,15 @@ class Checkout {
 			 * @since n.e.x.t
 			 * @param Checkout $checkout The checkout instance.
 			 */
-			do_action('wu_checkout_step_validated', $this);
+			try {
+				do_action('wu_checkout_step_validated', $this);
+			} catch (\Throwable $e) {
+				/*
+				 * A listener must not block persisting the validated step or
+				 * advancing the visitor to the next step.
+				 */
+				wu_maybe_log_error($e);
+			}
 
 			/*
 			 * Persist the validated step immediately. The front-end still performs a
