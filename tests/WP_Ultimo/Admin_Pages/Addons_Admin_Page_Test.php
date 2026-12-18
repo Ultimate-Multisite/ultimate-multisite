@@ -797,7 +797,7 @@ class Addons_Admin_Page_Test extends WP_UnitTestCase {
 	/**
 	 * Install AJAX die handler so wp_send_json_* doesn't kill PHPUnit.
 	 *
-	 * wp_send_json_* calls wp_die(), which in AJAX context uses wp_die_ajax_handler.
+	 * The wp_send_json_* calls wp_die(), which in AJAX context uses wp_die_ajax_handler.
 	 * We install a handler that throws WPAjaxDieContinueException instead.
 	 *
 	 * @return callable The handler filter callback (pass to remove_ajax_die_handler).
@@ -834,7 +834,7 @@ class Addons_Admin_Page_Test extends WP_UnitTestCase {
 	/**
 	 * Test install_addon sends JSON error when user lacks permission.
 	 *
-	 * wp_send_json_error calls wp_die() in AJAX context. We install a custom
+	 * The wp_send_json_error calls wp_die() in AJAX context. We install a custom
 	 * wp_die_ajax_handler that throws WPAjaxDieContinueException so PHPUnit
 	 * is not killed by the underlying die() call.
 	 */

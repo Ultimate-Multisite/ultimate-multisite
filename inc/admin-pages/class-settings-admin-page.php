@@ -541,7 +541,8 @@ class Settings_Admin_Page extends Wizard_Admin_Page {
 				if (is_array($value)) {
 					$filtered_data[ $field ] = wu_clean($value);
 				} elseif ( ! empty($field_data['allow_html'])) {
-					$filtered_data[ $field ] = sanitize_post_field('post_content', $value, $this->get_id(), 'db');
+					// $value is already unslashed; wp_kses_post() adds no slashes (the 'db' filters did).
+					$filtered_data[ $field ] = wp_kses_post($value);
 				} else {
 					$filtered_data[ $field ] = sanitize_text_field($value);
 				}
@@ -621,7 +622,8 @@ class Settings_Admin_Page extends Wizard_Admin_Page {
 					'style'        => '',
 					'data-on-load' => 'remove_block_ui',
 					'data-wu-app'  => str_replace('-', '_', $section_slug),
-					'data-state'   => wp_json_encode(wu_array_map_keys('wu_replace_dashes', Settings::get_instance()->get_all_with_defaults(true))),
+					// Hex-encode &, <, >, ' and " so esc_attr() (no double-encoding of entities) cannot corrupt the JSON.
+					'data-state'   => wp_json_encode(wu_array_map_keys('wu_replace_dashes', Settings::get_instance()->get_all_with_defaults(true)), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT),
 				],
 			]
 		);

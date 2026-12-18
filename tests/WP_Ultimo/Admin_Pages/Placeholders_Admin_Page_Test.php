@@ -102,7 +102,7 @@ class Placeholders_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns Edit Template Placeholders.
+	 * Tests that get_title returns Edit Template Placeholders.
 	 */
 	public function test_get_title(): void {
 
@@ -117,7 +117,7 @@ class Placeholders_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns Edit Template Placeholders.
+	 * Tests that get_menu_title returns Edit Template Placeholders.
 	 */
 	public function test_get_menu_title(): void {
 
@@ -132,7 +132,7 @@ class Placeholders_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_submenu_title returns Edit Template Placeholders.
+	 * Tests that get_submenu_title returns Edit Template Placeholders.
 	 */
 	public function test_get_submenu_title(): void {
 
@@ -147,7 +147,7 @@ class Placeholders_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output triggers wu_load_edit_placeholders_list_page action.
+	 * Tests that output triggers wu_load_edit_placeholders_list_page action.
 	 */
 	public function test_output_triggers_load_action(): void {
 
@@ -169,7 +169,7 @@ class Placeholders_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * output renders template.
+	 * Tests that output renders template.
 	 */
 	public function test_output_renders_template(): void {
 
@@ -185,7 +185,7 @@ class Placeholders_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts does not throw.
+	 * Tests that register_scripts does not throw.
 	 */
 	public function test_register_scripts_does_not_throw(): void {
 
@@ -195,7 +195,7 @@ class Placeholders_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts registers wu-edit-placeholders script.
+	 * Tests that register_scripts registers wu-edit-placeholders script.
 	 */
 	public function test_register_scripts_registers_edit_placeholders(): void {
 
@@ -205,7 +205,7 @@ class Placeholders_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts enqueues wu-edit-placeholders script.
+	 * Tests that register_scripts enqueues wu-edit-placeholders script.
 	 */
 	public function test_register_scripts_enqueues_edit_placeholders(): void {
 
