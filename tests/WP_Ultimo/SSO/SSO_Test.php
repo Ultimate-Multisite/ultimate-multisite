@@ -1906,4 +1906,149 @@ class SSO_Test extends \WP_UnitTestCase {
 
 		$this->assertContains('https://existing.com', $origins);
 	}
+
+	// ------------------------------------------------------------------
+	// Non-members on network subdomain sites.
+	// ------------------------------------------------------------------
+
+	/**
+	 * Create a customer site on a network subdomain and allow redirects to it.
+	 *
+	 * @return array{0: int, 1: string} Blog ID and host.
+	 */
+	private function create_subdomain_site(string $label): array {
+		global $current_site;
+
+		$host    = $label . '.' . $current_site->domain;
+		$blog_id = self::factory()->blog->create(
+			[
+				'domain' => $host,
+				'path'   => '/',
+			]
+		);
+
+		add_filter(
+			'allowed_redirect_hosts',
+			static function ($hosts) use ($host) {
+				$hosts[] = $host;
+				return $hosts;
+			}
+		);
+
+		return [$blog_id, $host];
+	}
+
+	/**
+	 * Run the SSO server for a logged-in user, with a broker on a customer site.
+	 *
+	 * @return array{0: string, 1: int} Redirect URL and status.
+	 */
+	private function run_server_for_broker_on(string $host): array {
+		global $current_site;
+
+		$return_url = 'https://' . $host . '/sso?return_url=' . rawurlencode('https://' . $host . '/');
+
+		return $this->run_as_request(
+			$current_site->domain,
+			'/sso-grant?return_url=' . rawurlencode($return_url),
+			['return_url' => $return_url],
+			static function (SSO $sso) {
+				$sso->handle_server('redirect');
+			}
+		);
+	}
+
+	/**
+	 * A logged-in user who does not belong to a customer's site is denied like
+	 * an anonymous visitor, not signed in to it.
+	 *
+	 * A signed-in non-member used to get a session on the other customer's
+	 * subdomain site. A site gated on membership (a private preview) sent them
+	 * straight back to the SSO broker, which signed them in again: too many
+	 * redirects. The denial sets the denial cookie on the site, which ends it.
+	 */
+	public function test_server_denies_logged_in_non_member_on_network_subdomain_site(): void {
+		[$own_blog_id]  = $this->create_subdomain_site('own-site');
+		[, $other_host] = $this->create_subdomain_site('other-site');
+
+		$user_id = self::factory()->user->create();
+		add_user_to_blog($own_blog_id, $user_id, 'administrator');
+		wp_set_current_user($user_id);
+
+		[$redirect_url, $status] = $this->run_server_for_broker_on($other_host);
+
+		$this->assertSame(303, $status);
+		$this->assertSame($other_host, wp_parse_url($redirect_url, PHP_URL_HOST));
+		$this->assertStringContainsString('sso_verify=invalid', $redirect_url);
+		$this->assertStringNotContainsString('wu_sso_token=', $redirect_url);
+	}
+
+	/**
+	 * Members of the site, and network admins, are still signed in to it.
+	 */
+	public function test_server_signs_members_and_network_admins_in_to_network_subdomain_site(): void {
+		[$blog_id, $host] = $this->create_subdomain_site('member-site');
+
+		$member_id = self::factory()->user->create();
+		add_user_to_blog($blog_id, $member_id, 'subscriber');
+
+		$admin_id = self::factory()->user->create();
+		grant_super_admin($admin_id);
+
+		try {
+			foreach ([$member_id, $admin_id] as $user_id) {
+				wp_set_current_user($user_id);
+
+				[$redirect_url] = $this->run_server_for_broker_on($host);
+
+				$this->assertStringContainsString('wu_sso_token=', $redirect_url, "User {$user_id} should get a token.");
+				$this->assertStringNotContainsString('sso_verify=invalid', $redirect_url);
+			}
+		} finally {
+			revoke_super_admin($admin_id);
+		}
+	}
+
+	/**
+	 * A token minted before the policy applied cannot sign a non-member in
+	 * on a network subdomain site either.
+	 */
+	public function test_token_redemption_rejects_non_member_on_network_subdomain_site(): void {
+		[, $host] = $this->create_subdomain_site('redeem-site');
+
+		$user_id = self::factory()->user->create();
+		$sso     = SSO::get_instance();
+
+		$generate = new \ReflectionMethod($sso, 'generate_sso_token');
+		$generate->setAccessible(true);
+
+		$validate = new \ReflectionMethod($sso, 'validate_sso_token');
+		$validate->setAccessible(true);
+
+		$home_url = static function () use ($host) {
+			return 'https://' . $host;
+		};
+
+		add_filter('home_url', $home_url);
+
+		try {
+			$result = $validate->invoke($sso, $generate->invoke($sso, $user_id, 'https://' . $host . '/'));
+		} finally {
+			remove_filter('home_url', $home_url);
+		}
+
+		$this->assertWPError($result);
+		$this->assertSame('user_not_allowed', $result->get_error_code());
+	}
+
+	/**
+	 * The main site is the account hub: every user may be signed in to it.
+	 */
+	public function test_cookie_less_token_still_allowed_for_any_user_on_main_site_host(): void {
+		global $current_site;
+
+		$user_id = self::factory()->user->create();
+
+		$this->assertTrue(SSO::get_instance()->can_use_cookie_less_sso_token($user_id, $current_site->domain));
+	}
 }

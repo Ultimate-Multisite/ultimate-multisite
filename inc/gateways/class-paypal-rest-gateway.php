@@ -29,6 +29,15 @@ defined('ABSPATH') || exit;
 class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 
 	/**
+	 * Payment meta set once the return-URL confirmation has applied the
+	 * payment's membership transition, so reloads don't apply it again.
+	 *
+	 * @since n.e.x.t
+	 * @var string
+	 */
+	const CONFIRMED_PERIOD_META = 'wu_paypal_confirmed_period';
+
+	/**
 	 * Holds the ID of this gateway.
 	 *
 	 * @since 2.0.0
@@ -1241,6 +1250,66 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	}
 
 	/**
+	 * Whether the membership is still awaiting its first (checkout) payment.
+	 *
+	 * Checkout already sets the first period's expiration date, so the first
+	 * payment must activate the membership without extending that period.
+	 * Mirrored in PayPal_Webhook_Handler::is_initial_membership_payment().
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 * @return bool
+	 */
+	private function is_initial_membership_payment($membership): bool {
+
+		if (0 !== (int) $membership->get_times_billed()) {
+			return false;
+		}
+
+		// The ACTIVATED webhook may have activated it (without renewing) before the customer returned.
+		return Membership_Status::PENDING === $membership->get_status()
+			|| (Membership_Status::ACTIVE === $membership->get_status() && $membership->get_meta(PayPal_Webhook_Handler::INITIAL_ACTIVATION_META));
+	}
+
+	/**
+	 * Activate, reactivate or renew a membership after a subscription payment.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership         The membership.
+	 * @param bool                         $is_initial_payment Whether this is the checkout's first payment.
+	 * @return bool|\WP_Error True on success.
+	 */
+	private function transition_membership_after_subscription_payment($membership, bool $is_initial_payment) {
+
+		if ($is_initial_payment) {
+			/*
+			 * Activate the period checkout already set up. Calling renew() here
+			 * would add an extra billing period on top of it.
+			 */
+			$membership->set_status(Membership_Status::ACTIVE);
+
+			return $membership->save();
+		}
+
+		/*
+		 * Use reactivate() when the membership is currently cancelled or expired
+		 * so that wu_membership_pre_reactivate / wu_membership_post_reactivate
+		 * hooks fire and cancellation metadata is cleared correctly.
+		 *
+		 * Pass true to preserve auto-renew.
+		 *
+		 * @since 2.5.0
+		 */
+		if (in_array($membership->get_status(), [Membership_Status::CANCELLED, Membership_Status::EXPIRED], true)) {
+			return $membership->reactivate(true);
+		}
+
+		return $membership->renew(true);
+	}
+
+	/**
 	 * Confirm a subscription after PayPal approval.
 	 *
 	 * @since 2.0.0
@@ -1280,32 +1349,36 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 			$membership->set_gateway_customer_id($subscription['subscriber']['payer_id'] ?? '');
 			$membership->set_auto_renew(true);
 
-			// Handle based on status
-			if ('ACTIVE' === $subscription['status']) {
-				// Payment already processed
-				$payment->set_status(Payment_Status::COMPLETED);
-			} else {
-				// First payment being processed — activate membership immediately so the
-				// site is created now. Payment will be confirmed via PAYMENT.SALE.COMPLETED webhook.
-				$payment->set_status(Payment_Status::PENDING);
+			/*
+			 * The checkout payment is the idempotency key for this confirmation.
+			 * If it is already completed (the PAYMENT.SALE.COMPLETED webhook got
+			 * here first) or a previous confirmation already granted its period
+			 * (the customer reloaded the return URL), do not transition again.
+			 */
+			$period_granted = Payment_Status::COMPLETED === $payment->get_status()
+				|| (bool) $payment->get_meta(self::CONFIRMED_PERIOD_META);
+
+			$is_initial_payment = ! $period_granted && $this->is_initial_membership_payment($membership);
+
+			if (Payment_Status::COMPLETED !== $payment->get_status()) {
+				if ('ACTIVE' === $subscription['status']) {
+					// Payment already processed
+					$payment->set_status(Payment_Status::COMPLETED);
+					$membership->add_to_times_billed(1);
+					$membership->delete_meta(PayPal_Webhook_Handler::INITIAL_ACTIVATION_META);
+				} else {
+					// First payment being processed — activate membership immediately so the
+					// site is created now. Payment will be confirmed via PAYMENT.SALE.COMPLETED webhook.
+					$payment->set_status(Payment_Status::PENDING);
+				}
 			}
 
-			/*
-			 * Use reactivate() when the membership is currently cancelled or expired
-			 * so that wu_membership_pre_reactivate / wu_membership_post_reactivate
-			 * hooks fire and cancellation metadata is cleared correctly.
-			 *
-			 * Pass true to preserve auto-renew (set on line 1281).
-			 * Gate the success redirect on a successful transition.
-			 *
-			 * @since 2.5.0
-			 */
-			$inactive_statuses = [Membership_Status::CANCELLED, Membership_Status::EXPIRED];
+			$result = $period_granted
+				? $membership->save()
+				: $this->transition_membership_after_subscription_payment($membership, $is_initial_payment);
 
-			if (in_array($membership->get_status(), $inactive_statuses, true)) {
-				$result = $membership->reactivate(true);
-			} else {
-				$result = $membership->renew(true);
+			if (true === $result && ! $period_granted) {
+				$payment->update_meta(self::CONFIRMED_PERIOD_META, 1);
 			}
 
 			if (true !== $result) {
@@ -2369,6 +2442,24 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 
 		$result = $this->api_request('/v1/notifications/webhooks', $webhook_data);
 
+		if (is_wp_error($result) && $this->is_webhook_url_already_exists_error($result)) {
+			/*
+			 * PayPal already has a webhook registered for this URL (e.g. created
+			 * by an earlier connection, or the local ID was lost). Adopt it
+			 * instead of failing, otherwise every incoming event fails signature
+			 * verification because no webhook ID is stored locally.
+			 */
+			$existing_id = $this->find_webhook_id_by_url($webhook_url);
+
+			if ($existing_id) {
+				wu_save_setting("paypal_rest_{$mode_prefix}_webhook_id", $existing_id);
+
+				$this->log(sprintf('Webhook already registered in PayPal, adopted existing ID: %s', $existing_id));
+
+				return true;
+			}
+		}
+
 		if (is_wp_error($result)) {
 			$this->log(sprintf('Failed to create webhook: %s', $result->get_error_message()), LogLevel::ERROR);
 			return $result;
@@ -2385,6 +2476,52 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 		$this->log(sprintf('Webhook created successfully: %s', $result['id']));
 
 		return true;
+	}
+
+	/**
+	 * Check whether a PayPal API error is WEBHOOK_URL_ALREADY_EXISTS.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Error $error The API error.
+	 * @return bool
+	 */
+	private function is_webhook_url_already_exists_error(\WP_Error $error): bool {
+
+		$data = $error->get_error_data();
+
+		$name = is_array($data) && isset($data['response']['name']) ? (string) $data['response']['name'] : '';
+
+		return 'WEBHOOK_URL_ALREADY_EXISTS' === $name;
+	}
+
+	/**
+	 * Find the ID of the webhook registered in PayPal for a given URL.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $webhook_url The webhook listener URL.
+	 * @return string The webhook ID, or an empty string when not found.
+	 */
+	private function find_webhook_id_by_url(string $webhook_url): string {
+
+		$list = $this->api_request('/v1/notifications/webhooks', [], 'GET');
+
+		if (is_wp_error($list) || empty($list['webhooks']) || ! is_array($list['webhooks'])) {
+			$this->log('Could not list PayPal webhooks to adopt the existing webhook ID', LogLevel::ERROR);
+
+			return '';
+		}
+
+		$normalize = static fn($url) => untrailingslashit(strtolower((string) $url));
+
+		foreach ($list['webhooks'] as $webhook) {
+			if (! empty($webhook['id']) && $normalize($webhook['url'] ?? '') === $normalize($webhook_url)) {
+				return (string) $webhook['id'];
+			}
+		}
+
+		return '';
 	}
 
 	/**
