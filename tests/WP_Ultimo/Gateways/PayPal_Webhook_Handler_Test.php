@@ -527,6 +527,80 @@ class PayPal_Webhook_Handler_Test extends WP_UnitTestCase {
 		$this->assertSame(Membership_Status::ACTIVE, $membership->get_status());
 		$this->assertSame($expiration, $membership->get_date_expiration());
 		$this->assertNotEmpty($membership->get_meta(PayPal_Webhook_Handler::INITIAL_ACTIVATION_META));
+		$this->assertTrue($membership->should_auto_renew());
+	}
+
+	/**
+	 * A reactivation sale arriving before the return-URL confirmation reactivates the membership once.
+	 */
+	public function test_first_sale_before_confirmation_reactivates_expired_membership(): void {
+
+		[$membership, $payment] = $this->create_checkout_membership('ppreactivate', Payment_Status::PENDING, Membership_Status::EXPIRED, 3);
+
+		$method = (new \ReflectionClass($this->handler))->getMethod('handle_payment_completed');
+
+		$method->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-REACTIVATE',
+				'billing_agreement_id' => 'I-ppreactivate',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+		$payment    = wu_get_payment($payment->get_id());
+
+		$this->assertSame(Membership_Status::ACTIVE, $membership->get_status());
+		$this->assertSame(Payment_Status::COMPLETED, $payment->get_status());
+		$this->assertNotEmpty($payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META));
+		$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+	}
+
+	/**
+	 * A confirmed new checkout is linked even when the membership has earlier PayPal sales.
+	 */
+	public function test_first_sale_links_confirmed_checkout_despite_earlier_sales(): void {
+
+		[$membership, $payment, $expiration] = $this->create_checkout_membership('ppreturning', Payment_Status::COMPLETED, Membership_Status::ACTIVE, 4);
+
+		$payment->update_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META, 1);
+
+		wu_create_payment(
+			[
+				'customer_id'        => $membership->get_customer_id(),
+				'membership_id'      => $membership->get_id(),
+				'gateway'            => 'paypal-rest',
+				'gateway_payment_id' => 'SALE-OLD',
+				'currency'           => 'USD',
+				'subtotal'           => 24.95,
+				'total'              => 24.95,
+				'status'             => Payment_Status::COMPLETED,
+			]
+		);
+
+		(new \ReflectionClass($this->handler))->getMethod('handle_payment_completed')->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-NEW',
+				'billing_agreement_id' => 'I-ppreturning',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertSame($payment->get_id(), wu_get_payment_by('gateway_payment_id', 'SALE-NEW')->get_id());
+		$this->assertCount(2, wu_get_payments(['membership_id' => $membership->get_id()]));
+		$this->assertSame($expiration, $membership->get_date_expiration());
 	}
 
 	/**

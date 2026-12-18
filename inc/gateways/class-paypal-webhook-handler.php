@@ -341,17 +341,11 @@ class PayPal_Webhook_Handler {
 		 * recognise the membership as still awaiting its first payment.
 		 */
 		if ($this->is_initial_membership_payment($membership)) {
-			$membership->set_status(Membership_Status::ACTIVE);
-
-			$saved = $membership->save();
-
-			if (true !== $saved) {
+			if (true !== $this->activate_initial_membership($membership)) {
 				$this->log(sprintf('Membership %d activation via webhook failed', $membership->get_id()), LogLevel::ERROR);
 
 				return;
 			}
-
-			$membership->update_meta(self::INITIAL_ACTIVATION_META, 1);
 
 			$this->log(sprintf('Membership %d activated via webhook (first period)', $membership->get_id()));
 
@@ -529,31 +523,37 @@ class PayPal_Webhook_Handler {
 
 		/*
 		 * The first sale of a subscription pays for the checkout payment
-		 * (its ID is the first part of custom_id). That payment may still be
-		 * pending, or already completed by the checkout confirmation without a
-		 * sale ID. Either way, link it instead of recording a second payment,
-		 * and never extend the period for it: checkout set the first period
-		 * and the confirmation already handled any renewal/reactivation.
+		 * (its ID is the first part of custom_id). Link it instead of recording
+		 * a second payment. The checkout payment's membership transition is
+		 * applied exactly once: by the return-URL confirmation (which marks the
+		 * payment) or, if the customer has not returned yet, here.
 		 */
 		$checkout_payment = $this->get_unlinked_checkout_payment($custom_id, $membership);
 
 		if ($checkout_payment) {
 			$was_pending = Payment_Status::COMPLETED !== $checkout_payment->get_status();
 
+			if ($was_pending && ! $checkout_payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META)) {
+				$result = $this->transition_membership_for_checkout_payment($membership);
+
+				if (true !== $result) {
+					$message = is_wp_error($result) ? $result->get_error_message() : 'Unknown membership transition error';
+
+					// Leave the payment pending and unlinked so the confirmation can still recover it.
+					$this->log(sprintf('Membership %d transition for sale %s failed: %s', $membership->get_id(), $sale_id, $message), LogLevel::ERROR);
+
+					return;
+				}
+
+				$checkout_payment->update_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META, 1);
+			}
+
 			$checkout_payment->set_gateway_payment_id($sale_id);
 			$checkout_payment->set_status(Payment_Status::COMPLETED);
 			$checkout_payment->save();
 
 			if ($was_pending) {
-				$is_initial = $this->is_initial_membership_payment($membership);
-
 				$membership->add_to_times_billed(1);
-
-				// The customer never returned from PayPal: activate the first period now.
-				if ($is_initial) {
-					$membership->set_status(Membership_Status::ACTIVE);
-				}
-
 				$membership->save();
 				$membership->delete_meta(self::INITIAL_ACTIVATION_META);
 			}
@@ -647,9 +647,8 @@ class PayPal_Webhook_Handler {
 
 		/*
 		 * A completed checkout payment only matches the subscription's first
-		 * sale. Older installs left it unlinked forever, so ignore it once any
-		 * sale has been recorded for the membership, or once it is older than
-		 * PayPal's webhook retry window; later sales are genuine renewals.
+		 * sale, so ignore it once it is older than PayPal's webhook retry
+		 * window; later sales are genuine renewals.
 		 */
 		$created = strtotime((string) $payment->get_date_created());
 
@@ -657,6 +656,15 @@ class PayPal_Webhook_Handler {
 			return null;
 		}
 
+		// Completed by this version's confirmation: it is this subscription's checkout payment.
+		if ($payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META)) {
+			return $payment;
+		}
+
+		/*
+		 * Unmarked (older installs left it unlinked forever): only adopt it
+		 * while no sale has been recorded for the membership.
+		 */
 		$payments = wu_get_payments(
 			[
 				'membership_id' => $membership->get_id(),
@@ -691,6 +699,50 @@ class PayPal_Webhook_Handler {
 
 		return Membership_Status::PENDING === $membership->get_status()
 			|| (Membership_Status::ACTIVE === $membership->get_status() && $membership->get_meta(self::INITIAL_ACTIVATION_META));
+	}
+
+	/**
+	 * Activate a membership's first period (set at checkout) without renewing it.
+	 *
+	 * The marker is written before the status save so a concurrent return-URL
+	 * confirmation that already sees ACTIVE still treats it as initial.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 * @return bool|\WP_Error True on success.
+	 */
+	protected function activate_initial_membership($membership) {
+
+		$membership->update_meta(self::INITIAL_ACTIVATION_META, 1);
+
+		$membership->set_status(Membership_Status::ACTIVE);
+		$membership->set_auto_renew(true);
+
+		return $membership->save();
+	}
+
+	/**
+	 * Apply a checkout payment's membership transition when the sale arrives before confirmation.
+	 *
+	 * Mirrors PayPal_REST_Gateway::transition_membership_after_subscription_payment().
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 * @return bool|\WP_Error True on success.
+	 */
+	protected function transition_membership_for_checkout_payment($membership) {
+
+		if ($this->is_initial_membership_payment($membership)) {
+			return $this->activate_initial_membership($membership);
+		}
+
+		if (in_array($membership->get_status(), [Membership_Status::CANCELLED, Membership_Status::EXPIRED], true)) {
+			return $membership->reactivate(true);
+		}
+
+		return $membership->renew(true);
 	}
 
 	/**
