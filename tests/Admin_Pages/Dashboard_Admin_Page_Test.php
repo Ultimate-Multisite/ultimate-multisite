@@ -600,7 +600,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 		$filter_called = false;
 		add_filter(
 			'wu_dashboard_revenue_amount',
-			function ($amount, $currency) use (&$filter_called) {
+			function ($amount, $currency) use (&$filter_called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$filter_called = true;
 				return $amount;
 			},

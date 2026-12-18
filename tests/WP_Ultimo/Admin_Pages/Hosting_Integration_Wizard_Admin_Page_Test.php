@@ -784,7 +784,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 		// Intercept wp_safe_redirect() before it calls header() (which fails after output).
 		add_filter(
 			'wp_redirect',
-			function ($location) {
+			function ($location) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				return false; // Prevent actual header() call.
 			}
 		);
@@ -868,8 +868,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$page->page_loaded();
-		} catch (\WPDieException $e) {
-			// Redirect from process_save() is acceptable.
+		} catch (\WPDieException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Redirect from process_save() is acceptable.
 		}
 
 		$ref = new \ReflectionProperty(Hosting_Integration_Wizard_Admin_Page::class, 'integration');

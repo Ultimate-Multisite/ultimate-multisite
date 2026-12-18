@@ -762,8 +762,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// wp_safe_redirect throws or calls exit — catch to inspect saved value.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- wp_safe_redirect throws or calls exit — catch to inspect saved value.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -785,8 +784,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -807,8 +805,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -829,8 +826,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -851,8 +847,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -873,8 +868,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -895,8 +889,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -917,8 +910,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -939,8 +931,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -961,8 +952,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -983,8 +973,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1005,8 +994,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1027,8 +1015,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1049,8 +1036,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1071,8 +1057,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1093,8 +1078,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1115,8 +1099,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1137,8 +1120,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1159,8 +1141,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1181,8 +1162,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1203,8 +1183,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');
@@ -1227,8 +1206,7 @@ class Email_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$this->page->handle_save();
-		} catch (\Exception $e) {
-			// Swallow redirect/exit.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Swallow redirect/exit.
 		}
 
 		$saved = get_network_option(null, 'wp-ultimo_email_template');

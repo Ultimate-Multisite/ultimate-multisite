@@ -29,7 +29,7 @@ class WU_Settings {
 	 * @param bool $filters Deprecated argument.
 	 * @return array
 	 */
-	public static function get_sections($filters = true) {
+	public static function get_sections($filters = true) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(__METHOD__, '2.0.0', 'WP_Ultimo()->settings->get_sections()');
 
@@ -111,7 +111,7 @@ class WU_Settings {
 	 * @param  null   $fallback Deprecated argument.
 	 * @return string
 	 */
-	public static function get_logo($size = 'full', $logo = null, $setting_name = null, $fallback = null) {
+	public static function get_logo($size = 'full', $logo = null, $setting_name = null, $fallback = null) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(__METHOD__, '2.0.0', 'wu_get_network_logo()');
 
@@ -303,7 +303,7 @@ class WU_Mail {
 	 * @param  array  $attachments Attachments.
 	 * @return void
 	 */
-	public function send_template($slug, $to, $shortcodes, $attachments = []): void {
+	public function send_template($slug, $to, $shortcodes, $attachments = []): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(__METHOD__, '2.0.0');
 	}
@@ -317,7 +317,7 @@ class WU_Mail {
 	 * @param  string $args Array with the arguments.
 	 * @return void
 	 */
-	public function register_template($slug, $args): void {
+	public function register_template($slug, $args): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(__METHOD__, '2.0.0');
 	}
@@ -437,7 +437,7 @@ class WU_Help_Pointers {
 	 * @since 2.0.0
 	 * @param array $pntrs The pointers to add.
 	 */
-	public function __construct($pntrs = []) {
+	public function __construct($pntrs = []) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(self::class, '2.0.0');
 	}
@@ -474,7 +474,7 @@ class WU_Util {
 	 * @param null $after_suffix Deprecated argument.
 	 * @return string
 	 */
-	public static function format_megabytes($size, $after_suffix = null) {
+	public static function format_megabytes($size, $after_suffix = null) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(__METHOD__, '2.0.0', 'size_format()');
 
@@ -542,7 +542,7 @@ class WU_Util {
 	 * @param boolean $arguments Deprecated argument.
 	 * @return void
 	 */
-	public static function display_alert($title, $message, $type = 'success', $arguments = false): void {
+	public static function display_alert($title, $message, $type = 'success', $arguments = false): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(__METHOD__, '2.0.0');
 	}
@@ -595,7 +595,7 @@ class WU_Util {
 	 * @param string|array $callback Deprecated argument.
 	 * @return array
 	 */
-	public static function array_filter_key(array $array, $callback) {
+	public static function array_filter_key(array $array, $callback) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(__METHOD__, '2.0.0');
 
@@ -1067,7 +1067,7 @@ class WU_Site_Hooks {
 	 * @param bool $include_wp If we want to include a default WordPress site.
 	 * @return array Array containing all the available templates.
 	 */
-	public static function get_available_templates($include_wp = true) {
+	public static function get_available_templates($include_wp = true) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 		_deprecated_function(self::class, '2.0.0');
 
@@ -1352,7 +1352,7 @@ function wu_get_active_gateway() {
  * @param int     $interval Deprecated Argument.
  * @param boolean $extended Deprecated Argument.
  */
-function wu_get_interval_string($price = null, $interval = null, $extended = null): string {
+function wu_get_interval_string($price = null, $interval = null, $extended = null): string { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Deprecated stub keeps its original signature for backward compatibility.
 
 	_deprecated_function(__FUNCTION__, '2.0.0', '\WP_Ultimo\Models\Product::get_price_description()');
 

@@ -108,7 +108,7 @@ foreach ([1, 3, 12] as $type) {
 
 	<?php
 	$button_attrubutes = apply_filters('wu_plan_select_button_attributes', '', $plan, $current_plan);
-	$button_label      = null != $current_plan && $plan->get_id() == $current_plan->id ? __('This is your current plan', 'ultimate-multisite') : __('Select Plan', 'ultimate-multisite');
+	$button_label      = is_object($current_plan) && (int) $plan->get_id() === (int) $current_plan->id ? __('This is your current plan', 'ultimate-multisite') : __('Select Plan', 'ultimate-multisite');
 	$button_label      = apply_filters('wu_plan_select_button_label', $button_label, $plan, $current_plan);
 	?>
 
