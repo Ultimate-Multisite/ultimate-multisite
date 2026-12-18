@@ -576,7 +576,8 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 
 		foreach ($this->get_data() as $type) {
 			foreach ($type as $item) {
-				echo esc_html($item['title'] . ': ' . $item['value'] . PHP_EOL);
+				// Plain-text download: HTML entities would corrupt translated titles (e.g. apostrophes).
+				echo wp_strip_all_tags($item['title'] . ': ' . $item['value']) . PHP_EOL; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- text/plain attachment, not HTML.
 			}
 		}
 		die;
