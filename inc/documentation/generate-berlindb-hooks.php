@@ -17,6 +17,9 @@
  * @since 2.3.0
  */
 
+// This command-line script runs without WordPress and writes a PHP file, so WP APIs and HTML escaping do not apply.
+// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.Security.EscapeOutput
+
 // ── Bootstrap just enough of WordPress to load the schema classes ───────────
 
 $plugin_root = dirname(__DIR__, 2); // ultimate-multisite/

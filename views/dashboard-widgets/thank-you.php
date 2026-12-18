@@ -272,7 +272,7 @@ $enhanced = ! empty($provisioning_enabled);
 					class="wu-mb-4 sm:wu-mb-0 wu-rounded"
 					style="max-width: 120px;"
 					src="<?php echo esc_attr($site->get_featured_image('thumbnail')); ?>"
-					alt="Thumbnail of Site" />
+					alt="<?php esc_attr_e('Thumbnail of Site', 'ultimate-multisite'); ?>" />
 
 				</div>
 
