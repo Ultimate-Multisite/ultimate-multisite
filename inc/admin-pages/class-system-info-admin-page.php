@@ -320,12 +320,12 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'wordpress-version'      => [
 						'tooltip' => '',
-						'title'   => 'WordPress Version',
+						'title'   => __('WordPress Version', 'ultimate-multisite'),
 						'value'   => get_bloginfo('version'),
 					],
 					'php-version'            => [
 						'tooltip' => '',
-						'title'   => 'PHP Version',
+						'title'   => __('PHP Version', 'ultimate-multisite'),
 						'value'   => PHP_VERSION,
 					],
 					'mysql-version'          => [
@@ -465,27 +465,27 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'wp-debug'               => [
 						'tooltip' => '',
-						'title'   => 'WP Options Transients',
+						'title'   => 'WP_DEBUG',
 						'value'   => defined('WP_DEBUG') ? WP_DEBUG ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
 					],
 					'script-debug'           => [
 						'tooltip' => '',
-						'title'   => 'WP Options Transients',
+						'title'   => 'SCRIPT_DEBUG',
 						'value'   => defined('SCRIPT_DEBUG') ? SCRIPT_DEBUG ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
 					],
 					'save-queries'           => [
 						'tooltip' => '',
-						'title'   => 'WP Options Transients',
+						'title'   => 'SAVEQUERIES',
 						'value'   => defined('SAVEQUERIES') ? SAVEQUERIES ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
 					],
 					'autosave-interval'      => [
 						'tooltip' => '',
-						'title'   => 'WP Options Transients',
+						'title'   => 'AUTOSAVE_INTERVAL',
 						'value'   => defined('AUTOSAVE_INTERVAL') ? AUTOSAVE_INTERVAL ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
 					],
 					'wp_post_revisions'      => [
 						'tooltip' => '',
-						'title'   => 'WP Options Transients',
+						'title'   => 'WP_POST_REVISIONS',
 						'value'   => defined('WP_POST_REVISIONS') ? constant('WP_POST_REVISIONS') ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
 					],
 					'disable_wp_cron'        => [

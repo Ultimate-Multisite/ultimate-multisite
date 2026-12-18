@@ -105,7 +105,7 @@ if ( ! class_exists('MUCD_Functions') ) {
 			$site_list     = [];
 			$network_blogs = self::get_sites(apply_filters('mucd_get_site_list_args', []));
 			foreach ( $network_blogs as $blog ) {
-				if (self::is_duplicable($blog['blog_id']) && (int) MUCD_SITE_DUPLICATION_EXCLUDE !== (int) $blog['blog_id']) {
+				if (self::is_duplicable($blog['blog_id']) && (int) (defined('MUCD_SITE_DUPLICATION_EXCLUDE') ? MUCD_SITE_DUPLICATION_EXCLUDE : 0) !== (int) $blog['blog_id']) {
 					$site_list[] = $blog;
 				}
 			}
