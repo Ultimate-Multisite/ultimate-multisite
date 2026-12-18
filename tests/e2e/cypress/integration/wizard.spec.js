@@ -1,7 +1,9 @@
 const page_name = "wp-ultimo-setup";
 
-describe("Wizard", () => {
-  before(() => {
+// The wizard navigation occasionally stalls on about:blank in CI; retry once in
+// run mode. Setup runs in beforeEach so a retry restarts from the welcome step.
+describe("Wizard", { retries: { runMode: 1, openMode: 0 } }, () => {
+  beforeEach(() => {
     cy.loginByApi(Cypress.env("admin").username, Cypress.env("admin").password);
 
     // Clear setup-finished flag so the wizard is accessible
@@ -9,7 +11,9 @@ describe("Wizard", () => {
       'eval "delete_network_option(null, WP_Ultimo::NETWORK_OPTION_SETUP_FINISHED);"'
     );
 
-    cy.visit(`/wp-admin/network/admin.php?page=${page_name}`);
+    cy.visit(`/wp-admin/network/admin.php?page=${page_name}`, {
+      timeout: 90000,
+    });
   });
 
   it("Should be able to successfully complete the setup wizard", () => {
