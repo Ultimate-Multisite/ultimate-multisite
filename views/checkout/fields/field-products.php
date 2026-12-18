@@ -25,7 +25,7 @@ defined('ABSPATH') || exit;
 
 	<?php foreach (wu_get_plans() as $option) : ?>
 		<label class="wu-block" for="field-<?php echo esc_attr($field->id); ?>-<?php echo esc_attr($option->get_id()); ?>">
-			<input id="field-products-<?php echo esc_attr($option->get_id()); ?>" type="checkbox" name="products[]" value="<?php echo esc_attr($option->get_id()); ?>" <?php checked($option->get_id() == $field->value); ?> v-model="products">
+			<input id="field-products-<?php echo esc_attr($option->get_id()); ?>" type="checkbox" name="products[]" value="<?php echo esc_attr($option->get_id()); ?>" <?php checked(is_scalar($field->value) && (string) $option->get_id() === (string) $field->value); ?> v-model="products">
 			<?php echo esc_html($option->get_name()); ?>
 		</label>
 	<?php endforeach; ?>

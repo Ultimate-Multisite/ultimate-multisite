@@ -899,7 +899,7 @@ class Hestia_Host_Provider_Test extends WP_UnitTestCase {
 		$call_count = 0;
 		add_filter(
 			'pre_http_request',
-			function ($preempt, $args, $url) use (&$call_count) {
+			function ($preempt, $args, $url) use (&$call_count) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				++$call_count;
 				if ( 1 === $call_count ) {
 					return $this->make_http_response( 200, '0' );
@@ -1035,7 +1035,7 @@ class Hestia_Host_Provider_Test extends WP_UnitTestCase {
 		$call_count = 0;
 		add_filter(
 			'pre_http_request',
-			function ($preempt, $args, $url) use (&$call_count) {
+			function ($preempt, $args, $url) use (&$call_count) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				++$call_count;
 				if ( 1 === $call_count ) {
 					return $this->make_http_response( 200, '0' );

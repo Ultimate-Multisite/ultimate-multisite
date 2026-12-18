@@ -1,5 +1,5 @@
 <?php
-/** global $themes */
+/** Global $themes */
 defined('ABSPATH') || exit;
 ?>
 
