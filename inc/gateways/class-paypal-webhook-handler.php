@@ -518,7 +518,7 @@ class PayPal_Webhook_Handler {
 		$checkout_payment_id = absint($custom_parts[0]);
 
 		if (! $checkout_payment_id) {
-			$this->record_completed_sale($membership, (string) $sale_id, (string) $custom_id, $amount, $currency);
+			$this->record_completed_sale($membership, (string) $sale_id, (string) $custom_id, $amount, $currency, (string) $billing_id);
 
 			return;
 		}
@@ -551,7 +551,7 @@ class PayPal_Webhook_Handler {
 				throw new \RuntimeException(esc_html(sprintf('Membership %d could not be reloaded.', $membership_id)));
 			}
 
-			$this->record_completed_sale($membership, (string) $sale_id, (string) $custom_id, $amount, $currency);
+			$this->record_completed_sale($membership, (string) $sale_id, (string) $custom_id, $amount, $currency, (string) $billing_id);
 		} finally {
 			PayPal_REST_Gateway::release_checkout_payment_lock($lock);
 		}
@@ -570,10 +570,11 @@ class PayPal_Webhook_Handler {
 	 * @param string                       $custom_id  The sale custom_id.
 	 * @param float|int|string             $amount     The sale amount.
 	 * @param string                       $currency   The sale currency.
+	 * @param string                       $billing_id The sale billing_agreement_id (PayPal subscription ID), if any.
 	 * @throws \RuntimeException When the checkout membership transition fails, so PayPal retries.
 	 * @return void
 	 */
-	protected function record_completed_sale($membership, string $sale_id, string $custom_id, $amount, $currency): void {
+	protected function record_completed_sale($membership, string $sale_id, string $custom_id, $amount, $currency, string $billing_id = ''): void {
 
 		// Check if we already recorded this exact payment
 		$existing_payment = wu_get_payment_by('gateway_payment_id', $sale_id);
@@ -593,6 +594,16 @@ class PayPal_Webhook_Handler {
 		$checkout_payment = $this->get_unlinked_checkout_payment($custom_id, $membership);
 
 		if ($checkout_payment) {
+			/*
+			 * The return-URL confirmation may have yielded to this webhook
+			 * without storing the subscription ID. Persist it so the membership
+			 * can be managed through the gateway and matched by later webhooks.
+			 */
+			if ('' !== $billing_id && ! $membership->get_gateway_subscription_id()) {
+				$membership->set_gateway_subscription_id($billing_id);
+				$membership->save();
+			}
+
 			$was_pending = Payment_Status::COMPLETED !== $checkout_payment->get_status();
 
 			if ($was_pending && ! $checkout_payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META)) {
