@@ -314,8 +314,8 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 			[
 				'WordPress and System Settings'      => [
 					'wp-ultimo-version'      => [
-						'tooltip' => 'Ultimate Multisite current version installed locally',
-						'title'   => 'Ultimate Multisite Version',
+						'tooltip' => __('Ultimate Multisite current version installed locally', 'ultimate-multisite'),
+						'title'   => __('Ultimate Multisite Version', 'ultimate-multisite'),
 						'value'   => wu_get_version(),
 					],
 					'wordpress-version'      => [
@@ -335,7 +335,7 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'web-server'             => [
 						'tooltip' => '',
-						'title'   => 'Web Server',
+						'title'   => __('Web Server', 'ultimate-multisite'),
 						'value'   => sanitize_text_field(wp_unslash($_SERVER['SERVER_SOFTWARE'] ?? '')),
 					],
 					'wordpress-url'          => [
@@ -345,37 +345,37 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'home-url'               => [
 						'tooltip' => '',
-						'title'   => 'Home URL',
+						'title'   => __('Home URL', 'ultimate-multisite'),
 						'value'   => get_bloginfo('url'),
 					],
 					'content-directory'      => [
 						'tooltip' => '',
-						'title'   => 'Content Directory',
+						'title'   => __('Content Directory', 'ultimate-multisite'),
 						'value'   => WP_CONTENT_DIR, // This is acceptable for system info display
 					],
 					'content-url'            => [
 						'tooltip' => '',
-						'title'   => 'Content URL',
+						'title'   => __('Content URL', 'ultimate-multisite'),
 						'value'   => content_url(),
 					],
 					'plugins-directory'      => [
 						'tooltip' => '',
-						'title'   => 'Plugins Directory',
+						'title'   => __('Plugins Directory', 'ultimate-multisite'),
 						'value'   => WP_PLUGIN_DIR, // This is acceptable for system info display
 					],
 					'pluguins-url'           => [
 						'tooltip' => '',
-						'title'   => 'Plugins URL',
+						'title'   => __('Plugins URL', 'ultimate-multisite'),
 						'value'   => plugins_url(),
 					],
 					'uploads-directory'      => [
 						'tooltip' => '',
-						'title'   => 'Uploads Directory',
+						'title'   => __('Uploads Directory', 'ultimate-multisite'),
 						'value'   => wp_upload_dir()['basedir'],
 					],
 					'cookie-domain'          => [
 						'tooltip' => '',
-						'title'   => 'Cookie Domain',
+						'title'   => __('Cookie Domain', 'ultimate-multisite'),
 						'value'   => defined('COOKIE_DOMAIN') ? COOKIE_DOMAIN ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
 					],
 					'multisite-active'       => [
@@ -400,7 +400,7 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'database-current-time'  => [
 						'tooltip' => '',
-						'title'   => 'Database Current Time',
+						'title'   => __('Database Current Time', 'ultimate-multisite'),
 						'value'   => gmdate('Y-m-d H:i:s', strtotime((string) $wpdb->get_row('SELECT NOW() as time;')->time)), // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 					],
 					'php-curl-support'       => [
@@ -510,7 +510,7 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'operating-system'       => [
 						'tooltip' => '',
-						'title'   => 'Operating System',
+						'title'   => __('Operating System', 'ultimate-multisite'),
 						'value'   => $browser['platform'],
 					],
 					'browser'                => [
@@ -520,7 +520,7 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'user-agent'             => [
 						'tooltip' => '',
-						'title'   => 'User Agent',
+						'title'   => __('User Agent', 'ultimate-multisite'),
 						'value'   => $browser['user_agent'],
 					],
 				],
@@ -528,7 +528,7 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 				'Active Theme'                       => [
 					'active-theme' => [
 						'tooltip' => '',
-						'title'   => 'Active Theme',
+						'title'   => __('Active Theme', 'ultimate-multisite'),
 						'value'   => $theme->get('Name') . ' - ' . $theme->get('Version') . '(' . $theme->get('ThemeURI') . ')',
 					],
 				],
@@ -542,7 +542,7 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					[
 						'logs-directory' => [
 							'tooltip' => '',
-							'title'   => 'Logs Directory',
+							'title'   => __('Logs Directory', 'ultimate-multisite'),
 							'value'   => wp_is_writable(Logger::get_logs_folder()) ? __('Writable', 'ultimate-multisite') : __('Not Writable', 'ultimate-multisite'),
 						],
 					],
@@ -576,7 +576,8 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 
 		foreach ($this->get_data() as $type) {
 			foreach ($type as $item) {
-				echo esc_html($item['title'] . ': ' . $item['value'] . PHP_EOL);
+				// Plain-text download: HTML entities would corrupt translated titles (e.g. apostrophes).
+				echo wp_strip_all_tags($item['title'] . ': ' . $item['value']) . PHP_EOL; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- text/plain attachment, not HTML.
 			}
 		}
 		die;

@@ -503,17 +503,17 @@ class Sunrise {
 					],
 					'sunrise-last-activated'   => [
 						'tooltip' => '',
-						'title'   => 'Last Activated',
+						'title'   => __('Last Activated', 'ultimate-multisite'),
 						'value'   => is_int($data['last_activated']) ? gmdate('Y-m-d @ H:i:s', $data['last_activated']) : $data['last_activated'],
 					],
 					'sunrise-last-deactivated' => [
 						'tooltip' => '',
-						'title'   => 'Last Deactivated',
+						'title'   => __('Last Deactivated', 'ultimate-multisite'),
 						'value'   => is_int($data['last_deactivated']) ? gmdate('Y-m-d @ H:i:s', $data['last_deactivated']) : $data['last_deactivated'],
 					],
 					'sunrise-last-modified'    => [
 						'tooltip' => '',
-						'title'   => 'Last Modified',
+						'title'   => __('Last Modified', 'ultimate-multisite'),
 						'value'   => is_int($data['last_modified']) ? gmdate('Y-m-d @ H:i:s', $data['last_modified']) : $data['last_modified'],
 					],
 				],
