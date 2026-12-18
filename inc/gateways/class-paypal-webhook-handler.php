@@ -648,11 +648,18 @@ class PayPal_Webhook_Handler {
 		/*
 		 * A completed checkout payment only matches the subscription's first
 		 * sale, so ignore it once it is older than PayPal's webhook retry
-		 * window; later sales are genuine renewals.
+		 * window (3 days) or half a billing period, whichever is shorter;
+		 * later sales are genuine renewals (e.g. on daily plans).
 		 */
 		$created = strtotime((string) $payment->get_date_created());
+		$window  = 3 * DAY_IN_SECONDS;
+		$period  = strtotime(sprintf('+%d %s', max(1, (int) $membership->get_duration()), $membership->get_duration_unit() ?: 'month'), 0);
 
-		if (! $created || $created < time() - 3 * DAY_IN_SECONDS) {
+		if ($period > 0) {
+			$window = min($window, (int) floor($period / 2));
+		}
+
+		if (! $created || $created < time() - $window) {
 			return null;
 		}
 
