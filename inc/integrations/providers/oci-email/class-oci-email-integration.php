@@ -198,7 +198,8 @@ class OCI_Email_Integration extends Integration {
 				__('OCI Email Delivery API error (HTTP %1$d): %2$s', 'ultimate-multisite'),
 				$status_code,
 				$error_message
-			)
+			),
+			['status' => (int) $status_code]
 		);
 	}
 

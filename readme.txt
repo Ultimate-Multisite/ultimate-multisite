@@ -254,6 +254,7 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 = n.e.x.t =
 Version [n.e.x.t] - Released on 2026-XX-XX
+- New: Developer API for addons to create, check and remove sender addresses with the transactional email provider (Oracle OCI Email Delivery supported). An existing sender is reused instead of failing.
 - Improved: Paused dashboards (Block Backend Access) explain why: site owners get a message with a Renew button that preselects their previous plan; other site users are pointed to the site owner.
 - New: Choose where site owners go when their dashboard is paused (the Account page or a page on the main site) and customize the message with placeholders.
 - New: Blocked Site block and [wu_blocked_site] shortcode for the Site Blocked and Dashboard Blocked pages, with a renew link for the site owner and a login link for visitors.
