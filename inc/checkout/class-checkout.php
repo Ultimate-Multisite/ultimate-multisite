@@ -1954,6 +1954,7 @@ class Checkout {
 					'status'  => Payment_Status::PENDING,
 					'orderby' => 'id',
 					'order'   => 'DESC',
+					'number'  => 0,
 				]
 			);
 
@@ -1963,6 +1964,11 @@ class Checkout {
 			 * creating a second payable object for the same membership change.
 			 */
 			foreach ($pending_payments as $pending_payment) {
+				// Payments without a gateway (e.g. admin invoices) have no remote object.
+				if ('' === (string) $pending_payment->get_gateway()) {
+					continue;
+				}
+
 				$gateway = wu_get_gateway($pending_payment->get_gateway());
 
 				if ( ! $gateway) {

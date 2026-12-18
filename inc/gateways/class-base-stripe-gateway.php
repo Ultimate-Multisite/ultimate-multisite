@@ -2961,17 +2961,43 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			$this->setup_api_keys();
 
 			if ('' !== $session_id) {
-				$this->get_stripe_client()->checkout->sessions->expire($session_id);
+				$session = $this->get_stripe_client()->checkout->sessions->retrieve($session_id);
+
+				if ('open' === $session->status) {
+					$this->get_stripe_client()->checkout->sessions->expire($session_id);
+				}
 			}
 
 			if (str_starts_with($payment_intent_id, 'seti_')) {
-				$this->get_stripe_client()->setupIntents->cancel($payment_intent_id);
+				$setup_intent = $this->get_stripe_client()->setupIntents->retrieve($payment_intent_id);
+
+				if ( ! in_array($setup_intent->status, ['canceled', 'succeeded'], true)) {
+					$this->get_stripe_client()->setupIntents->cancel($payment_intent_id);
+				}
 			} elseif (str_starts_with($payment_intent_id, 'pi_')) {
-				$this->get_stripe_client()->paymentIntents->cancel($payment_intent_id);
+				$intent = $this->get_stripe_client()->paymentIntents->retrieve($payment_intent_id);
+
+				if ('succeeded' === $intent->status) {
+					return new \WP_Error(
+						'wu_stripe_pending_payment_already_paid',
+						__('The previous Stripe payment has already been paid and cannot be replaced.', 'ultimate-multisite')
+					);
+				}
+
+				if ('canceled' !== $intent->status) {
+					$this->get_stripe_client()->paymentIntents->cancel($payment_intent_id);
+				}
 			}
 
 			if (str_starts_with($gateway_payment_id, 'in_')) {
 				$invoice = $this->get_stripe_client()->invoices->retrieve($gateway_payment_id);
+
+				if ('paid' === $invoice->status) {
+					return new \WP_Error(
+						'wu_stripe_pending_payment_already_paid',
+						__('The previous Stripe payment has already been paid and cannot be replaced.', 'ultimate-multisite')
+					);
+				}
 
 				if ('draft' === $invoice->status) {
 					$this->get_stripe_client()->invoices->delete($gateway_payment_id);
@@ -3107,7 +3133,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		if ($metadata_payment_id) {
 			$metadata_payment = wu_get_payment($metadata_payment_id);
 
-			if ($metadata_payment && $metadata_payment->get_membership_id() === $membership->get_id()) {
+			if (
+				$metadata_payment
+				&& $metadata_payment->get_membership_id() === $membership->get_id()
+				&& Payment_Status::PENDING === $metadata_payment->get_status()
+			) {
 				return $metadata_payment;
 			}
 		}
@@ -3131,6 +3161,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				'status'  => Payment_Status::PENDING,
 				'orderby' => 'id',
 				'order'   => 'DESC',
+				'number'  => 0,
 			]
 		);
 
