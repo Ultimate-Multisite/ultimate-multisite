@@ -274,7 +274,7 @@ class Logger_Test extends \WP_UnitTestCase {
 
 		$fired_data = null;
 
-		add_action('wu_log_add', function ($handle, $message, $level) use (&$fired_data) {
+		add_action('wu_log_add', function ($handle, $message, $level) use (&$fired_data) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$fired_data = compact('handle', 'message', 'level');
 		}, 10, 3);
 

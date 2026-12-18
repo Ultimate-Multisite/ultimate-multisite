@@ -539,7 +539,7 @@ class Discount_Code_Edit_Admin_Page_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wp_ultimo_coupon_advanced_options',
-			function ($object) {
+			function ($object) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				echo 'legacy content';
 			}
 		);

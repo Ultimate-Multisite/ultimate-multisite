@@ -174,7 +174,7 @@ if ( ! class_exists('MUCD_Functions') ) {
 			 * @param string $locale Current locale.
 			 * @return string en_US locale.
 			 */
-			function mucd_locale_en_us($locale): string {
+			function mucd_locale_en_us($locale): string { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Filter callback receives the locale argument.
 				return 'en_US';
 			}
 

@@ -859,7 +859,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 
 		add_action(
 			'wu_handle_bulk_action_form',
-			function ($action, $model, $ids) use (&$generic_fired) {
+			function ($action, $model, $ids) use (&$generic_fired) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$generic_fired = true;
 			},
 			10,
@@ -890,7 +890,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 
 		add_action(
 			'wu_handle_bulk_action_form_customer_delete',
-			function ($action, $model, $ids) use (&$specific_fired) {
+			function ($action, $model, $ids) use (&$specific_fired) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$specific_fired = true;
 			},
 			10,
@@ -955,7 +955,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 
 		add_action(
 			'wu_handle_bulk_action_form',
-			function ($action, $model, $ids) use (&$received_action, &$received_model) {
+			function ($action, $model, $ids) use (&$received_action, &$received_model) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$received_action = $action;
 				$received_model  = $model;
 			},

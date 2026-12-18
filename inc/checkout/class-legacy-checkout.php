@@ -694,7 +694,7 @@ class Legacy_Checkout {
 	 * @param bool $die If we should die when there's no transient set.
 	 * @return array The transient information
 	 */
-	public static function get_transient($die = true) {
+	public static function get_transient($die = true) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Kept for backward compatibility with existing callers.
 
 		if (self::is_customizer()) {
 			$transient = [
@@ -702,11 +702,6 @@ class Legacy_Checkout {
 			];
 		} else {
 			$transient = wu_get_session('signup')->get('form');
-		}
-
-		if ($die && empty($transient)) {
-
-			// wp_die(__('Try again', 'ultimate-multisite'));
 		}
 
 		if (is_null($transient)) {

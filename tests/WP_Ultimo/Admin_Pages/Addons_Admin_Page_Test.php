@@ -418,7 +418,7 @@ class Addons_Admin_Page_Test extends WP_UnitTestCase {
 		delete_site_transient('wu-addons-list-beta');
 
 		// Mock HTTP request to return WP_Error
-		add_filter('pre_http_request', function ($preempt, $args, $url) {
+		add_filter('pre_http_request', function ($preempt, $args, $url) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return new \WP_Error('http_error', 'Connection failed');
 		}, 10, 3);
 
@@ -440,7 +440,7 @@ class Addons_Admin_Page_Test extends WP_UnitTestCase {
 		delete_site_transient('wu-addons-list-beta');
 
 		// Mock HTTP request to return empty body
-		add_filter('pre_http_request', function ($preempt, $args, $url) {
+		add_filter('pre_http_request', function ($preempt, $args, $url) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return array(
 				'response' => array(
 					'code'    => 200,
@@ -558,7 +558,7 @@ class Addons_Admin_Page_Test extends WP_UnitTestCase {
 		);
 
 		// Mock HTTP request to return addon data
-		add_filter('pre_http_request', function ($preempt, $args, $url) use ($api_addons) {
+		add_filter('pre_http_request', function ($preempt, $args, $url) use ($api_addons) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return array(
 				'response' => array(
 					'code'    => 200,
@@ -600,7 +600,7 @@ class Addons_Admin_Page_Test extends WP_UnitTestCase {
 			),
 		);
 
-		add_filter('pre_http_request', function ($preempt, $args, $url) use ($api_addons) {
+		add_filter('pre_http_request', function ($preempt, $args, $url) use ($api_addons) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return array(
 				'response' => array(
 					'code'    => 200,
@@ -660,8 +660,7 @@ class Addons_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->serve_addons_list();
-		} catch (\WPAjaxDieContinueException $e) {
-			// Expected: wp_send_json_* calls wp_die() in AJAX context
+		} catch (\WPAjaxDieContinueException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Expected: wp_send_json_* calls wp_die() in AJAX context.
 		}
 		$output = ob_get_clean();
 
@@ -883,8 +882,7 @@ class Addons_Admin_Page_Test extends WP_UnitTestCase {
 		ob_start();
 		try {
 			$this->page->display_more_info();
-		} catch (\Throwable $e) {
-			// Template may not exist in test env — that's acceptable
+		} catch (\Throwable $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Template may not exist in test env — that's acceptable.
 		}
 		ob_get_clean();
 

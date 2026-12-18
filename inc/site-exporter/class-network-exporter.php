@@ -737,7 +737,7 @@ class Network_Exporter {
 	 * @param string     $zip_path    Current path in ZIP.
 	 * @return void
 	 */
-	protected function add_directory_to_zip($zip, $source_dir, $zip_path) {
+	protected function add_directory_to_zip($zip, $source_dir, $zip_path) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Signature kept for compatibility with subclasses and existing callers.
 
 		$files = new \RecursiveIteratorIterator(
 			new \RecursiveDirectoryIterator($source_dir),
