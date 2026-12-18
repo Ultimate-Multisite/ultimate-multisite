@@ -59,8 +59,8 @@ class Logger_Recent_Error_Test extends \WP_UnitTestCase {
 		$entry = Logger::get_recent_error();
 
 		$this->assertIsArray($entry);
-		$this->assertSame(sanitize_key($handle), $entry['handle']);
-		$this->assertSame($handle . '.log', $entry['file']);
+		$this->assertSame(sanitize_file_name($handle), $entry['handle']);
+		$this->assertSame(basename(Logger::get_log_file($handle)), $entry['file']);
 		$this->assertSame('Most recent error message', $entry['message']);
 		$this->assertSame(LogLevel::ERROR, $entry['level']);
 

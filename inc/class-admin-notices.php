@@ -206,7 +206,7 @@ class Admin_Notices implements \WP_Ultimo\Interfaces\Singleton {
 		$message   = $error['message'] ?? __('No details available.', 'ultimate-multisite');
 		$timestamp = (int) ($error['timestamp'] ?? 0);
 		$level     = $error['level'] ?? '';
-		$log_file  = basename($error['file'] ?? $handle . '.log');
+		$log_file  = basename(Logger::get_log_file($handle));
 
 		$dismissible_key = 'wu-recent-error-log-' . md5(wp_json_encode([$timestamp, $handle, $message, $level]));
 

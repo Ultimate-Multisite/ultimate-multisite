@@ -190,7 +190,7 @@ class Domain_Edit_Admin_Page extends Edit_Admin_Page {
 			'wu-domain-logs',
 			'wu_domain_logs',
 			[
-				'log_file' => \WP_Ultimo\Logger::get_logs_folder() . 'domain-' . $this->get_object()->get_domain() . '.log',
+				'log_file' => \WP_Ultimo\Logger::get_log_file('domain-' . $this->get_object()->get_domain()),
 			]
 		);
 	}

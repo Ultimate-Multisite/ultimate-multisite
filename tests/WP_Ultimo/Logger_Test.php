@@ -40,6 +40,89 @@ class Logger_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test get_log_file uses a hashed name and migrates a legacy file.
+	 */
+	public function test_get_log_file_migrates_legacy_file(): void {
+
+		$handle      = 'test_migration_' . uniqid();
+		$legacy_file = Logger::get_logs_folder() . $handle . '.log';
+
+		file_put_contents($legacy_file, 'Legacy log entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$log_file = Logger::get_log_file($handle);
+
+		$this->assertNotSame($legacy_file, $log_file);
+		$this->assertStringStartsWith(Logger::get_logs_folder() . $handle . '-', $log_file);
+		$this->assertStringEndsWith('.log', $log_file);
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertFileExists($log_file);
+		$this->assertSame('Legacy log entry', file_get_contents($log_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		Logger::clear($handle);
+	}
+
+	/**
+	 * Test opening the logs folder migrates every predictable legacy file.
+	 */
+	public function test_get_logs_folder_migrates_existing_legacy_files(): void {
+
+		$folder      = Logger::get_logs_folder();
+		$handle      = 'test_folder_migration_' . uniqid();
+		$legacy_file = $folder . $handle . '.log';
+		$log_file    = $folder . $handle . '-' . wp_hash($handle) . '.log';
+
+		file_put_contents($legacy_file, 'Legacy folder entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$reflection = new \ReflectionClass(Logger::class);
+		$property   = $reflection->getProperty('legacy_logs_migrated');
+		$property->setValue(null, false);
+
+		Logger::get_logs_folder();
+
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertFileExists($log_file);
+
+		wp_delete_file($log_file);
+	}
+
+	/**
+	 * Test migration preserves both files when the protected path exists.
+	 */
+	public function test_get_log_file_merges_legacy_file_into_existing_destination(): void {
+
+		$folder      = Logger::get_logs_folder();
+		$handle      = 'test_migration_collision_' . uniqid();
+		$legacy_file = $folder . $handle . '.log';
+		$log_file    = $folder . $handle . '-' . wp_hash($handle) . '.log';
+
+		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents($log_file, "Protected entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$this->assertSame($log_file, Logger::get_log_file($handle));
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertSame("Protected entry\nLegacy entry\n", file_get_contents($log_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		Logger::clear($handle);
+	}
+
+	/**
+	 * Test an existing protected suffix remains stable if WordPress salts change.
+	 */
+	public function test_get_log_file_reuses_existing_protected_suffix(): void {
+
+		$folder        = Logger::get_logs_folder();
+		$handle        = 'test_existing_suffix_' . uniqid();
+		$existing_file = $folder . $handle . '-' . str_repeat('a', 32) . '.log';
+
+		file_put_contents($existing_file, 'Historical entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$this->assertSame($existing_file, Logger::get_log_file($handle));
+		$this->assertSame('Historical entry', file_get_contents($existing_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		wp_delete_file($existing_file);
+	}
+
+	/**
 	 * Test set_log_file sets the file path.
 	 */
 	public function test_set_log_file(): void {
@@ -192,7 +275,7 @@ class Logger_Test extends \WP_UnitTestCase {
 
 		// Write some log entries
 		$logger   = Logger::get_instance();
-		$log_file = Logger::get_logs_folder() . "/{$handle}.log";
+		$log_file = Logger::get_log_file($handle);
 
 		$logger->set_log_file($log_file);
 
@@ -218,7 +301,7 @@ class Logger_Test extends \WP_UnitTestCase {
 	public function test_clear_removes_file(): void {
 
 		$handle   = 'test_clear_' . uniqid();
-		$log_file = Logger::get_logs_folder() . "/{$handle}.log";
+		$log_file = Logger::get_log_file($handle);
 
 		// Create the file
 		$logger = Logger::get_instance();
@@ -313,7 +396,7 @@ class Logger_Test extends \WP_UnitTestCase {
 		$prop->setValue(\WP_Ultimo()->settings, $settings);
 
 		$handle   = 'test_disabled_' . uniqid();
-		$log_file = Logger::get_logs_folder() . "/{$handle}.log";
+		$log_file = Logger::get_log_file($handle);
 
 		Logger::add($handle, 'Should not be logged');
 
