@@ -93,7 +93,12 @@ class Logger extends AbstractLogger {
 				continue;
 			}
 
-			$log_file = $logs_folder . $handle . '-' . wp_hash($handle) . '.log';
+			$protected_handle = sanitize_file_name($handle);
+			$log_file         = self::find_protected_log_file($logs_folder, $protected_handle);
+
+			if ( ! $log_file) {
+				$log_file = $logs_folder . $protected_handle . '-' . wp_hash($protected_handle) . '.log';
+			}
 
 			self::migrate_log_file($legacy_log_file, $log_file);
 		}
@@ -121,10 +126,20 @@ class Logger extends AbstractLogger {
 			return;
 		}
 
-		$contents    = stream_get_contents($source);
+		// A concurrent request may have migrated the file while we waited for the lock.
+		clearstatcache(true, $legacy_log_file);
+		$source_stat = fstat($source);
+		$path_stat   = file_exists($legacy_log_file) ? @stat($legacy_log_file) : false; // phpcs:ignore
+
+		if ( ! $source_stat || ! $path_stat || $source_stat['ino'] !== $path_stat['ino'] || $source_stat['dev'] !== $path_stat['dev']) {
+			flock($source, LOCK_UN);
+			fclose($source); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			return;
+		}
+
 		$destination = @fopen($log_file, 'c+'); // phpcs:ignore
 
-		if (false === $contents || ! $destination || ! flock($destination, LOCK_EX) || 0 !== fseek($destination, 0, SEEK_END)) {
+		if ( ! $destination || ! flock($destination, LOCK_EX) || 0 !== fseek($destination, 0, SEEK_END)) {
 			$destination && fclose($destination); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			flock($source, LOCK_UN);
 			fclose($source); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
@@ -132,20 +147,33 @@ class Logger extends AbstractLogger {
 		}
 
 		$original_size = ftell($destination);
-		$written       = 0;
-		$content_size  = strlen($contents);
+		$complete      = true;
 
-		while ($written < $content_size) {
-			$result = fwrite($destination, substr($contents, $written)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+		// Stream in bounded chunks to avoid loading large logs into memory.
+		while ( ! feof($source)) {
+			$chunk = fread($source, 8192); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fread
 
-			if (false === $result || 0 === $result) {
+			if (false === $chunk) {
+				$complete = false;
 				break;
 			}
 
-			$written += $result;
+			$offset     = 0;
+			$chunk_size = strlen($chunk);
+
+			while ($offset < $chunk_size) {
+				$result = fwrite($destination, substr($chunk, $offset)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+
+				if (false === $result || 0 === $result) {
+					$complete = false;
+					break 2;
+				}
+
+				$offset += $result;
+			}
 		}
 
-		if ($written === $content_size && fflush($destination)) {
+		if ($complete && fflush($destination)) {
 			wp_delete_file($legacy_log_file);
 		}
 

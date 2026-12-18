@@ -197,11 +197,9 @@ class Setup_Wizard_Admin_Page extends Wizard_Admin_Page {
 
 		check_admin_referer('download_migration_logs', 'nonce');
 
-		$path = Logger::get_logs_folder();
+		$file = Logger::get_log_file(Migrator::LOG_FILE_NAME);
 
-		$file = $path . Migrator::LOG_FILE_NAME . '.log';
-
-		$file_name = str_replace($path, '', $file);
+		$file_name = Migrator::LOG_FILE_NAME . '.log';
 
 		header('Content-Type: application/octet-stream');
 
