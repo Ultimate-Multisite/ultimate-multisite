@@ -482,6 +482,7 @@ class PayPal_Webhook_Handler {
 	 * @since 2.0.0
 	 *
 	 * @param array $event_data The sale event data.
+	 * @throws \RuntimeException When another request holds the checkout payment lock.
 	 * @return void
 	 */
 	protected function handle_payment_completed(array $event_data): void {
@@ -531,34 +532,61 @@ class PayPal_Webhook_Handler {
 		$checkout_payment = $this->get_unlinked_checkout_payment($custom_id, $membership);
 
 		if ($checkout_payment) {
-			$was_pending = Payment_Status::COMPLETED !== $checkout_payment->get_status();
+			$payment_id    = $checkout_payment->get_id();
+			$membership_id = $membership->get_id();
+			$lock          = PayPal_REST_Gateway::acquire_checkout_payment_lock($payment_id);
 
-			if ($was_pending && ! $checkout_payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META)) {
-				$result = $this->transition_membership_for_checkout_payment($membership);
+			if (is_wp_error($lock)) {
+				$this->log($lock->get_error_message(), LogLevel::ERROR);
+				throw new \RuntimeException(esc_html($lock->get_error_message()));
+			}
 
-				if (true !== $result) {
-					$message = is_wp_error($result) ? $result->get_error_message() : 'Unknown membership transition error';
+			try {
+				/*
+				 * Discard objects loaded before the lock. The return-URL request may
+				 * have transitioned them while this webhook was waiting.
+				 */
+				PayPal_REST_Gateway::clear_checkout_transition_cache($payment_id, $membership_id);
 
-					// Leave the payment pending and unlinked so the confirmation can still recover it.
-					$this->log(sprintf('Membership %d transition for sale %s failed: %s', $membership->get_id(), $sale_id, $message), LogLevel::ERROR);
+				$checkout_payment = wu_get_payment((int) $payment_id);
+				$membership       = wu_get_membership((int) $membership_id);
 
+				if (! $checkout_payment || ! $membership || '' !== (string) $checkout_payment->get_gateway_payment_id()) {
+					$this->log(sprintf('Checkout payment %d was already linked while sale %s waited for its lock', $payment_id, $sale_id));
 					return;
 				}
 
-				$checkout_payment->update_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META, 1);
+				$was_pending = Payment_Status::COMPLETED !== $checkout_payment->get_status();
+
+				if ($was_pending && ! $checkout_payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META)) {
+					$result = $this->transition_membership_for_checkout_payment($membership);
+
+					if (true !== $result) {
+						$message = is_wp_error($result) ? $result->get_error_message() : 'Unknown membership transition error';
+
+						// Leave the payment pending and unlinked so the confirmation can still recover it.
+						$this->log(sprintf('Membership %d transition for sale %s failed: %s', $membership->get_id(), $sale_id, $message), LogLevel::ERROR);
+
+						return;
+					}
+
+					$checkout_payment->update_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META, 1);
+				}
+
+				$checkout_payment->set_gateway_payment_id($sale_id);
+				$checkout_payment->set_status(Payment_Status::COMPLETED);
+				$checkout_payment->save();
+
+				if ($was_pending) {
+					$membership->add_to_times_billed(1);
+					$membership->save();
+					$membership->delete_meta(self::INITIAL_ACTIVATION_META);
+				}
+
+				$this->log(sprintf('Linked sale %s to checkout payment %d for membership %d', $sale_id, $checkout_payment->get_id(), $membership->get_id()));
+			} finally {
+				PayPal_REST_Gateway::release_checkout_payment_lock($lock);
 			}
-
-			$checkout_payment->set_gateway_payment_id($sale_id);
-			$checkout_payment->set_status(Payment_Status::COMPLETED);
-			$checkout_payment->save();
-
-			if ($was_pending) {
-				$membership->add_to_times_billed(1);
-				$membership->save();
-				$membership->delete_meta(self::INITIAL_ACTIVATION_META);
-			}
-
-			$this->log(sprintf('Linked sale %s to checkout payment %d for membership %d', $sale_id, $checkout_payment->get_id(), $membership->get_id()));
 
 			return;
 		}
