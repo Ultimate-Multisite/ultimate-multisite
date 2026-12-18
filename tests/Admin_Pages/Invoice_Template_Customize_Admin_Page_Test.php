@@ -118,7 +118,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns the expected string.
+	 * Tests that get_title returns the expected string.
 	 */
 	public function test_get_title_returns_expected_string(): void {
 		$this->assertEquals(
@@ -132,7 +132,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns the expected string.
+	 * Tests that get_menu_title returns the expected string.
 	 */
 	public function test_get_menu_title_returns_expected_string(): void {
 		$this->assertEquals(
@@ -146,14 +146,14 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_labels returns an array.
+	 * Tests that get_labels returns an array.
 	 */
 	public function test_get_labels_returns_array(): void {
 		$this->assertIsArray($this->page->get_labels());
 	}
 
 	/**
-	 * get_labels contains all required keys.
+	 * Tests that get_labels contains all required keys.
 	 */
 	public function test_get_labels_contains_required_keys(): void {
 		$labels = $this->page->get_labels();
@@ -175,7 +175,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels returns correct string values.
+	 * Tests that get_labels returns correct string values.
 	 */
 	public function test_get_labels_returns_correct_values(): void {
 		$labels = $this->page->get_labels();
@@ -207,7 +207,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * action_links returns an empty array.
+	 * Tests that action_links returns an empty array.
 	 */
 	public function test_action_links_returns_empty_array(): void {
 		$links = $this->page->action_links();
@@ -221,7 +221,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * init registers the wu-preview-invoice AJAX action.
+	 * Tests that init registers the wu-preview-invoice AJAX action.
 	 */
 	public function test_init_registers_ajax_action(): void {
 		$this->page->init();
@@ -236,7 +236,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_preview_url returns a non-empty string.
+	 * Tests that get_preview_url returns a non-empty string.
 	 */
 	public function test_get_preview_url_returns_string(): void {
 		$url = $this->page->get_preview_url();
@@ -246,7 +246,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_preview_url contains the admin-ajax.php endpoint.
+	 * Tests that get_preview_url contains the admin-ajax.php endpoint.
 	 */
 	public function test_get_preview_url_contains_admin_ajax(): void {
 		$url = $this->page->get_preview_url();
@@ -255,7 +255,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_preview_url contains the wu-preview-invoice action.
+	 * Tests that get_preview_url contains the wu-preview-invoice action.
 	 */
 	public function test_get_preview_url_contains_preview_action(): void {
 		$url = $this->page->get_preview_url();
@@ -264,7 +264,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_preview_url contains the customizer query arg.
+	 * Tests that get_preview_url contains the customizer query arg.
 	 */
 	public function test_get_preview_url_contains_customizer_arg(): void {
 		$url = $this->page->get_preview_url();
@@ -273,7 +273,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_preview_url contains the invoice-customize query arg.
+	 * Tests that get_preview_url contains the invoice-customize query arg.
 	 */
 	public function test_get_preview_url_contains_invoice_customize_arg(): void {
 		$url = $this->page->get_preview_url();
@@ -282,7 +282,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_preview_url contains a nonce parameter.
+	 * Tests that get_preview_url contains a nonce parameter.
 	 */
 	public function test_get_preview_url_contains_nonce(): void {
 		$url = $this->page->get_preview_url();
@@ -295,7 +295,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_save sanitizes primary_color as a hex color.
+	 * Tests that handle_save sanitizes primary_color as a hex color.
 	 */
 	public function test_handle_save_sanitizes_primary_color(): void {
 		$_POST['primary_color'] = '#ff0000';
@@ -315,7 +315,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save rejects an invalid hex color and stores empty string.
+	 * Tests that handle_save rejects an invalid hex color and stores empty string.
 	 */
 	public function test_handle_save_rejects_invalid_hex_color(): void {
 		$_POST['primary_color'] = 'not-a-color';
@@ -336,7 +336,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save sanitizes use_custom_logo as boolean.
+	 * Tests that handle_save sanitizes use_custom_logo as boolean.
 	 */
 	public function test_handle_save_sanitizes_use_custom_logo_as_bool(): void {
 		$_POST['use_custom_logo'] = '1';
@@ -356,7 +356,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save sanitizes custom_logo as absint.
+	 * Tests that handle_save sanitizes custom_logo as absint.
 	 */
 	public function test_handle_save_sanitizes_custom_logo_as_absint(): void {
 		$_POST['custom_logo'] = '42';
@@ -376,7 +376,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save sanitizes logo_url as a URL.
+	 * Tests that handle_save sanitizes logo_url as a URL.
 	 */
 	public function test_handle_save_sanitizes_logo_url(): void {
 		$_POST['logo_url'] = 'https://example.com/logo.png';
@@ -396,7 +396,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save accepts a valid font value.
+	 * Tests that handle_save accepts a valid font value.
 	 */
 	public function test_handle_save_accepts_valid_font(): void {
 		$_POST['font'] = 'DejaVuSerifCondensed';
@@ -416,7 +416,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save falls back to DejaVuSansCondensed for an invalid font.
+	 * Tests that handle_save falls back to DejaVuSansCondensed for an invalid font.
 	 */
 	public function test_handle_save_falls_back_to_default_font_for_invalid_value(): void {
 		$_POST['font'] = 'InvalidFontName';
@@ -436,7 +436,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save accepts all three valid font values.
+	 * Tests that handle_save accepts all three valid font values.
 	 *
 	 * @dataProvider valid_font_provider
 	 */
@@ -470,7 +470,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save sanitizes company_name as text.
+	 * Tests that handle_save sanitizes company_name as text.
 	 */
 	public function test_handle_save_sanitizes_company_name(): void {
 		$_POST['company_name'] = 'Acme Corp <script>alert(1)</script>';
@@ -490,7 +490,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save sanitizes footer_message as text.
+	 * Tests that handle_save sanitizes footer_message as text.
 	 */
 	public function test_handle_save_sanitizes_footer_message(): void {
 		$_POST['footer_message'] = 'Thank you for your business!';
@@ -510,7 +510,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save sanitizes paid_tag_text as text.
+	 * Tests that handle_save sanitizes paid_tag_text as text.
 	 */
 	public function test_handle_save_sanitizes_paid_tag_text(): void {
 		$_POST['paid_tag_text'] = 'PAID';
@@ -530,7 +530,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save only saves allowed settings keys.
+	 * Tests that handle_save only saves allowed settings keys.
 	 */
 	public function test_handle_save_only_saves_allowed_keys(): void {
 		$_POST['company_name']    = 'Test Corp';
@@ -553,7 +553,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save saves multiple settings in one call.
+	 * Tests that handle_save saves multiple settings in one call.
 	 */
 	public function test_handle_save_saves_multiple_settings(): void {
 		$_POST['company_name']    = 'My Company';
@@ -578,7 +578,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save does not save settings when POST is empty.
+	 * Tests that handle_save does not save settings when POST is empty.
 	 */
 	public function test_handle_save_does_not_save_when_post_is_empty(): void {
 		// Pre-populate settings.
@@ -606,7 +606,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_widgets runs without errors when a screen context is set.
+	 * Tests that register_widgets runs without errors when a screen context is set.
 	 */
 	public function test_register_widgets_runs_without_errors(): void {
 		// add_meta_box (called internally) requires a valid screen context.
@@ -619,7 +619,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_widgets does not throw when a screen context is set.
+	 * Tests that register_widgets does not throw when a screen context is set.
 	 */
 	public function test_register_widgets_does_not_throw(): void {
 		set_current_screen('dashboard-network');
@@ -640,7 +640,7 @@ class Invoice_Template_Customize_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * generate_invoice_preview returns early when user lacks wu_manage_invoice capability.
+	 * Tests that generate_invoice_preview returns early when user lacks wu_manage_invoice capability.
 	 */
 	public function test_generate_invoice_preview_returns_early_without_capability(): void {
 		// Ensure no user is logged in (no capabilities).

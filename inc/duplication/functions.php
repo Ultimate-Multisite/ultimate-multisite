@@ -1,4 +1,14 @@
 <?php
+/**
+ * Duplication helpers
+ *
+ * Helper functions used when duplicating sites.
+ *
+ * @package WP_Ultimo
+ * @subpackage Duplication
+ * @since n.e.x.t
+ */
+
 defined('ABSPATH') || exit;
 
 if ( ! class_exists('MUCD_Functions') ) {
