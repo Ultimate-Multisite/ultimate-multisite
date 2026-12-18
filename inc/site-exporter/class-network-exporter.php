@@ -174,7 +174,7 @@ class Network_Exporter {
 
 		$staging_dir = $tmp_dir . 'wu-network-export-' . $rand . DIRECTORY_SEPARATOR;
 
-		if (! mkdir($staging_dir, 0755, true)) {
+		if (! mkdir($staging_dir, 0755, true)) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- wp_mkdir_p() inherits the parent's mode, which could make export folders world-writable.
 			return new \WP_Error('staging_dir_failed', __('Failed to create staging directory.', 'ultimate-multisite'));
 		}
 
@@ -275,7 +275,7 @@ class Network_Exporter {
 		// Export BerlinDB tables (WP_Ultimo tables) - these are global
 		$this->export_berlinbd_tables($sql_content);
 
-		file_put_contents($sql_file, $sql_content);
+		file_put_contents($sql_file, $sql_content); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Writes into the export staging folder; WP_Filesystem may ask for FTP credentials in background jobs.
 	}
 
 	/**
@@ -457,13 +457,13 @@ class Network_Exporter {
 	protected function export_sites() {
 
 		$sites_dir = $this->staging_dir . 'sites' . DIRECTORY_SEPARATOR;
-		mkdir($sites_dir, 0755, true);
+		mkdir($sites_dir, 0755, true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- wp_mkdir_p() inherits the parent's mode, which could make export folders world-writable.
 
 		$export_command = new ExportCommand();
 
 		foreach ($this->included_blog_ids as $blog_id) {
 			$site_dir = $sites_dir . $blog_id . DIRECTORY_SEPARATOR;
-			mkdir($site_dir, 0755, true);
+			mkdir($site_dir, 0755, true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- wp_mkdir_p() inherits the parent's mode, which could make export folders world-writable.
 
 			// Create a temp zip file for this site
 			$tmp_dir  = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
@@ -494,7 +494,7 @@ class Network_Exporter {
 			// If the zip was created, extract it to the sites directory
 			if (file_exists($site_zip)) {
 				$this->extract_zip_to_directory($site_zip, $site_dir);
-				unlink($site_zip);
+				$this->delete_temp_file($site_zip);
 			}
 		}
 	}
@@ -531,7 +531,7 @@ class Network_Exporter {
 	protected function export_network_content() {
 
 		$wp_content_dir = $this->staging_dir . 'wp-content' . DIRECTORY_SEPARATOR;
-		mkdir($wp_content_dir, 0755, true);
+		mkdir($wp_content_dir, 0755, true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- wp_mkdir_p() inherits the parent's mode, which could make export folders world-writable.
 
 		// Always include mu-plugins if present
 		if ($this->options['include_mu_plugins']) {
@@ -597,7 +597,7 @@ class Network_Exporter {
 		}
 
 		if (! is_dir($dest)) {
-			mkdir($dest, 0755, true);
+			mkdir($dest, 0755, true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- wp_mkdir_p() inherits the parent's mode, which could make export folders world-writable.
 		}
 
 		$dir = opendir($src);
@@ -657,7 +657,7 @@ class Network_Exporter {
 		];
 
 		$json_file = $this->staging_dir . 'network.json';
-		file_put_contents($json_file, wp_json_encode($manifest, JSON_PRETTY_PRINT));
+		file_put_contents($json_file, wp_json_encode($manifest, JSON_PRETTY_PRINT)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Writes into the export staging folder; WP_Filesystem may ask for FTP credentials in background jobs.
 	}
 
 	/**
@@ -677,7 +677,7 @@ class Network_Exporter {
 			return [];
 		}
 
-		$json = file_get_contents($json_file);
+		$json = file_get_contents($json_file); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads a local file, not a remote URL.
 
 		if (! $json) {
 			return [];
@@ -737,7 +737,7 @@ class Network_Exporter {
 	 * @param string     $zip_path    Current path in ZIP.
 	 * @return void
 	 */
-	protected function add_directory_to_zip($zip, $source_dir, $zip_path) {
+	protected function add_directory_to_zip($zip, $source_dir, $zip_path) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Signature kept for compatibility with subclasses and existing callers.
 
 		$files = new \RecursiveIteratorIterator(
 			new \RecursiveDirectoryIterator($source_dir),
@@ -770,6 +770,24 @@ class Network_Exporter {
 	}
 
 	/**
+	 * Delete a temporary export file.
+	 *
+	 * Uses unlink() on purpose: these files hold site data, and the
+	 * wp_delete_file filter would let another plugin leave them on disk.
+	 *
+	 * @since n.e.x.t
+	 * @param string $file File to delete.
+	 * @return void
+	 */
+	private function delete_temp_file(string $file): void {
+
+		if (! unlink($file)) { // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Temporary site data must not be kept by a filter.
+			/* translators: %s: file path. */
+			wu_log_add('network-export', sprintf(__('Could not delete temporary export file: %s', 'ultimate-multisite'), $file), \Psr\Log\LogLevel::ERROR);
+		}
+	}
+
+	/**
 	 * Delete directory recursively.
 	 *
 	 * @since 2.5.0
@@ -788,10 +806,10 @@ class Network_Exporter {
 			if (is_dir($path)) {
 				$this->delete_directory($path);
 			} else {
-				unlink($path);
+				$this->delete_temp_file($path);
 			}
 		}
-		rmdir($dir);
+		rmdir($dir); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Removes an emptied staging folder without needing WP_Filesystem credentials.
 	}
 
 	/**
@@ -853,7 +871,7 @@ class Network_Exporter {
 			return;
 		}
 
-		$fp = fopen($csv_file, 'w');
+		$fp = fopen($csv_file, 'w'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streams rows to a local CSV; WP_Filesystem has no streaming API.
 
 		// Write header
 		fputcsv($fp, array_keys($rows[0]));
@@ -863,6 +881,6 @@ class Network_Exporter {
 			fputcsv($fp, $row);
 		}
 
-		fclose($fp);
+		fclose($fp); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closes the local CSV stream opened above.
 	}
 }

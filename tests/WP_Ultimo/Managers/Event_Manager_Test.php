@@ -184,7 +184,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * do_event passes slug and payload to wu_event action.
+	 * Tests that do_event passes slug and payload to wu_event action.
 	 */
 	public function test_do_event_passes_slug_and_payload_to_action(): void {
 
@@ -210,7 +210,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * do_event appends wu_version to the payload before firing actions.
+	 * Tests that do_event appends wu_version to the payload before firing actions.
 	 */
 	public function test_do_event_appends_wu_version(): void {
 
@@ -234,7 +234,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * do_event returns false when required payload keys are missing.
+	 * Tests that do_event returns false when required payload keys are missing.
 	 */
 	public function test_do_event_returns_false_for_missing_payload_keys(): void {
 
@@ -282,7 +282,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * save_event via manager stores dispatched events as system-initiated.
+	 * Tests that save_event via manager stores dispatched events as system-initiated.
 	 *
 	 * Events fired with wu_do_event() carry no initiator in their payload;
 	 * they previously failed validation and were never stored.
@@ -299,14 +299,14 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 
 		$this->assertTrue( $result );
 
-		$saved = wu_get_events( [ 'slug' => 'manager-save' ] );
+		$saved = wu_get_events( ['slug' => 'manager-save'] );
 
 		$this->assertNotEmpty( $saved );
 		$this->assertSame( 'system', $saved[0]->get_initiator() );
 	}
 
 	/**
-	 * save_event with empty data returns false (validation fails).
+	 * Tests that save_event with empty data returns false (validation fails).
 	 */
 	public function test_save_event_with_invalid_data_returns_false(): void {
 
@@ -338,7 +338,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * register_model_events overwrites an existing entry for the same slug.
+	 * Tests that register_model_events overwrites an existing entry for the same slug.
 	 */
 	public function test_register_model_events_overwrites_existing(): void {
 
@@ -353,7 +353,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * dispatch_base_model_event returns early when model is not registered.
+	 * Tests that dispatch_base_model_event returns early when model is not registered.
 	 */
 	public function test_dispatch_base_model_event_skips_unregistered_model(): void {
 
@@ -369,7 +369,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * dispatch_base_model_event returns early when event type is not in registered types.
+	 * Tests that dispatch_base_model_event returns early when event type is not in registered types.
 	 */
 	public function test_dispatch_base_model_event_skips_unregistered_type(): void {
 
@@ -391,7 +391,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * log_transitions returns early when model is 'event' (prevents recursion).
+	 * Tests that log_transitions returns early when model is 'event' (prevents recursion).
 	 */
 	public function test_log_transitions_skips_event_model(): void {
 
@@ -404,7 +404,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * log_transitions creates a 'created' event for a new object (no id in data).
+	 * Tests that log_transitions creates a 'created' event for a new object (no id in data).
 	 */
 	public function test_log_transitions_creates_event_for_new_object(): void {
 
@@ -424,7 +424,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * log_transitions returns early when diff is empty (no real changes).
+	 * Tests that log_transitions returns early when diff is empty (no real changes).
 	 */
 	public function test_log_transitions_skips_empty_diff(): void {
 
@@ -454,7 +454,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * log_transitions returns early when id key is present but old value is 0 (new record).
+	 * Tests that log_transitions returns early when id key is present but old value is 0 (new record).
 	 */
 	public function test_log_transitions_skips_when_old_id_is_zero(): void {
 
@@ -481,7 +481,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_all_events populates the events list with known slugs.
+	 * Tests that register_all_events populates the events list with known slugs.
 	 */
 	public function test_register_all_events_populates_known_slugs(): void {
 
@@ -498,7 +498,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * register_all_events fires the wu_register_all_events action.
+	 * Tests that register_all_events fires the wu_register_all_events action.
 	 */
 	public function test_register_all_events_fires_action(): void {
 
@@ -515,7 +515,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * register_all_events registers model events when models_events is populated.
+	 * Tests that register_all_events registers model events when models_events is populated.
 	 */
 	public function test_register_all_events_registers_model_events(): void {
 
@@ -605,7 +605,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * clean_old_events returns early when threshold is 0 (disabled).
+	 * Tests that clean_old_events returns early when threshold is 0 (disabled).
 	 */
 	public function test_clean_old_events_skips_when_threshold_is_zero(): void {
 
@@ -622,7 +622,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * clean_old_events runs without error when there are no old events.
+	 * Tests that clean_old_events runs without error when there are no old events.
 	 */
 	public function test_clean_old_events_runs_without_error(): void {
 
@@ -642,7 +642,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * hooks_endpoint returns early when API is disabled.
+	 * Tests that hooks_endpoint returns early when API is disabled.
 	 */
 	public function test_hooks_endpoint_skips_when_api_disabled(): void {
 
@@ -659,7 +659,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * hooks_endpoint registers the /hooks REST route when API is enabled.
+	 * Tests that hooks_endpoint registers the /hooks REST route when API is enabled.
 	 */
 	public function test_hooks_endpoint_registers_route_when_api_enabled(): void {
 
@@ -689,7 +689,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	/**
 	 * Replace the manager's internal events array via reflection for isolation.
 	 *
-	 * get_hooks_rest iterates ALL registered events and calls callable payloads.
+	 * The get_hooks_rest iterates ALL registered events and calls callable payloads.
 	 * Since the manager is a singleton, events from other tests (including model
 	 * events that call wu_mock_*) persist. We swap the events array for the
 	 * duration of these tests to avoid calling missing mock functions.
@@ -714,7 +714,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * get_hooks_rest returns a WP_REST_Response with event types.
+	 * Tests that get_hooks_rest returns a WP_REST_Response with event types.
 	 */
 	public function test_get_hooks_rest_returns_response(): void {
 
@@ -735,7 +735,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * get_hooks_rest resolves callable payloads in the response.
+	 * Tests that get_hooks_rest resolves callable payloads in the response.
 	 */
 	public function test_get_hooks_rest_resolves_callable_payloads(): void {
 
@@ -761,7 +761,7 @@ class Event_Manager_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * get_hooks_rest leaves non-callable payloads unchanged.
+	 * Tests that get_hooks_rest leaves non-callable payloads unchanged.
 	 */
 	public function test_get_hooks_rest_leaves_non_callable_payload(): void {
 

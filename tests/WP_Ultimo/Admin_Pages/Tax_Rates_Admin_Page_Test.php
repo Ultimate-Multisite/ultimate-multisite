@@ -33,14 +33,6 @@ class Tax_Rates_Admin_Page_Test extends WP_UnitTestCase {
 		$this->page = new Tax_Rates_Admin_Page();
 	}
 
-	/**
-	 * Tear down test fixtures.
-	 */
-	protected function tearDown(): void {
-
-		parent::tearDown();
-	}
-
 	// -------------------------------------------------------------------------
 	// Page properties
 	// -------------------------------------------------------------------------
@@ -122,7 +114,7 @@ class Tax_Rates_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * output() fires the wu_load_tax_rates_list_page action.
+	 * Tests that output() fires the wu_load_tax_rates_list_page action.
 	 */
 	public function test_output_fires_action(): void {
 
@@ -147,7 +139,7 @@ class Tax_Rates_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * output() applies the wu_tax_rates_columns filter.
+	 * Tests that output() applies the wu_tax_rates_columns filter.
 	 */
 	public function test_output_applies_columns_filter(): void {
 
@@ -173,7 +165,7 @@ class Tax_Rates_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * output() columns filter receives an array with the expected keys.
+	 * Tests that output() columns filter receives an array with the expected keys.
 	 */
 	public function test_output_columns_filter_receives_expected_keys(): void {
 
@@ -205,7 +197,7 @@ class Tax_Rates_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * output() columns filter can modify the columns array.
+	 * Tests that output() columns filter can modify the columns array.
 	 */
 	public function test_output_columns_filter_can_modify_columns(): void {
 
@@ -272,7 +264,7 @@ class Tax_Rates_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_fields_widget() registers a meta box with the given ID.
+	 * Tests that add_fields_widget() registers a meta box with the given ID.
 	 */
 	public function test_add_fields_widget_registers_meta_box(): void {
 
@@ -300,7 +292,7 @@ class Tax_Rates_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_fields_widget() uses 'side' as the default position.
+	 * Tests that add_fields_widget() uses 'side' as the default position.
 	 */
 	public function test_add_fields_widget_default_position_is_side(): void {
 

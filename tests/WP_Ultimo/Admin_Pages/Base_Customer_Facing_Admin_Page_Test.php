@@ -186,7 +186,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_page_unique_id returns a string.
+	 * Tests that get_page_unique_id returns a string.
 	 */
 	public function test_get_page_unique_id_returns_string(): void {
 
@@ -196,7 +196,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_page_unique_id returns lowercase.
+	 * Tests that get_page_unique_id returns lowercase.
 	 */
 	public function test_get_page_unique_id_lowercase(): void {
 
@@ -206,7 +206,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_page_unique_id is non-empty.
+	 * Tests that get_page_unique_id is non-empty.
 	 */
 	public function test_get_page_unique_id_non_empty(): void {
 
@@ -220,7 +220,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_defaults returns an array.
+	 * Tests that get_defaults returns an array.
 	 */
 	public function test_get_defaults_returns_array(): void {
 
@@ -233,7 +233,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_defaults contains title key.
+	 * Tests that get_defaults contains title key.
 	 */
 	public function test_get_defaults_contains_title(): void {
 
@@ -245,7 +245,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_defaults contains position key.
+	 * Tests that get_defaults contains position key.
 	 */
 	public function test_get_defaults_contains_position(): void {
 
@@ -257,7 +257,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_defaults contains menu_icon key.
+	 * Tests that get_defaults contains menu_icon key.
 	 */
 	public function test_get_defaults_contains_menu_icon(): void {
 
@@ -273,7 +273,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_page_settings returns an array.
+	 * Tests that get_page_settings returns an array.
 	 */
 	public function test_get_page_settings_returns_array(): void {
 
@@ -285,7 +285,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_page_settings merges with defaults.
+	 * Tests that get_page_settings merges with defaults.
 	 */
 	public function test_get_page_settings_merges_with_defaults(): void {
 
@@ -303,7 +303,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * save_page_settings returns boolean.
+	 * Tests that save_page_settings returns boolean.
 	 */
 	public function test_save_page_settings_returns_boolean(): void {
 
@@ -321,7 +321,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * save_page_settings filters unauthorized params.
+	 * Tests that save_page_settings filters unauthorized params.
 	 */
 	public function test_save_page_settings_filters_unauthorized_params(): void {
 
@@ -344,7 +344,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * is_edit_mode returns false when not editing.
+	 * Tests that is_edit_mode returns false when not editing.
 	 */
 	public function test_is_edit_mode_false_when_not_editing(): void {
 
@@ -357,7 +357,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * is_edit_mode returns false when editing but no capability.
+	 * Tests that is_edit_mode returns false when editing but no capability.
 	 */
 	public function test_is_edit_mode_false_without_capability(): void {
 
@@ -372,7 +372,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * is_edit_mode returns true when editing with capability.
+	 * Tests that is_edit_mode returns true when editing with capability.
 	 */
 	public function test_is_edit_mode_true_with_capability(): void {
 
@@ -392,7 +392,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * change_parameters stores original parameters.
+	 * Tests that change_parameters stores original parameters.
 	 */
 	public function test_change_parameters_stores_originals(): void {
 
@@ -411,7 +411,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * change_parameters updates title from settings.
+	 * Tests that change_parameters updates title from settings.
 	 */
 	public function test_change_parameters_updates_title(): void {
 
@@ -433,7 +433,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_edit_page outputs HTML.
+	 * Tests that render_edit_page outputs HTML.
 	 */
 	public function test_render_edit_page_outputs_html(): void {
 
@@ -448,7 +448,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_edit_page includes title field.
+	 * Tests that render_edit_page includes title field.
 	 */
 	public function test_render_edit_page_includes_title_field(): void {
 
@@ -466,7 +466,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_edit_page saves settings and sends JSON success.
+	 * Tests that handle_edit_page saves settings and sends JSON success.
 	 */
 	public function test_handle_edit_page_saves_settings(): void {
 
@@ -492,7 +492,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_edit_page restores defaults when submit is restore.
+	 * Tests that handle_edit_page restores defaults when submit is restore.
 	 */
 	public function test_handle_edit_page_restores_defaults(): void {
 
@@ -520,7 +520,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_settings returns saved value when available.
+	 * Tests that get_settings returns saved value when available.
 	 */
 	public function test_get_settings_returns_saved_value(): void {
 
@@ -535,7 +535,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_settings returns original result when no saved value.
+	 * Tests that get_settings returns original result when no saved value.
 	 */
 	public function test_get_settings_returns_original_when_empty(): void {
 
@@ -552,7 +552,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * save_settings returns early when action is not meta-box-order.
+	 * Tests that save_settings returns early when action is not meta-box-order.
 	 */
 	public function test_save_settings_returns_early_wrong_action(): void {
 
@@ -565,7 +565,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * save_settings returns early when page does not match.
+	 * Tests that save_settings returns early when page does not match.
 	 */
 	public function test_save_settings_returns_early_wrong_page(): void {
 
@@ -578,7 +578,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * save_settings returns early when user lacks capability.
+	 * Tests that save_settings returns early when user lacks capability.
 	 */
 	public function test_save_settings_returns_early_no_capability(): void {
 
@@ -597,7 +597,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_toplevel_menu_page sets edit to true when id is present.
+	 * Tests that add_toplevel_menu_page sets edit to true when id is present.
 	 */
 	public function test_add_toplevel_menu_page_sets_edit(): void {
 
@@ -613,7 +613,7 @@ class Base_Customer_Facing_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_toplevel_menu_page returns string.
+	 * Tests that add_toplevel_menu_page returns string.
 	 */
 	public function test_add_toplevel_menu_page_returns_string(): void {
 
