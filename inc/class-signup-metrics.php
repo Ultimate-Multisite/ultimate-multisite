@@ -50,7 +50,7 @@ class Signup_Metrics {
 	public function init(): void {
 
 		// Track when a user lands on a checkout page.
-		add_action('wu_checkout_element_render', [$this, 'track_checkout_started'], 10, 1);
+		add_action('wu_checkout_element_render', [$this, 'track_checkout_started'], 10, 2);
 
 		// Track when a checkout step is submitted successfully.
 		add_action('wu_checkout_order_created', [$this, 'track_checkout_step_completed'], 10, 4);
@@ -70,19 +70,36 @@ class Signup_Metrics {
 	 *
 	 * @since 2.5.0
 	 *
-	 * @param \WP_Ultimo\UI\Checkout_Element $element The checkout element being rendered.
+	 * @param \WP_Ultimo\UI\Checkout_Element $element   The checkout element being rendered.
+	 * @param string|null                    $form_slug The slug of the checkout form being rendered.
 	 * @return void
 	 */
-	public function track_checkout_started($element): void {
+	public function track_checkout_started($element, $form_slug = null): void {
 
 		// Only track once per page load (avoid double-counting on AJAX refreshes).
 		if (did_action('wu_checkout_element_render') > 1) {
 			return;
 		}
 
-		$form_slug = method_exists($element, 'get_pre_loaded_attribute')
-			? $element->get_pre_loaded_attribute('slug', 'unknown')
-			: 'unknown';
+		// A re-render after a submitted step (e.g. validation errors) is not a new start.
+		if ('wu_checkout' === wu_request('checkout_action')) {
+			return;
+		}
+
+		// Later steps of a multi-step form belong to a checkout that was already started.
+		$steps = isset($element->steps) && is_array($element->steps) ? array_values($element->steps) : [];
+
+		$first_step = $steps[0]['id'] ?? '';
+
+		if ('' !== $first_step && isset($element->step_name) && $element->step_name !== $first_step) {
+			return;
+		}
+
+		if (empty($form_slug)) {
+			$form_slug = method_exists($element, 'get_pre_loaded_attribute')
+				? $element->get_pre_loaded_attribute('slug', 'unknown')
+				: 'unknown';
+		}
 
 		wu_create_event(
 			[
