@@ -122,7 +122,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns 'Dashboard'.
+	 * Tests that get_title returns 'Dashboard'.
 	 */
 	public function test_get_title(): void {
 
@@ -137,7 +137,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns 'Ultimate Multisite'.
+	 * Tests that get_menu_title returns 'Ultimate Multisite'.
 	 */
 	public function test_get_menu_title(): void {
 
@@ -152,7 +152,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_submenu_title returns 'Dashboard'.
+	 * Tests that get_submenu_title returns 'Dashboard'.
 	 */
 	public function test_get_submenu_title(): void {
 
@@ -167,7 +167,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * init() sets tab from request (default 'general').
+	 * Tests that init() sets tab from request (default 'general').
 	 */
 	public function test_init_sets_tab_default(): void {
 
@@ -178,7 +178,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * init() sets tab from request parameter.
+	 * Tests that init() sets tab from request parameter.
 	 */
 	public function test_init_sets_tab_from_request(): void {
 
@@ -191,7 +191,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * init() sets start_date as a valid date string.
+	 * Tests that init() sets start_date as a valid date string.
 	 */
 	public function test_init_sets_start_date(): void {
 
@@ -203,7 +203,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * init() sets end_date as a valid date string.
+	 * Tests that init() sets end_date as a valid date string.
 	 */
 	public function test_init_sets_end_date(): void {
 
@@ -215,7 +215,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * init() sets start_date from request parameter.
+	 * Tests that init() sets start_date from request parameter.
 	 */
 	public function test_init_sets_start_date_from_request(): void {
 
@@ -228,7 +228,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * init() sets end_date from request parameter.
+	 * Tests that init() sets end_date from request parameter.
 	 */
 	public function test_init_sets_end_date_from_request(): void {
 
@@ -245,7 +245,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * hooks() registers wu_dash_after_full_metaboxes action.
+	 * Tests that hooks() registers wu_dash_after_full_metaboxes action.
 	 */
 	public function test_hooks_registers_render_filter_action(): void {
 
@@ -258,7 +258,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * hooks() registers wu_dashboard_general_widgets action.
+	 * Tests that hooks() registers wu_dashboard_general_widgets action.
 	 */
 	public function test_hooks_registers_general_widgets_action(): void {
 
@@ -275,7 +275,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_filter() does nothing when filter returns false.
+	 * Tests that render_filter() does nothing when filter returns false.
 	 */
 	public function test_render_filter_skips_when_filter_false(): void {
 
@@ -291,7 +291,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_filter() does nothing when page id does not match.
+	 * Tests that render_filter() does nothing when page id does not match.
 	 */
 	public function test_render_filter_skips_when_page_id_mismatch(): void {
 
@@ -306,7 +306,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_filter() outputs content when page id matches and filter is true.
+	 * Tests that render_filter() outputs content when page id matches and filter is true.
 	 */
 	public function test_render_filter_outputs_when_page_id_matches(): void {
 
@@ -323,7 +323,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_views() returns an array.
+	 * Tests that get_views() returns an array.
 	 */
 	public function test_get_views_returns_array(): void {
 
@@ -333,7 +333,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_views() contains 'general' key.
+	 * Tests that get_views() contains 'general' key.
 	 */
 	public function test_get_views_contains_general(): void {
 
@@ -343,7 +343,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_views() general entry has required keys.
+	 * Tests that get_views() general entry has required keys.
 	 */
 	public function test_get_views_general_has_required_keys(): void {
 
@@ -356,7 +356,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_views() general label is 'General'.
+	 * Tests that get_views() general label is 'General'.
 	 */
 	public function test_get_views_general_label(): void {
 
@@ -366,7 +366,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_views() applies wu_dashboard_filter_bar filter.
+	 * Tests that get_views() applies wu_dashboard_filter_bar filter.
 	 */
 	public function test_get_views_applies_filter(): void {
 
@@ -395,7 +395,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_widgets() returns early when no screen is set.
+	 * Tests that register_widgets() returns early when no screen is set.
 	 */
 	public function test_register_widgets_returns_early_without_screen(): void {
 
@@ -409,7 +409,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_widgets() fires wu_dashboard_general_widgets action when screen is set.
+	 * Tests that register_widgets() fires wu_dashboard_general_widgets action when screen is set.
 	 */
 	public function test_register_widgets_fires_action_with_screen(): void {
 
@@ -429,7 +429,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_widgets() fires wu_dashboard_widgets action when screen is set.
+	 * Tests that register_widgets() fires wu_dashboard_widgets action when screen is set.
 	 */
 	public function test_register_widgets_fires_dashboard_widgets_action(): void {
 
@@ -453,7 +453,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_general_tab_widgets() adds meta boxes when user has wu_read_financial.
+	 * Tests that register_general_tab_widgets() adds meta boxes when user has wu_read_financial.
 	 */
 	public function test_register_general_tab_widgets_with_financial_capability(): void {
 
@@ -473,7 +473,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_general_tab_widgets() always adds countries meta box.
+	 * Tests that register_general_tab_widgets() always adds countries meta box.
 	 */
 	public function test_register_general_tab_widgets_adds_countries_meta_box(): void {
 
@@ -497,7 +497,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output_widget_mrr_growth() outputs a string.
+	 * Tests that output_widget_mrr_growth() outputs a string.
 	 */
 	public function test_output_widget_mrr_growth_outputs_string(): void {
 
@@ -513,7 +513,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output_widget_countries() outputs a string.
+	 * Tests that output_widget_countries() outputs a string.
 	 */
 	public function test_output_widget_countries_outputs_string(): void {
 
@@ -529,7 +529,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output_widget_forms() outputs a string.
+	 * Tests that output_widget_forms() outputs a string.
 	 */
 	public function test_output_widget_forms_outputs_string(): void {
 
@@ -545,7 +545,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output_widget_most_visited_sites() outputs a string.
+	 * Tests that output_widget_most_visited_sites() outputs a string.
 	 */
 	public function test_output_widget_most_visited_sites_outputs_string(): void {
 
@@ -561,7 +561,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output_widget_revenues() outputs a string.
+	 * Tests that output_widget_revenues() outputs a string.
 	 */
 	public function test_output_widget_revenues_outputs_string(): void {
 
@@ -573,7 +573,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * output_widget_revenues() fires wu_dashboard_after_revenue_widget action.
+	 * Tests that output_widget_revenues() fires wu_dashboard_after_revenue_widget action.
 	 */
 	public function test_output_widget_revenues_fires_after_revenue_action(): void {
 
@@ -593,14 +593,14 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * output_widget_revenues() applies wu_dashboard_revenue_amount filter.
+	 * Tests that output_widget_revenues() applies wu_dashboard_revenue_amount filter.
 	 */
 	public function test_output_widget_revenues_applies_revenue_filter(): void {
 
 		$filter_called = false;
 		add_filter(
 			'wu_dashboard_revenue_amount',
-			function ($amount, $currency) use (&$filter_called) {
+			function ($amount, $currency) use (&$filter_called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$filter_called = true;
 				return $amount;
 			},
@@ -622,7 +622,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output_widget_new_accounts() outputs a string.
+	 * Tests that output_widget_new_accounts() outputs a string.
 	 */
 	public function test_output_widget_new_accounts_outputs_string(): void {
 
@@ -634,7 +634,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * output_widget_new_accounts() accepts null arguments.
+	 * Tests that output_widget_new_accounts() accepts null arguments.
 	 */
 	public function test_output_widget_new_accounts_accepts_null_args(): void {
 
@@ -650,7 +650,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts() registers wu-apex-charts script.
+	 * Tests that register_scripts() registers wu-apex-charts script.
 	 */
 	public function test_register_scripts_registers_apex_charts(): void {
 
@@ -660,7 +660,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() registers wu-vue-apex-charts script.
+	 * Tests that register_scripts() registers wu-vue-apex-charts script.
 	 */
 	public function test_register_scripts_registers_vue_apex_charts(): void {
 
@@ -670,7 +670,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() registers wu-dashboard-stats script.
+	 * Tests that register_scripts() registers wu-dashboard-stats script.
 	 */
 	public function test_register_scripts_registers_dashboard_stats(): void {
 
@@ -680,7 +680,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() enqueues wu-dashboard-stats script.
+	 * Tests that register_scripts() enqueues wu-dashboard-stats script.
 	 */
 	public function test_register_scripts_enqueues_dashboard_stats(): void {
 
@@ -690,7 +690,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() registers wu-apex-charts style.
+	 * Tests that register_scripts() registers wu-apex-charts style.
 	 */
 	public function test_register_scripts_registers_apex_charts_style(): void {
 
@@ -700,7 +700,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() localizes wu-dashboard-stats with month_list.
+	 * Tests that register_scripts() localizes wu-dashboard-stats with month_list.
 	 */
 	public function test_register_scripts_localizes_month_list(): void {
 
@@ -711,7 +711,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() localizes wu-dashboard-stats with today.
+	 * Tests that register_scripts() localizes wu-dashboard-stats with today.
 	 */
 	public function test_register_scripts_localizes_today(): void {
 
@@ -722,7 +722,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() localizes wu-dashboard-stats with i18n new_mrr.
+	 * Tests that register_scripts() localizes wu-dashboard-stats with i18n new_mrr.
 	 */
 	public function test_register_scripts_localizes_new_mrr(): void {
 
@@ -733,7 +733,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() localizes wu-dashboard-stats with i18n cancellations.
+	 * Tests that register_scripts() localizes wu-dashboard-stats with i18n cancellations.
 	 */
 	public function test_register_scripts_localizes_cancellations(): void {
 
@@ -744,7 +744,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() localizes wu-dashboard-stats with start_date.
+	 * Tests that register_scripts() localizes wu-dashboard-stats with start_date.
 	 */
 	public function test_register_scripts_localizes_start_date(): void {
 
@@ -755,7 +755,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() month_list contains 12 months.
+	 * Tests that register_scripts() month_list contains 12 months.
 	 */
 	public function test_register_scripts_month_list_has_12_months(): void {
 
@@ -781,7 +781,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output() is callable (method exists and is public).
+	 * Tests that output() is callable (method exists and is public).
 	 *
 	 * The full template rendering requires wu_wrap_use_container() which is
 	 * only available in a fully-bootstrapped WP environment. We verify the
@@ -797,7 +797,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_csv_button() outputs HTML with CSV link.
+	 * Tests that render_csv_button() outputs HTML with CSV link.
 	 */
 	public function test_render_csv_button_outputs_html(): void {
 
@@ -816,7 +816,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_csv_button() uses default slug 'csv' when not provided.
+	 * Tests that render_csv_button() uses default slug 'csv' when not provided.
 	 */
 	public function test_render_csv_button_uses_default_slug(): void {
 
@@ -828,7 +828,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_csv_button() uses provided slug.
+	 * Tests that render_csv_button() uses provided slug.
 	 */
 	public function test_render_csv_button_uses_provided_slug(): void {
 
@@ -840,7 +840,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_csv_button() includes CSV label.
+	 * Tests that render_csv_button() includes CSV label.
 	 */
 	public function test_render_csv_button_includes_csv_label(): void {
 
@@ -852,7 +852,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_csv_button() includes hidden input for headers.
+	 * Tests that render_csv_button() includes hidden input for headers.
 	 */
 	public function test_render_csv_button_includes_headers_input(): void {
 
@@ -869,7 +869,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_csv_button() includes hidden input for data.
+	 * Tests that render_csv_button() includes hidden input for data.
 	 */
 	public function test_render_csv_button_includes_data_input(): void {
 
@@ -886,7 +886,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_csv_button() includes hidden input for action.
+	 * Tests that render_csv_button() includes hidden input for action.
 	 */
 	public function test_render_csv_button_includes_action_input(): void {
 
@@ -903,7 +903,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_csv_button() uses default action wu_generate_csv.
+	 * Tests that render_csv_button() uses default action wu_generate_csv.
 	 */
 	public function test_render_csv_button_default_action(): void {
 
@@ -915,7 +915,7 @@ class Dashboard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_csv_button() escapes slug in output.
+	 * Tests that render_csv_button() escapes slug in output.
 	 */
 	public function test_render_csv_button_escapes_slug(): void {
 

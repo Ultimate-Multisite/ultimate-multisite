@@ -1,4 +1,14 @@
 <?php
+/**
+ * Rector configuration
+ *
+ * Rector rules used for automated refactoring of the plugin.
+ *
+ * @package WP_Ultimo
+ * @subpackage Development
+ * @since n.e.x.t
+ */
+
 declare(strict_types=1);
 
 use Rector\Config\RectorConfig;

@@ -1,4 +1,13 @@
 <?php
+/**
+ * Singleton interface
+ *
+ * Contract for classes that expose a single shared instance.
+ *
+ * @package WP_Ultimo
+ * @subpackage Interfaces
+ * @since n.e.x.t
+ */
 
 namespace WP_Ultimo\Interfaces;
 

@@ -1324,11 +1324,11 @@ abstract class Base_Element {
 				<div class="wu-styling">
 						<div class="wu-widget-inset">
 							<div class="wu-no-underline wu-p-4 wu-bg-gray-200 wu-block wu-mt-4 wu-text-center wu-text-sm wu-text-gray-600 wu-m-auto wu-border-solid wu-border-0 wu-border-t wu-border-gray-400">
-								<a class="wubox wu-no-underline" title="Customize" href="<?php echo esc_attr(wu_get_form_url("shortcode_{$this->id}")); ?>">
+								<a class="wubox wu-no-underline" title="<?php esc_attr_e('Customize', 'ultimate-multisite'); ?>" href="<?php echo esc_attr(wu_get_form_url("shortcode_{$this->id}")); ?>">
 									<?php esc_html_e('Customize this element', 'ultimate-multisite'); ?>
 								</a>
 								<?php esc_html_e(', or', 'ultimate-multisite'); ?>
-								<a class="wubox wu-no-underline" title="Shortcode" href="<?php echo esc_attr(wu_get_form_url("customize_{$this->id}")); ?>">
+								<a class="wubox wu-no-underline" title="<?php esc_attr_e('Shortcode', 'ultimate-multisite'); ?>" href="<?php echo esc_attr(wu_get_form_url("customize_{$this->id}")); ?>">
 									<?php esc_html_e('generate a shortcode', 'ultimate-multisite'); ?>
 								</a>
 								<?php esc_html_e('to use it on the front-end!', 'ultimate-multisite'); ?>

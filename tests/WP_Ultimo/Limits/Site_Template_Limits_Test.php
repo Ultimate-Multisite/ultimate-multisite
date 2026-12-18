@@ -237,7 +237,7 @@ class Site_Template_Limits_Test extends \WP_UnitTestCase {
 
 		add_action(
 			'wu_site_template_downgrade',
-			function ($membership_id, $membership) use (&$action_fired, &$fired_args) {
+			function ($membership_id, $membership) use (&$action_fired, &$fired_args) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$action_fired = true;
 				$fired_args   = compact('membership_id', 'membership');
 			},
