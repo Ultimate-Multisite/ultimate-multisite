@@ -6,6 +6,9 @@
  */
 defined('ABSPATH') || exit;
 
+// Vue decodes &#39; in x-template attributes, but not the &#039; that esc_attr() returns.
+$wu_vue_attr = static fn(string $text): string => str_replace('&#039;', '&#39;', esc_attr($text));
+
 ?>
 <script type="text/x-template" id="wu-table">
 
@@ -78,7 +81,7 @@ defined('ABSPATH') || exit;
 				<div class="row-actions">
 					<span class="edit">
 						<a
-							title="Edit Field"
+							title="<?php echo $wu_vue_attr(__('Edit Field', 'ultimate-multisite')); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the closure. ?>"
 							class="wubox"
 							:href="'<?php // phpcs:ignore Squiz.PHP.EmbeddedPhp
 							echo esc_attr(
@@ -101,14 +104,14 @@ defined('ABSPATH') || exit;
 						<a
 							v-show="delete_field_id !== field.id"
 							v-on:click.prevent="delete_field_id = field.id"
-							title="<?php esc_html_e('Delete', 'ultimate-multisite'); ?>"
+							title="<?php echo $wu_vue_attr(__('Delete', 'ultimate-multisite')); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the closure. ?>"
 							href="#"
 						><?php esc_html_e('Delete', 'ultimate-multisite'); ?></a>
 
 						<a
 							v-show="delete_field_id === field.id"
 							v-on:click.prevent="remove_field(field.id)"
-							title="<?php esc_html_e('Delete', 'ultimate-multisite'); ?>"
+							title="<?php echo $wu_vue_attr(__('Delete', 'ultimate-multisite')); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the closure. ?>"
 							href="#"
 							class="wu-font-bold"
 						><?php esc_html_e('Confirm?', 'ultimate-multisite'); ?></a>
