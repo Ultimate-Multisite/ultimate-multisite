@@ -514,6 +514,35 @@ class PayPal_Webhook_Handler_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A sale completing a checkout the confirmation never ran stores the subscription ID.
+	 */
+	public function test_first_sale_stores_subscription_id_when_confirmation_never_ran(): void {
+
+		[$membership, $payment] = $this->create_checkout_membership('ppnosubid', Payment_Status::PENDING, Membership_Status::PENDING, 0);
+
+		$membership->set_gateway_subscription_id('');
+		$membership->save();
+
+		(new \ReflectionClass($this->handler))->getMethod('handle_payment_completed')->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-NOSUBID',
+				'billing_agreement_id' => 'I-ppnosubid',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertSame('I-ppnosubid', $membership->get_gateway_subscription_id());
+		$this->assertSame(Membership_Status::ACTIVE, $membership->get_status());
+	}
+
+	/**
 	 * The ACTIVATED webhook activates a new membership without extending its first period.
 	 */
 	public function test_subscription_activated_does_not_extend_first_period(): void {
