@@ -1757,7 +1757,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * The payment meta marker prevents the synchronous checkout and webhook paths
 	 * from applying the same addon or plan change twice.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param Payment    $payment The confirmed payment.
 	 * @param Membership $membership The membership being changed.
@@ -2418,7 +2418,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * the checkout flow, and proration invoices belong to plan changes, so only
 	 * billing-cycle invoices create renewal payments from webhooks.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param \Stripe\Invoice $invoice The Stripe invoice.
 	 * @return bool
@@ -2428,7 +2428,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		/**
 		 * Filters the Stripe invoice billing reasons treated as membership renewals.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param string[]        $billing_reasons The renewal billing reasons.
 		 * @param \Stripe\Invoice $invoice         The Stripe invoice.
@@ -2445,7 +2445,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * charges no longer expose `invoice`; the link is the invoice's
 	 * InvoicePayment records.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param \Stripe\Invoice $invoice The Stripe invoice.
 	 * @return string The charge ID, or an empty string when none can be resolved.
@@ -2517,7 +2517,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * Supports both the Basil invoice shape (`total_taxes`) and the legacy
 	 * `tax` field.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param \Stripe\Invoice $invoice The Stripe invoice.
 	 * @return array{total: float, subtotal: float, tax_total: float}
@@ -2554,7 +2554,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * so the invoice ID is kept as payment meta to find them again when a later
 	 * delivery of the same invoice cannot resolve the charge.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $invoice_id The Stripe invoice ID.
 	 * @return \WP_Ultimo\Models\Payment|false
@@ -2588,7 +2588,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	/**
 	 * Acquires a named database lock for processing one Stripe invoice.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $invoice_id The Stripe invoice ID.
 	 * @throws \Exception When another request holds the lock for too long, so Stripe retries the delivery.
@@ -2610,7 +2610,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	/**
 	 * Releases a lock acquired with acquire_invoice_lock().
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $lock The lock name. Empty strings are ignored.
 	 * @return void

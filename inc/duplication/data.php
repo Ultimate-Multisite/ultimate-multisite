@@ -29,6 +29,9 @@ if ( ! class_exists('MUCD_Data') ) {
 		/** @var array<string,string> Non-fatal SQL failures in the current copy, first error per table. */
 		private static $copy_warnings = [];
 
+		/** @var int Number of SQL failures recorded by this process. */
+		private static $copy_error_sequence = 0;
+
 		/** @var array{phase:string,table:string,base:string} What the copy is doing, used to classify SQL failures. */
 		private static $error_context = [
 			'phase' => '',
@@ -167,6 +170,8 @@ if ( ! class_exists('MUCD_Data') ) {
 		private static function record_copy_error(string $sql_error): void {
 
 			$table = self::$error_context['table'];
+
+			++self::$copy_error_sequence;
 
 			if (self::is_fatal_copy_error($sql_error)) {
 				if ('' === self::$copy_error) {
@@ -329,7 +334,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * drops them but before it recreates them. MySQL reports error 1050 in that
 		 * case. Drop the concurrently created table and retry with the template schema.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param string $create_statement CREATE TABLE statement from the source table.
 		 * @param string $table_name       Destination table name.
@@ -887,6 +892,28 @@ if ( ! class_exists('MUCD_Data') ) {
 			} finally {
 				self::$error_context = $previous;
 			}
+		}
+
+		/**
+		 * Run a URL replacement and report whether every query succeeded.
+		 *
+		 * Keeps update_as_warning()'s warning behavior while letting retryable
+		 * callers distinguish this replacement's failures from older warnings.
+		 *
+		 * @since n.e.x.t
+		 * @param string $table           Full table name.
+		 * @param array  $fields          Fields to update.
+		 * @param string $from_string     Original string to replace.
+		 * @param string $to_string       New string.
+		 * @param string $table_base_name Table name without the blog prefix, passed to the fatal-error filter.
+		 * @return bool True when the replacement recorded no SQL failure.
+		 */
+		public static function update_as_warning_result($table, $fields, $from_string, $to_string, $table_base_name = ''): bool {
+			$before = self::$copy_error_sequence;
+
+			self::update_as_warning($table, $fields, $from_string, $to_string, $table_base_name);
+
+			return $before === self::$copy_error_sequence;
 		}
 
 		/**

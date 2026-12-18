@@ -1148,6 +1148,7 @@ class Checkout_Pages {
 			'update'         => wu_get_setting('default_update_page', false),
 			'login'          => wu_get_setting('default_login_page', false),
 			'block_frontend' => wu_get_setting('default_block_frontend_page', false),
+			'block_backend'  => wu_get_setting('default_block_backend_page', false),
 			'new_site'       => wu_get_setting('default_new_site_page', false),
 		];
 	}
@@ -1210,6 +1211,7 @@ class Checkout_Pages {
 			'register'       => __('Ultimate Multisite - Register Page', 'ultimate-multisite'),
 			'login'          => __('Ultimate Multisite - Login Page', 'ultimate-multisite'),
 			'block_frontend' => __('Ultimate Multisite - Site Blocked Page', 'ultimate-multisite'),
+			'block_backend'  => __('Ultimate Multisite - Dashboard Blocked Page', 'ultimate-multisite'),
 			'update'         => __('Ultimate Multisite - Membership Update Page', 'ultimate-multisite'),
 			'new_site'       => __('Ultimate Multisite - New Site Page', 'ultimate-multisite'),
 		];

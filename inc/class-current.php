@@ -251,7 +251,7 @@ class Current implements \WP_Ultimo\Interfaces\Singleton {
 	 * so in-page selectors keep the customer where they are, whatever an
 	 * integration does to get_manage_url(). In the admin it is the site's admin URL.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param int    $id The site ID.
 	 * @param string $type The type. Can be either site or customer.

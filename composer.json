@@ -107,7 +107,7 @@
         "amphp/http-client": "^4.6.3",
         "amphp/http": "^1.7.1",
         "amphp/sync": "^1.4.2",
-        "psr/log": "^1.1.4",
+        "psr/log": "^1.1.4 || ^2.0 || ^3.0",
         "delight-im/cookie": "^3.4.0",
         "berlindb/core": "^2.0.1",
         "mexitek/phpcolors": "^1.0.4",

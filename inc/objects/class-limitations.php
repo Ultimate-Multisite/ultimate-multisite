@@ -500,7 +500,7 @@ class Limitations implements \JsonSerializable {
 	/**
 	 * Flushes the in-memory limitations cache of a model.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $slug The slug of the model.
 	 * @param int    $id The id of the model.

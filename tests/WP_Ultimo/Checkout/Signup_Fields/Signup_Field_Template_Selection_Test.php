@@ -720,6 +720,91 @@ class Signup_Field_Template_Selection_Test extends WP_UnitTestCase {
 		$this->assertEquals('template_id', $fields['template_id']['html_attr']['v-model']);
 	}
 
+	/**
+	 * Build attributes listing one active site as the selectable template.
+	 *
+	 * @return array
+	 */
+	private function make_attributes_with_template(): array {
+		$template = wu_create_site(
+			[
+				'title'  => 'Template Site',
+				'domain' => 'tpl-select-' . wp_rand() . '.example.com',
+				'path'   => '/',
+				'type'   => 'site_template',
+			]
+		);
+
+		$this->assertNotWPError($template);
+
+		return $this->make_attributes(['template_selection_sites' => (string) $template->get_id()]);
+	}
+
+	/**
+	 * A listed site that is not a site template (and not the customer's own)
+	 * renders no card, so it must not make the choice required.
+	 */
+	public function test_to_fields_array_does_not_require_template_for_non_template_sites(): void {
+		$blog_id    = self::factory()->blog->create();
+		$attributes = $this->make_attributes(['template_selection_sites' => (string) $blog_id]);
+		$this->field->set_attributes($attributes);
+
+		$fields = $this->field->to_fields_array($attributes);
+
+		$this->assertFalse($fields['template_id']['required']);
+	}
+
+	/**
+	 * A listed, selectable template makes the choice required.
+	 */
+	public function test_to_fields_array_requires_template_when_cards_are_selectable(): void {
+		$attributes = $this->make_attributes_with_template();
+		$this->field->set_attributes($attributes);
+
+		$fields = $this->field->to_fields_array($attributes);
+
+		$this->assertTrue($fields['template_id']['required']);
+	}
+
+	/**
+	 * A plan whose limits hide the selector (assigned template) or allow none of
+	 * the listed templates must not require a choice the customer cannot make.
+	 */
+	public function test_to_fields_array_does_not_require_template_when_products_allow_none(): void {
+		$attributes = $this->make_attributes_with_template();
+		$this->field->set_attributes($attributes);
+
+		$_REQUEST['products'] = [123];
+
+		$hide = function ($render_attributes) {
+			$render_attributes['should_display'] = false;
+
+			return $render_attributes;
+		};
+
+		$no_sites = function ($render_attributes) {
+			$render_attributes['sites'] = [];
+
+			return $render_attributes;
+		};
+
+		try {
+			add_filter('wu_template_selection_render_attributes', $hide, 20);
+			$hidden_fields = $this->field->to_fields_array($attributes);
+			remove_filter('wu_template_selection_render_attributes', $hide, 20);
+
+			add_filter('wu_template_selection_render_attributes', $no_sites, 20);
+			$empty_fields = $this->field->to_fields_array($attributes);
+		} finally {
+			remove_filter('wu_template_selection_render_attributes', $hide, 20);
+			remove_filter('wu_template_selection_render_attributes', $no_sites, 20);
+			unset($_REQUEST['products']);
+		}
+
+		$this->assertFalse($hidden_fields['template_id']['required'], 'An assigned template hides the selector, so no choice is required.');
+		$this->assertFalse($empty_fields['template_id']['required'], 'No allowed template is listed, so no choice is required.');
+	}
+
 	// -------------------------------------------------------------------------
 	// get_field_as_type_option() — inherited from Base_Signup_Field
 	// -------------------------------------------------------------------------

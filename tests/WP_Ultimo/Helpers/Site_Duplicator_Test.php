@@ -174,6 +174,55 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test the submitted title is stored when an option_blogname filter caches the value it saw first.
+	 *
+	 * Polylang translates options through an in-memory cache keyed by blog and language. The
+	 * table copy reads the destination's blogname before overwriting it with the template's, so
+	 * every later update_option() compared against the cached submitted title and skipped the write.
+	 */
+	public function test_duplication_persists_submitted_title_with_caching_option_filter() {
+		$result = 0;
+		$seen   = [];
+		$cache  = function ($value) use (&$seen) {
+			$blog_id = get_current_blog_id();
+
+			if ( ! array_key_exists($blog_id, $seen)) {
+				$seen[ $blog_id ] = $value;
+			}
+
+			return $seen[ $blog_id ];
+		};
+
+		add_filter('option_blogname', $cache);
+
+		try {
+			$result = Site_Duplicator::duplicate_site(
+				$this->template_site_id,
+				'Submitted Site Title',
+				[
+					'domain'     => 'filtered-title.example.com',
+					'path'       => '/',
+					'copy_files' => false,
+				]
+			);
+
+			$this->assertIsInt($result);
+
+			global $wpdb;
+			$options_table = $wpdb->get_blog_prefix($result) . 'options';
+			$stored_title  = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$options_table} WHERE option_name = %s", 'blogname')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+			$this->assertSame('Submitted Site Title', $stored_title);
+		} finally {
+			remove_filter('option_blogname', $cache);
+
+			if (is_int($result) && $result > 0) {
+				wpmu_delete_blog($result, true);
+			}
+		}
+	}
+
+	/**
 	 * Test clones do not inherit the template's WooCommerce share key.
 	 */
 	public function test_duplication_does_not_copy_woocommerce_share_key() {

@@ -359,7 +359,7 @@ class Account_Summary_Element extends Base_Element {
 	 * selector has to reload this page with the site chosen, not hand the
 	 * customer over to an integration's dashboard.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param int $site_id A Site ID.
 	 * @return string

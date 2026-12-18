@@ -76,7 +76,7 @@ class Post_Type_Limits {
 	/**
 	 * Registers post-type limit checks for WordPress REST API writes.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return void
 	 */
 	public function register_rest_limit_hooks(): void {
@@ -98,7 +98,7 @@ class Post_Type_Limits {
 	 * rest_pre_insert_attachment filter, so media requests are checked before the
 	 * endpoint callback runs instead.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param mixed            $dispatch_result Dispatch result, or null.
 	 * @param \WP_REST_Request $request REST API request.
@@ -135,7 +135,7 @@ class Post_Type_Limits {
 	 * only checked when a REST request attempts to publish or privatize them, so
 	 * Gutenberg can continue autosaving a draft that was created under quota.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param object           $prepared_post Prepared post object.
 	 * @param \WP_REST_Request $request REST API request.
@@ -173,7 +173,7 @@ class Post_Type_Limits {
 	/**
 	 * Returns a REST error when a post type is disabled or at its plan quota.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $post_type Post type to check.
 	 * @param bool   $include_drafts Whether drafts should count toward the quota.
@@ -210,7 +210,7 @@ class Post_Type_Limits {
 	/**
 	 * Checks a REST post admission against published, private, and draft counts.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $post_type Post type to check.
 	 * @param int    $excluded_post_id Existing post to exclude from the count.
@@ -457,7 +457,7 @@ class Post_Type_Limits {
 	 * content remains published up to the quota.
 	 *
 	 * @since 2.2.0
-	 * @since n.e.x.t Honors the "Move Posts on Downgrade" setting.
+	 * @since 2.21.0 Honors the "Move Posts on Downgrade" setting.
 	 *
 	 * @param int $membership_id The membership that was updated.
 	 * @return void
@@ -527,7 +527,7 @@ class Post_Type_Limits {
 					 * Fires after a post is demoted (drafted or trashed) due to a plan downgrade.
 					 *
 					 * @since 2.2.0
-					 * @since n.e.x.t Added the $new_status parameter.
+					 * @since 2.21.0 Added the $new_status parameter.
 					 *
 					 * @param int    $post_id       The post ID that was demoted.
 					 * @param string $post_type     The post type.

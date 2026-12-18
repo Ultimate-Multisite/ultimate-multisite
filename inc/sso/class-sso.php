@@ -823,8 +823,30 @@ class SSO {
 	 */
 	public function handle_logout_redirect($redirect_to, $requested_redirect_to, $user) {
 
-		if (is_main_site() || ! $user instanceof \WP_User || empty($user->ID)) {
+		if ( ! $user instanceof \WP_User || empty($user->ID)) {
 			return $redirect_to;
+		}
+
+		if (is_main_site()) {
+			/*
+			 * The main site can be reached on several hosts (network domain and
+			 * mapped domain), each holding its own session. Carry a logout token
+			 * so the other host clears its session instead of re-issuing an SSO
+			 * token that signs the user straight back in. See
+			 * handle_main_site_sso_logout_return().
+			 */
+			if (empty($redirect_to)) {
+				$redirect_to = wp_login_url();
+			}
+
+			return add_query_arg(
+				[
+					'loggedout'           => 'true',
+					'wu_sso_logout'       => '1',
+					'wu_sso_logout_token' => $this->generate_sso_logout_token((int) $user->ID),
+				],
+				$redirect_to
+			);
 		}
 
 		$this->set_sso_denied_cookie();
@@ -883,7 +905,7 @@ class SSO {
 	 * session would survive the logout. The main site is the SSO server, so
 	 * it consumes the token directly instead.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 * @return void
 	 */
 	public function handle_main_site_sso_logout_return(): void {
@@ -900,7 +922,18 @@ class SSO {
 
 		$result = $this->validate_sso_logout_token($token);
 
-		if ( ! is_wp_error($result) && get_current_user_id() === (int) $result['user_id']) {
+		/*
+		 * A valid token whose user is not signed in on this host is meant for
+		 * the main site's other host (network domain vs mapped domain, GH#2202):
+		 * the logout already cleared this host, and the page is about to
+		 * redirect there. Leave the token in place so that host can consume it;
+		 * stripping it here would let the other session sign the user back in.
+		 */
+		if ( ! is_wp_error($result) && get_current_user_id() !== (int) $result['user_id']) {
+			return;
+		}
+
+		if ( ! is_wp_error($result)) {
 			wp_logout();
 			delete_site_transient('wu_sso_logout_' . $result['jti']);
 		}
@@ -1256,8 +1289,14 @@ class SSO {
 	 * a network admin session (GHSA-qh2w-5cww-9wxr).
 	 *
 	 * Hosts on the network domain, its subdomains, and the main site's own
-	 * mapped domains are operated by the network owner and keep the previous
-	 * behaviour.
+	 * mapped domains are operated by the network owner, so a network
+	 * administrator keeps the previous behaviour there. Everyone else is
+	 * attached to a customer site on those hosts only when they belong to it:
+	 * a session for a site the user has no role on is of no use to them, and a
+	 * site that gates its pages on membership (a private preview) bounces such
+	 * a visitor straight back into the SSO flow, which the freshly issued
+	 * session would restart forever. The main site is the account hub for the
+	 * whole network and stays open to every user.
 	 *
 	 * @since 2.19.0
 	 *
@@ -1280,6 +1319,10 @@ class SSO {
 			$allowed = $site_id > 0
 				&& ! $this->is_privileged_sso_user($user_id)
 				&& is_user_member_of_blog($user_id, $site_id);
+		} elseif ($site_id > 0 && ! is_main_site($site_id)) {
+			$allowed = $this->is_privileged_sso_user($user_id)
+				|| is_user_member_of_blog($user_id, $site_id)
+				|| $this->is_frontend_admin_dashboard_site($site_id);
 		}
 
 		/**
@@ -1371,6 +1414,23 @@ class SSO {
 	private function is_privileged_sso_user(int $user_id): bool {
 
 		return is_super_admin($user_id) || user_can($user_id, 'manage_network');
+	}
+
+	/**
+	 * Checks whether a site is the WP Frontend Admin global dashboard site.
+	 *
+	 * Users are signed in to that site without being members of it, by design,
+	 * so the membership rule for customer sites does not apply to it.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $site_id Site ID.
+	 * @return bool
+	 */
+	private function is_frontend_admin_dashboard_site(int $site_id): bool {
+
+		return function_exists('WPFA_Global_Dashboard_Obj')
+			&& (int) \WPFA_Global_Dashboard_Obj()->get_dashboard_site_id() === $site_id;
 	}
 
 	/**
@@ -1698,7 +1758,7 @@ class SSO {
 	 * network owner controls, unless admin access is forced onto the mapped
 	 * domain.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $admin_url Admin URL on the mapped domain.
 	 * @param int    $user_id   User being signed in.
@@ -1757,7 +1817,7 @@ class SSO {
 	/**
 	 * Stop an SSO login that the cookie-less token policy refused.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $target_url URL the user was trying to reach.
 	 * @return void
@@ -1787,7 +1847,7 @@ class SSO {
 	/**
 	 * Check whether a URL points at the host serving the current request.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $url URL to check.
 	 * @return bool
@@ -1809,7 +1869,7 @@ class SSO {
 	 * Sets the denial cookie on this host, then sends the visitor once to the
 	 * clean target page (or the login form for admin targets).
 	 *
-	 * @since n.e.x.t
+	 * @since 2.21.0
 	 *
 	 * @param string $return_url URL the denial would have bounced to.
 	 * @return void

@@ -189,7 +189,7 @@ if ( ! class_exists('MUCD_Duplicate') ) {
 			 * to copy no users. The `blog_id` argument is always forced back to the
 			 * source site, and `fields` to `all`, after filtering.
 			 *
-			 * @since 2.20.1
+			 * @since 2.21.0
 			 *
 			 * @param array $user_query_args get_users() arguments. Default: `['blog_id' => $from_site_id]`.
 			 * @param int   $from_site_id    Source (template) site ID.

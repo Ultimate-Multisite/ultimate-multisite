@@ -114,6 +114,14 @@ and Columns layouts must preserve nested element attributes during early setup,
 especially the Checkout form slug. Editor previews use sample data; verify real
 customer actions on the published page rather than treating a preview as proof.
 
+Paused (blocked) sites always explain the lock and offer a next step. Site
+owners get a specific message (plan, end date, site) with a primary Renew or
+Upgrade button; Renew opens the resubscribe modal so the previous plan is
+preselected. Other users of the site are pointed to the site owner by name and
+email, never to screens they cannot open. Lock banners on Ultimate Multisite
+admin pages carry `wu-admin-notice` so the Account page's notice hiding does not
+swallow them. Lapsed memberships show Renew/Resubscribe, not Cancel Membership.
+
 ## Mobile admin lists and detail widgets
 
 Use WordPress's 782px mobile admin breakpoint. Keep status filters wrapping in

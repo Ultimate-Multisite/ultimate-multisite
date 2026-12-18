@@ -763,7 +763,7 @@ class Domain_Mapping {
 		/**
 		 * Determine whether the cross-site primary mapping should be used.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.21.0
 		 *
 		 * @param bool   $is_active Whether the mapping should be treated as active.
 		 * @param Domain $mapping   Mapping being inspected.

@@ -6,6 +6,8 @@
  */
 defined('ABSPATH') || exit;
 
+// phpcs:disable WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- className is the shared block/template attribute.
+
 ?>
 <div class="wu-styling <?php echo esc_attr($className); ?>">
 
@@ -27,6 +29,30 @@ defined('ABSPATH') || exit;
 		<?php if (wu_request('page') !== 'wu-checkout') : ?>
 
 		<div class="wu-ml-auto">
+
+			<?php if (wu_membership_can_be_renewed($membership)) : ?>
+
+				<?php
+				$renew_url = wu_get_form_url(
+					'resubscribe_membership',
+					[
+						'membership'   => $membership->get_hash(),
+						'redirect_url' => rawurlencode(wu_get_current_url()),
+					]
+				);
+				?>
+
+			<a
+			title="<?php esc_attr_e('Renew your membership', 'ultimate-multisite'); ?>"
+			class="wubox wu-text-sm wu-no-underline button button-primary wu-mr-2"
+			href="<?php echo esc_attr($renew_url); ?>"
+			>
+
+				<?php esc_html_e('Renew', 'ultimate-multisite'); ?>
+
+			</a>
+
+			<?php endif; ?>
 
 			<a 
 			title="<?php esc_attr_e('Update your membership', 'ultimate-multisite'); ?>"

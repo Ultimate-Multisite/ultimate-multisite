@@ -2380,7 +2380,7 @@ class SSO_Coverage_Test extends \WP_UnitTestCase {
 		[$blog_id, $domain] = $this->create_customer_mapped_site('magic-dashboard.example.net');
 
 		if ( ! function_exists('WPFA_Global_Dashboard_Obj')) {
-			eval('function WPFA_Global_Dashboard_Obj() { return new class { public function get_dashboard_site_id() { return (int) $GLOBALS["wu_test_dashboard_site_id"]; } }; }'); // phpcs:ignore Squiz.PHP.Eval.Discouraged
+			eval('function WPFA_Global_Dashboard_Obj() { return new class { public function get_dashboard_site_id() { return (int) ($GLOBALS["wu_test_dashboard_site_id"] ?? 0); } }; }'); // phpcs:ignore Squiz.PHP.Eval.Discouraged
 		}
 
 		$GLOBALS['wu_test_dashboard_site_id'] = $blog_id;
