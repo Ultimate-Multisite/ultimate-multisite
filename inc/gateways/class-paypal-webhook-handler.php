@@ -29,6 +29,15 @@ class PayPal_Webhook_Handler {
 	use \WP_Ultimo\Traits\Singleton;
 
 	/**
+	 * Membership meta set when the ACTIVATED webhook activates a membership
+	 * before its first payment was confirmed.
+	 *
+	 * @since n.e.x.t
+	 * @var string
+	 */
+	const INITIAL_ACTIVATION_META = 'wu_paypal_initial_activation';
+
+	/**
 	 * Holds if we are in test mode.
 	 *
 	 * @since 2.0.0
@@ -325,6 +334,30 @@ class PayPal_Webhook_Handler {
 			return;
 		}
 
+		/*
+		 * A never-billed pending membership is still in checkout and its first
+		 * period is already set: activate it without renewing (which would add
+		 * an extra period). The marker lets a later return-URL confirmation
+		 * recognise the membership as still awaiting its first payment.
+		 */
+		if ($this->is_initial_membership_payment($membership)) {
+			$membership->set_status(Membership_Status::ACTIVE);
+
+			$saved = $membership->save();
+
+			if (true !== $saved) {
+				$this->log(sprintf('Membership %d activation via webhook failed', $membership->get_id()), LogLevel::ERROR);
+
+				return;
+			}
+
+			$membership->update_meta(self::INITIAL_ACTIVATION_META, 1);
+
+			$this->log(sprintf('Membership %d activated via webhook (first period)', $membership->get_id()));
+
+			return;
+		}
+
 		// Update membership status if needed.
 		if (Membership_Status::ACTIVE !== $membership->get_status()) {
 			/*
@@ -494,9 +527,43 @@ class PayPal_Webhook_Handler {
 			return;
 		}
 
-		// Check for the original pending payment created during checkout (first payment only).
-		// When a subscription returns APPROVED, we leave the initial payment as PENDING and
-		// expect this webhook to confirm it rather than creating a duplicate.
+		/*
+		 * The first sale of a subscription pays for the checkout payment
+		 * (its ID is the first part of custom_id). That payment may still be
+		 * pending, or already completed by the checkout confirmation without a
+		 * sale ID. Either way, link it instead of recording a second payment,
+		 * and never extend the period for it: checkout set the first period
+		 * and the confirmation already handled any renewal/reactivation.
+		 */
+		$checkout_payment = $this->get_unlinked_checkout_payment($custom_id, $membership);
+
+		if ($checkout_payment) {
+			$was_pending = Payment_Status::COMPLETED !== $checkout_payment->get_status();
+
+			$checkout_payment->set_gateway_payment_id($sale_id);
+			$checkout_payment->set_status(Payment_Status::COMPLETED);
+			$checkout_payment->save();
+
+			if ($was_pending) {
+				$is_initial = $this->is_initial_membership_payment($membership);
+
+				$membership->add_to_times_billed(1);
+
+				// The customer never returned from PayPal: activate the first period now.
+				if ($is_initial) {
+					$membership->set_status(Membership_Status::ACTIVE);
+				}
+
+				$membership->save();
+				$membership->delete_meta(self::INITIAL_ACTIVATION_META);
+			}
+
+			$this->log(sprintf('Linked sale %s to checkout payment %d for membership %d', $sale_id, $checkout_payment->get_id(), $membership->get_id()));
+
+			return;
+		}
+
+		// Check for another pending payment for this membership (e.g. a renewal invoice).
 		$pending_payments = wu_get_payments(
 			[
 				'membership_id' => $membership->get_id(),
@@ -538,9 +605,92 @@ class PayPal_Webhook_Handler {
 			$this->log(sprintf('Renewal payment created: %d for membership %d', $payment->get_id(), $membership->get_id()));
 		}
 
-		// Update membership
+		// Update membership. Keep auto-renew as-is: this is a subscription renewal.
 		$membership->add_to_times_billed(1);
-		$membership->renew(false);
+		$membership->renew($membership->should_auto_renew());
+	}
+
+	/**
+	 * Get the checkout payment referenced by a sale's custom_id if no sale is linked yet.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string                       $custom_id  The custom_id ("payment_id|membership_id|customer_id").
+	 * @param \WP_Ultimo\Models\Membership $membership The membership the sale belongs to.
+	 * @return \WP_Ultimo\Models\Payment|null
+	 */
+	protected function get_unlinked_checkout_payment(string $custom_id, $membership) {
+
+		$parts = explode('|', $custom_id);
+
+		if (count($parts) < 2 || empty($parts[0])) {
+			return null;
+		}
+
+		$payment = wu_get_payment((int) $parts[0]);
+
+		if (! $payment || (int) $payment->get_membership_id() !== (int) $membership->get_id()) {
+			return null;
+		}
+
+		if ('' !== (string) $payment->get_gateway_payment_id()) {
+			return null;
+		}
+
+		if (Payment_Status::PENDING === $payment->get_status()) {
+			return $payment;
+		}
+
+		if (Payment_Status::COMPLETED !== $payment->get_status()) {
+			return null;
+		}
+
+		/*
+		 * A completed checkout payment only matches the subscription's first
+		 * sale. Older installs left it unlinked forever, so ignore it once any
+		 * sale has been recorded for the membership, or once it is older than
+		 * PayPal's webhook retry window; later sales are genuine renewals.
+		 */
+		$created = strtotime((string) $payment->get_date_created());
+
+		if (! $created || $created < time() - 3 * DAY_IN_SECONDS) {
+			return null;
+		}
+
+		$payments = wu_get_payments(
+			[
+				'membership_id' => $membership->get_id(),
+				'number'        => 50,
+			]
+		);
+
+		foreach ($payments as $other) {
+			if ('' !== (string) $other->get_gateway_payment_id()) {
+				return null;
+			}
+		}
+
+		return $payment;
+	}
+
+	/**
+	 * Whether the membership is still awaiting its first (checkout) payment.
+	 *
+	 * Mirrors PayPal_REST_Gateway::is_initial_membership_payment().
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 * @return bool
+	 */
+	protected function is_initial_membership_payment($membership): bool {
+
+		if (0 !== (int) $membership->get_times_billed()) {
+			return false;
+		}
+
+		return Membership_Status::PENDING === $membership->get_status()
+			|| (Membership_Status::ACTIVE === $membership->get_status() && $membership->get_meta(self::INITIAL_ACTIVATION_META));
 	}
 
 	/**
