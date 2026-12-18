@@ -1137,7 +1137,21 @@ class Email_Manager extends Base_Manager {
 		}
 
 		$message = $error->get_error_message();
-		$context = $this->get_mailer_failure_context($error);
+
+		/**
+		 * Filters the details appended to a mailer-errors log entry.
+		 *
+		 * The default context includes recipient addresses, the sender and the
+		 * subject. Return an empty array to log only the mailer error message.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param array<int, string> $context Pieces formatted as "label: value".
+		 * @param \WP_Error          $error   The error with the mailer.
+		 */
+		$context = apply_filters('wu_mailer_failure_log_context', $this->get_mailer_failure_context($error), $error);
+		$context = is_array($context) ? array_filter($context, 'is_scalar') : [];
+		$context = array_map(fn($piece) => (string) preg_replace('/[\r\n]+/', ' ', (string) $piece), $context);
 
 		if ($context) {
 			$message .= ' [' . implode('; ', $context) . ']';
@@ -1151,12 +1165,12 @@ class Email_Manager extends Base_Manager {
 	 *
 	 * @since n.e.x.t
 	 *
-	 * @param array $mail The current wp_mail() arguments.
-	 * @return array Unchanged wp_mail() arguments.
+	 * @param array|mixed $mail The current wp_mail() arguments.
+	 * @return array|mixed Unchanged wp_mail() arguments.
 	 */
-	public function capture_mail_attempt($mail): array {
+	public function capture_mail_attempt($mail) {
 
-		$this->mail_attempt_from   = $this->get_from_header($mail['headers'] ?? []);
+		$this->mail_attempt_from   = is_array($mail) ? $this->get_from_header($mail['headers'] ?? []) : '';
 		$this->mail_attempt_mailer = null;
 
 		return $mail;
@@ -1183,7 +1197,7 @@ class Email_Manager extends Base_Manager {
 	 * `wp_mail_failed` payload and the PHPMailer instance expose. The message
 	 * body and attachments are intentionally left out.
 	 *
-	 * @since 2.20.1
+	 * @since n.e.x.t
 	 *
 	 * @param \WP_Error $error The error with the mailer.
 	 * @return array<int, string> Pieces formatted as "label: value".
@@ -1218,12 +1232,12 @@ class Email_Manager extends Base_Manager {
 		$smtp_port   = null;
 
 		if (is_object($mailer)) {
-			$mailer_type = $mailer->Mailer; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
-			$smtp_host   = $mailer->Host; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
-			$smtp_port   = $mailer->Port; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+			$mailer_type = $mailer->Mailer ?? ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+			$smtp_host   = $mailer->Host ?? ''; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
+			$smtp_port   = $mailer->Port ?? null; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PHPMailer property.
 		}
 
-		if (! empty($mailer_type)) {
+		if (! empty($mailer_type) && is_scalar($mailer_type)) {
 			$context[] = 'mailer: ' . $mailer_type;
 
 			if ('mail' === $mailer_type) {
@@ -1232,16 +1246,16 @@ class Email_Manager extends Base_Manager {
 				if ($sendmail_path) {
 					$context[] = 'sendmail_path: ' . $sendmail_path;
 				}
-			} elseif ('smtp' === $mailer_type && ! empty($smtp_host)) {
+			} elseif ('smtp' === $mailer_type && ! empty($smtp_host) && is_scalar($smtp_host)) {
 				$context[] = 'smtp_host: ' . $smtp_host;
 
-				if (! empty($smtp_port)) {
+				if (! empty($smtp_port) && is_scalar($smtp_port)) {
 					$context[] = 'smtp_port: ' . $smtp_port;
 				}
 			}
 		}
 
-		if (isset($data['phpmailer_exception_code'])) {
+		if (isset($data['phpmailer_exception_code']) && is_scalar($data['phpmailer_exception_code'])) {
 			$context[] = 'code: ' . $data['phpmailer_exception_code'];
 		}
 
@@ -1251,12 +1265,16 @@ class Email_Manager extends Base_Manager {
 	/**
 	 * Extracts the From header value from the wp_mail headers argument.
 	 *
-	 * @since 2.20.1
+	 * @since n.e.x.t
 	 *
 	 * @param string|array $headers Headers as passed to wp_mail().
 	 * @return string The From value, or an empty string.
 	 */
 	protected function get_from_header($headers): string {
+
+		if (! is_array($headers) && ! is_scalar($headers)) {
+			return '';
+		}
 
 		if (! is_array($headers)) {
 			$headers = explode("\n", str_replace("\r\n", "\n", (string) $headers));
