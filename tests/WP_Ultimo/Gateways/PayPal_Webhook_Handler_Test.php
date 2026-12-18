@@ -363,6 +363,247 @@ class PayPal_Webhook_Handler_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Create a new-signup membership and its checkout payment, as checkout leaves them.
+	 *
+	 * @param string $slug           Unique slug.
+	 * @param string $payment_status Checkout payment status.
+	 * @param string $member_status  Membership status.
+	 * @param int    $times_billed   Times billed.
+	 * @return array{0: \WP_Ultimo\Models\Membership, 1: \WP_Ultimo\Models\Payment, 2: string}
+	 */
+	private function create_checkout_membership(string $slug, string $payment_status, string $member_status, int $times_billed): array {
+
+		$customer = wu_create_customer(
+			[
+				'user_id'  => self::factory()->user->create(),
+				'email'    => "{$slug}@example.com",
+				'username' => $slug,
+			]
+		);
+
+		$product = wu_create_product(
+			[
+				'name'          => "Plan {$slug}",
+				'slug'          => "plan-{$slug}",
+				'type'          => 'plan',
+				'amount'        => 24.95,
+				'recurring'     => true,
+				'duration'      => 1,
+				'duration_unit' => 'month',
+				'currency'      => 'USD',
+				'pricing_type'  => 'paid',
+			]
+		);
+
+		$expiration = gmdate('Y-m-d 23:59:59', strtotime('+1 month'));
+
+		$membership = wu_create_membership(
+			[
+				'customer_id'             => $customer->get_id(),
+				'plan_id'                 => $product->get_id(),
+				'gateway'                 => 'paypal-rest',
+				'gateway_subscription_id' => "I-{$slug}",
+				'status'                  => $member_status,
+				'amount'                  => 24.95,
+				'currency'                => 'USD',
+				'recurring'               => true,
+				'duration'                => 1,
+				'duration_unit'           => 'month',
+				'auto_renew'              => true,
+				'times_billed'            => $times_billed,
+				'date_expiration'         => $expiration,
+			]
+		);
+
+		$payment = wu_create_payment(
+			[
+				'customer_id'   => $customer->get_id(),
+				'membership_id' => $membership->get_id(),
+				'gateway'       => 'paypal-rest',
+				'currency'      => 'USD',
+				'subtotal'      => 24.95,
+				'total'         => 24.95,
+				'status'        => $payment_status,
+				'product_id'    => $product->get_id(),
+			]
+		);
+
+		return [$membership, $payment, $expiration];
+	}
+
+	/**
+	 * The first sale after the checkout confirmation completed the payment must not renew again.
+	 */
+	public function test_first_sale_links_completed_checkout_payment_without_renewing(): void {
+
+		[$membership, $payment, $expiration] = $this->create_checkout_membership('ppfirstsale', Payment_Status::COMPLETED, Membership_Status::ACTIVE, 1);
+
+		$method = (new \ReflectionClass($this->handler))->getMethod('handle_payment_completed');
+
+		$method->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-FIRST',
+				'billing_agreement_id' => 'I-ppfirstsale',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertSame($payment->get_id(), wu_get_payment_by('gateway_payment_id', 'SALE-FIRST')->get_id());
+		$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+		$this->assertSame($expiration, $membership->get_date_expiration());
+		$this->assertSame(1, (int) $membership->get_times_billed());
+
+		// The next month's sale is a genuine renewal.
+		$method->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-SECOND',
+				'billing_agreement_id' => 'I-ppfirstsale',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertCount(2, wu_get_payments(['membership_id' => $membership->get_id()]));
+		$this->assertGreaterThan(strtotime($expiration), strtotime($membership->get_date_expiration()));
+		$this->assertTrue($membership->should_auto_renew());
+	}
+
+	/**
+	 * The first sale for a still-pending checkout activates the first period without extending it.
+	 */
+	public function test_first_sale_for_pending_checkout_activates_without_extending(): void {
+
+		[$membership, $payment, $expiration] = $this->create_checkout_membership('ppfirstpending', Payment_Status::PENDING, Membership_Status::PENDING, 0);
+
+		$method = (new \ReflectionClass($this->handler))->getMethod('handle_payment_completed');
+
+		$method->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-PENDING',
+				'billing_agreement_id' => 'I-ppfirstpending',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+		$payment    = wu_get_payment($payment->get_id());
+
+		$this->assertSame(Payment_Status::COMPLETED, $payment->get_status());
+		$this->assertSame('SALE-PENDING', $payment->get_gateway_payment_id());
+		$this->assertSame(Membership_Status::ACTIVE, $membership->get_status());
+		$this->assertSame($expiration, $membership->get_date_expiration());
+		$this->assertSame(1, (int) $membership->get_times_billed());
+	}
+
+	/**
+	 * The ACTIVATED webhook activates a new membership without extending its first period.
+	 */
+	public function test_subscription_activated_does_not_extend_first_period(): void {
+
+		[$membership, , $expiration] = $this->create_checkout_membership('ppactivated', Payment_Status::PENDING, Membership_Status::PENDING, 0);
+
+		(new \ReflectionClass($this->handler))->getMethod('handle_subscription_activated')->invoke($this->handler, ['id' => 'I-ppactivated']);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertSame(Membership_Status::ACTIVE, $membership->get_status());
+		$this->assertSame($expiration, $membership->get_date_expiration());
+		$this->assertNotEmpty($membership->get_meta(PayPal_Webhook_Handler::INITIAL_ACTIVATION_META));
+		$this->assertTrue($membership->should_auto_renew());
+	}
+
+	/**
+	 * A reactivation sale arriving before the return-URL confirmation reactivates the membership once.
+	 */
+	public function test_first_sale_before_confirmation_reactivates_expired_membership(): void {
+
+		[$membership, $payment] = $this->create_checkout_membership('ppreactivate', Payment_Status::PENDING, Membership_Status::EXPIRED, 3);
+
+		$method = (new \ReflectionClass($this->handler))->getMethod('handle_payment_completed');
+
+		$method->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-REACTIVATE',
+				'billing_agreement_id' => 'I-ppreactivate',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+		$payment    = wu_get_payment($payment->get_id());
+
+		$this->assertSame(Membership_Status::ACTIVE, $membership->get_status());
+		$this->assertSame(Payment_Status::COMPLETED, $payment->get_status());
+		$this->assertNotEmpty($payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META));
+		$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+	}
+
+	/**
+	 * A confirmed new checkout is linked even when the membership has earlier PayPal sales.
+	 */
+	public function test_first_sale_links_confirmed_checkout_despite_earlier_sales(): void {
+
+		[$membership, $payment, $expiration] = $this->create_checkout_membership('ppreturning', Payment_Status::COMPLETED, Membership_Status::ACTIVE, 4);
+
+		$payment->update_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META, 1);
+
+		wu_create_payment(
+			[
+				'customer_id'        => $membership->get_customer_id(),
+				'membership_id'      => $membership->get_id(),
+				'gateway'            => 'paypal-rest',
+				'gateway_payment_id' => 'SALE-OLD',
+				'currency'           => 'USD',
+				'subtotal'           => 24.95,
+				'total'              => 24.95,
+				'status'             => Payment_Status::COMPLETED,
+			]
+		);
+
+		(new \ReflectionClass($this->handler))->getMethod('handle_payment_completed')->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-NEW',
+				'billing_agreement_id' => 'I-ppreturning',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertSame($payment->get_id(), wu_get_payment_by('gateway_payment_id', 'SALE-NEW')->get_id());
+		$this->assertCount(2, wu_get_payments(['membership_id' => $membership->get_id()]));
+		$this->assertSame($expiration, $membership->get_date_expiration());
+	}
+
+	/**
 	 * Test handle_subscription_suspended sets membership on hold.
 	 */
 	public function test_handle_subscription_suspended(): void {

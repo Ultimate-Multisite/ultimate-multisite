@@ -726,6 +726,81 @@ class PayPal_REST_Gateway_Test extends WP_UnitTestCase {
 		$this->assertContains(['name' => 'PAYMENT.SALE.COMPLETED'], $payload['event_types']);
 	}
 
+	/**
+	 * Test webhook installation adopts the existing webhook ID when PayPal reports WEBHOOK_URL_ALREADY_EXISTS.
+	 */
+	public function test_install_webhook_adopts_existing_webhook_when_url_already_exists(): void {
+
+		$gateway = new class() extends PayPal_REST_Gateway {
+
+			public function get_webhook_listener_url() {
+
+				return 'https://example.test/?wu-gateway=paypal-rest';
+			}
+		};
+
+		$gateway->init();
+
+		$reflection = new \ReflectionClass($gateway);
+		$prop       = $reflection->getProperty('access_token');
+		$prop->setValue($gateway, 'test-access-token');
+
+		wu_save_setting('paypal_rest_sandbox_webhook_id', '');
+
+		add_filter(
+			'pre_http_request',
+			function ($preempt, $args) {
+
+				if ('POST' === $args['method']) {
+					return [
+						'response' => [
+							'code'    => 400,
+							'message' => 'Bad Request',
+						],
+						'body'     => wp_json_encode([
+							'name'    => 'WEBHOOK_URL_ALREADY_EXISTS',
+							'message' => 'Webhook URL already exists',
+						]),
+						'headers'  => [],
+						'cookies'  => [],
+					];
+				}
+
+				return [
+					'response' => [
+						'code'    => 200,
+						'message' => 'OK',
+					],
+					'body'     => wp_json_encode(
+						[
+							'webhooks' => [
+								[
+									'id'  => 'WH-other',
+									'url' => 'https://other.test/?wu-gateway=paypal-rest',
+								],
+								[
+									'id'  => 'WH-existing',
+									'url' => 'https://example.test/?wu-gateway=paypal-rest',
+								],
+							],
+						]
+					),
+					'headers'  => [],
+					'cookies'  => [],
+				];
+			},
+			10,
+			2
+		);
+
+		$result = $gateway->install_webhook();
+
+		remove_all_filters('pre_http_request');
+
+		$this->assertTrue($result);
+		$this->assertEquals('WH-existing', wu_get_setting('paypal_rest_sandbox_webhook_id'));
+	}
+
 	// -------------------------------------------------------------------------
 	// is_currency_supported()
 	// -------------------------------------------------------------------------

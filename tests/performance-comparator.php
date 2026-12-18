@@ -124,7 +124,7 @@ class Performance_Comparator {
 			$baseline_value = $baseline[$metric];
 			$current_value  = $current[$metric];
 
-			if ($baseline_value == 0) {
+			if (0.0 === (float) $baseline_value) {
 				continue; // Avoid division by zero
 			}
 

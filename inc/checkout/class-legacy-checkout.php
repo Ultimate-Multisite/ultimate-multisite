@@ -264,7 +264,7 @@ class Legacy_Checkout {
 		wp_add_inline_style('legacy-signup', $this->get_legacy_dynamic_styles());
 
 		// Do not get the login if the first step
-		if ('plan' != $this->step) {
+		if ('plan' !== (string) $this->step) {
 			wp_enqueue_style('login');
 		}
 
@@ -753,7 +753,7 @@ class Legacy_Checkout {
 
 		?>
 
-		<?php if ('plan' == $step) { ?>
+		<?php if ('plan' === (string) $step) { ?>
 
 		<input type="hidden" name="wu_action" value="wu_new_user">
 		<input type="hidden" id="wu_plan_freq" name="plan_freq" value="<?php echo esc_attr($freq); ?>">

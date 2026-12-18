@@ -139,7 +139,7 @@ class PayPal_Setup_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * highlight_menu_slug is 'wp-ultimo-settings'.
+	 * Tests that highlight_menu_slug is 'wp-ultimo-settings'.
 	 */
 	public function test_highlight_menu_slug(): void {
 
@@ -151,7 +151,7 @@ class PayPal_Setup_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * supported_panels requires manage_network on the network admin menu.
+	 * Tests that supported_panels requires manage_network on the network admin menu.
 	 */
 	public function test_supported_panels(): void {
 

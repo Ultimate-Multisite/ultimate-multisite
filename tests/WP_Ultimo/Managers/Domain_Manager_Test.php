@@ -2724,7 +2724,7 @@ class Domain_Manager_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * done-without-ssl stage also triggers auto-promotion.
+	 * Tests that done-without-ssl stage also triggers auto-promotion.
 	 */
 	public function test_auto_promote_on_done_without_ssl(): void {
 		$blog_id = $this->create_test_blog();
