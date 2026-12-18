@@ -444,6 +444,23 @@ abstract class Base_Gateway {
 	public function update_payment_method() {}
 
 	/**
+	 * Cancels a pending payment at the gateway before it is replaced locally.
+	 *
+	 * Gateways that create a remote payment object before checkout completes
+	 * should override this method and cancel that object.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment $payment The pending payment being replaced.
+	 * @return bool|\WP_Error
+	 */
+	public function cancel_pending_payment($payment) {
+		unset($payment);
+
+		return true;
+	}
+
+	/**
 	 * Defines a public title.
 	 *
 	 * This is useful to be able to define a nice-name

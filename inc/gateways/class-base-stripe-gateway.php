@@ -2940,6 +2940,62 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Cancels remote Stripe objects for a pending payment being replaced.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Payment $payment The pending payment being replaced.
+	 * @return bool|\WP_Error
+	 */
+	public function cancel_pending_payment($payment) {
+
+		$session_id         = (string) $payment->get_meta('stripe_session_id');
+		$payment_intent_id  = (string) $payment->get_meta('stripe_payment_intent_id');
+		$gateway_payment_id = (string) $payment->get_gateway_payment_id();
+
+		if ('' === $session_id && '' === $payment_intent_id && ! str_starts_with($gateway_payment_id, 'in_')) {
+			return true;
+		}
+
+		try {
+			$this->setup_api_keys();
+
+			if ('' !== $session_id) {
+				$this->get_stripe_client()->checkout->sessions->expire($session_id);
+			}
+
+			if (str_starts_with($payment_intent_id, 'seti_')) {
+				$this->get_stripe_client()->setupIntents->cancel($payment_intent_id);
+			} elseif (str_starts_with($payment_intent_id, 'pi_')) {
+				$this->get_stripe_client()->paymentIntents->cancel($payment_intent_id);
+			}
+
+			if (str_starts_with($gateway_payment_id, 'in_')) {
+				$invoice = $this->get_stripe_client()->invoices->retrieve($gateway_payment_id);
+
+				if ('draft' === $invoice->status) {
+					$this->get_stripe_client()->invoices->delete($gateway_payment_id);
+				} elseif ('open' === $invoice->status) {
+					$this->get_stripe_client()->invoices->voidInvoice($gateway_payment_id);
+				}
+			}
+		} catch (\Throwable $e) {
+			wu_log_add(
+				'stripe',
+				sprintf('Failed to cancel pending Stripe payment %d: %s', $payment->get_id(), $e->getMessage()),
+				LogLevel::ERROR
+			);
+
+			return new \WP_Error(
+				'wu_stripe_pending_payment_cancellation_failed',
+				__('The previous Stripe payment could not be cancelled. Please try again.', 'ultimate-multisite')
+			);
+		}
+
+		return true;
+	}
+
+	/**
 	 * Attempt to guess the maximum `billing_cycle_anchor` Stripe will allow us to set, given a signup date
 	 * and billing cycle interval.
 	 *
@@ -3031,6 +3087,76 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		// translators: 1 is the error code and 2 the message.
 		return sprintf(__('An error has occurred (code: %1$s; message: %2$s).', 'ultimate-multisite'), $error_code, $error_message);
+	}
+
+	/**
+	 * Finds the pending payment that belongs to a successful Stripe event.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Membership $membership            Membership associated with the event.
+	 * @param object     $payment_event         Stripe event data object.
+	 * @param string     $gateway_payment_id    Resolved Stripe payment reference.
+	 * @param bool       $has_recorded_reference Set true when a pending payment has a Stripe reference.
+	 * @return Payment|false
+	 */
+	protected function get_pending_payment_for_event($membership, $payment_event, $gateway_payment_id, &$has_recorded_reference = false) {
+
+		$metadata_payment_id = absint($payment_event->metadata->payment_id ?? 0);
+
+		if ($metadata_payment_id) {
+			$metadata_payment = wu_get_payment($metadata_payment_id);
+
+			if ($metadata_payment && $metadata_payment->get_membership_id() === $membership->get_id()) {
+				return $metadata_payment;
+			}
+		}
+
+		$payment_intent_id = $payment_event->payment_intent ?? '';
+
+		if (is_object($payment_intent_id)) {
+			$payment_intent_id = $payment_intent_id->id ?? '';
+		}
+
+		$event_references = array_filter(
+			[
+				(string) $gateway_payment_id,
+				(string) ($payment_event->id ?? ''),
+				(string) $payment_intent_id,
+			]
+		);
+
+		$pending_payments = $membership->get_payments(
+			[
+				'status'  => Payment_Status::PENDING,
+				'orderby' => 'id',
+				'order'   => 'DESC',
+			]
+		);
+
+		foreach ($pending_payments as $pending_payment) {
+			$payment_references = array_filter(
+				[
+					(string) $pending_payment->get_gateway_payment_id(),
+					(string) $pending_payment->get_meta('stripe_payment_intent_id'),
+					(string) $pending_payment->get_meta('stripe_session_id'),
+				]
+			);
+
+			if ( ! empty($payment_references)) {
+				$has_recorded_reference = true;
+			}
+
+			if (array_intersect($event_references, $payment_references)) {
+				return $pending_payment;
+			}
+		}
+
+		/*
+		 * Legacy pending payments may have no Stripe reference at all. Preserve
+		 * that fallback only when none of the candidates can be distinguished.
+		 */
+		return ! $has_recorded_reference && ! empty($pending_payments) ? reset($pending_payments) : false;
 	}
 
 	/**
@@ -3223,6 +3349,17 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		 * the webhook call to change the status of things.
 		 */
 		if ('checkout.session.completed' === $event->type) {
+			$session_payment_id = absint($payment_event->metadata->payment_id ?? 0);
+
+			if ($session_payment_id && ! empty($payment_event->payment_intent)) {
+				$session_payment = wu_get_payment($session_payment_id);
+
+				if ($session_payment && $session_payment->get_membership_id() === $membership->get_id() && Payment_Status::PENDING === $session_payment->get_status()) {
+					$session_payment->set_gateway_payment_id((string) $payment_event->payment_intent);
+					$session_payment->save();
+				}
+			}
+
 			$membership->set_gateway_customer_id($payment_event->customer);
 
 			$membership->set_gateway_subscription_id($payment_event->subscription);
@@ -3371,7 +3508,8 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				/*
 				 * Checks for a pending payment on the membership.
 				 */
-				$pending_payment = $membership->get_last_pending_payment();
+				$has_recorded_reference = false;
+				$pending_payment        = $this->get_pending_payment_for_event($membership, $payment_event, $gateway_payment_id, $has_recorded_reference);
 
 				if ( ! empty($pending_payment)) {
 					/*
@@ -3385,6 +3523,12 @@ class Base_Stripe_Gateway extends Base_Gateway {
 					$pending_payment->attributes($payment_data);
 
 					$payment = $pending_payment;
+				} elseif ($has_recorded_reference) {
+					$this->release_invoice_lock($invoice_lock);
+
+					wu_log_add('stripe', sprintf('Ignoring Stripe payment %s because it does not match any pending payment reference.', $gateway_payment_id));
+
+					return;
 				} elseif ('charge.succeeded' === $event->type || $is_renewal_invoice) {
 					if ($is_renewal_invoice) {
 						$payment_data = array_merge($payment_data, $this->get_payment_totals_from_invoice($invoice));

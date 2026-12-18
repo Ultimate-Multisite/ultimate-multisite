@@ -378,7 +378,10 @@ class Stripe_Checkout_Gateway extends Base_Stripe_Gateway {
 				$subscription_data['subscription_data']['trial_end'] = $this->order->get_billing_start_date();
 			}
 		} else {
-			$subscription_data['mode'] = 'payment';
+			$subscription_data['mode']                = 'payment';
+			$subscription_data['payment_intent_data'] = [
+				'metadata' => $metadata,
+			];
 
 			/*
 			 * Create non-recurring only cart.
@@ -413,6 +416,12 @@ class Stripe_Checkout_Gateway extends Base_Stripe_Gateway {
 		}
 
 		$session = $this->get_stripe_client()->checkout->sessions->create(apply_filters('wu_stripe_checkout_subscription_data', $subscription_data, $this));
+
+		/*
+		 * Persist the remote object on the payment so a restarted checkout can
+		 * expire the abandoned session before creating another one.
+		 */
+		$this->payment->update_meta('stripe_session_id', sanitize_text_field($session->id));
 
 		// Return the session URL for direct redirect (preferred) and the session ID as fallback.
 		return [
