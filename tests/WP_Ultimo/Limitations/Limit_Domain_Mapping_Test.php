@@ -32,17 +32,6 @@ class Limit_Domain_Mapping_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Clean up after tests.
-	 */
-	public static function tear_down_after_class() {
-		parent::tear_down_after_class();
-
-		if (self::$test_site) {
-			// self::$test_site->delete();
-		}
-	}
-
-	/**
 	 * Test limit initialization with boolean true (unlimited domains).
 	 */
 	public function test_limit_initialization_boolean_true() {

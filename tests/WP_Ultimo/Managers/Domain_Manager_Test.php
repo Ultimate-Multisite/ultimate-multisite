@@ -2282,7 +2282,7 @@ class Domain_Manager_Test extends WP_UnitTestCase {
 		// The wu_async_remove_old_primary_domains action should have been called
 		// when domain2 is created as primary
 		$action_called = false;
-		add_action('wu_async_remove_old_primary_domains', function ($domains) use (&$action_called) {
+		add_action('wu_async_remove_old_primary_domains', function ($domains) use (&$action_called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$action_called = true;
 		});
 
@@ -2361,7 +2361,7 @@ class Domain_Manager_Test extends WP_UnitTestCase {
 	public function test_dns_get_record_filter_is_applied(): void {
 		$filter_called = false;
 
-		add_filter('wu_domain_dns_get_record', function ($results, $domain) use (&$filter_called) {
+		add_filter('wu_domain_dns_get_record', function ($results, $domain) use (&$filter_called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$filter_called = true;
 			return $results;
 		}, 10, 2);
@@ -2370,8 +2370,7 @@ class Domain_Manager_Test extends WP_UnitTestCase {
 		// in the test environment, so we wrap in a try-catch
 		try {
 			Domain_Manager::dns_get_record('example.com');
-		} catch (\Throwable $e) {
-			// DNS resolution may fail in test env, that's fine
+		} catch (\Throwable $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- DNS resolution may fail in test env, that's fine.
 		}
 
 		// The filter may or may not have been called depending on
@@ -2534,7 +2533,7 @@ class Domain_Manager_Test extends WP_UnitTestCase {
 	 */
 	public function test_try_again_time_filter(): void {
 		$filter_called = false;
-		add_filter('wu_async_process_domains_try_again_time', function ($time, $domain) use (&$filter_called) {
+		add_filter('wu_async_process_domains_try_again_time', function ($time, $domain) use (&$filter_called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$filter_called = true;
 			return $time;
 		}, 10, 2);
@@ -2725,7 +2724,7 @@ class Domain_Manager_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * done-without-ssl stage also triggers auto-promotion.
+	 * Tests that done-without-ssl stage also triggers auto-promotion.
 	 */
 	public function test_auto_promote_on_done_without_ssl(): void {
 		$blog_id = $this->create_test_blog();

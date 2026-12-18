@@ -877,7 +877,7 @@ class Domain_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	/**
 	 * Test handle_save preserves primary_domain when set in REQUEST.
 	 *
-	 * handle_save() reads from wu_request() which reads $_REQUEST, not $_POST.
+	 * The handle_save() reads from wu_request() which reads $_REQUEST, not $_POST.
 	 * When primary_domain is present in $_REQUEST, it should not be overridden.
 	 */
 	public function test_handle_save_preserves_primary_domain_when_set(): void {

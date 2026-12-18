@@ -114,7 +114,8 @@ function wu_array_recursive_diff($array1, $array2, $to_keep = []) {
 				if (count($array_recursive_diff)) {
 					$arr_return[ $key ] = $array_recursive_diff;
 				}
-			} elseif ((! is_null($value) && $array2[ $key ] != $value) || ($value && $array2[ $key ] && in_array($key, $to_keep, true))) {
+			} elseif ((! is_null($value) && $array2[ $key ] != $value) // phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- Mixed-type values are compared loosely on purpose.
+				|| ($value && $array2[ $key ] && in_array($key, $to_keep, true))) {
 					$arr_return[ $key ] = $value;
 			}
 		} else {

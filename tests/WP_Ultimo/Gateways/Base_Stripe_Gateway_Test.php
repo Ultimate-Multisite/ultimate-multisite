@@ -2610,8 +2610,7 @@ class Base_Stripe_Gateway_Test extends \WP_UnitTestCase {
 
 		try {
 			$method->invoke($this->gateway);
-		} catch (\Exception $e) {
-			// wp_safe_redirect + exit will throw in test context — that's OK.
+		} catch (\Exception $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- wp_safe_redirect + exit will throw in test context — that's OK.
 		}
 
 		remove_all_filters('pre_http_request');
