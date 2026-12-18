@@ -254,7 +254,7 @@ class Form_Test extends WP_UnitTestCase {
 	 */
 	public function test_callable_before_attribute(): void {
 		$form = new Form('test_form', [], [
-			'before' => function ($form) {
+			'before' => function ($form) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				return '<div class="before">';
 			},
 		]);
@@ -267,7 +267,7 @@ class Form_Test extends WP_UnitTestCase {
 	 */
 	public function test_callable_after_attribute(): void {
 		$form = new Form('test_form', [], [
-			'after' => function ($form) {
+			'after' => function ($form) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				return '</div>';
 			},
 		]);

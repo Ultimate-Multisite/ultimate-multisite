@@ -2493,7 +2493,7 @@ class Limitation_Manager_Test extends \WP_UnitTestCase {
 			],
 		]);
 
-		add_filter('wu_limit_sites__allowed', function ($allowed) {
+		add_filter('wu_limit_sites__allowed', function ($allowed) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			return false;
 		});
 

@@ -1390,56 +1390,56 @@ class Testable_Site_Duplicator extends Site_Duplicator {
 	/**
 	 * Expose backfill_postmeta.
 	 */
-	public static function backfill_postmeta($from_site_id, $to_site_id) {
+	public static function backfill_postmeta($from_site_id, $to_site_id) { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Widens visibility so tests can call it.
 		parent::backfill_postmeta($from_site_id, $to_site_id);
 	}
 
 	/**
 	 * Expose backfill_nav_menu_postmeta.
 	 */
-	public static function backfill_nav_menu_postmeta($from_site_id, $to_site_id) {
+	public static function backfill_nav_menu_postmeta($from_site_id, $to_site_id) { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Widens visibility so tests can call it.
 		parent::backfill_nav_menu_postmeta($from_site_id, $to_site_id);
 	}
 
 	/**
 	 * Expose backfill_attachment_postmeta.
 	 */
-	public static function backfill_attachment_postmeta($from_site_id, $to_site_id) {
+	public static function backfill_attachment_postmeta($from_site_id, $to_site_id) { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Widens visibility so tests can call it.
 		parent::backfill_attachment_postmeta($from_site_id, $to_site_id);
 	}
 
 	/**
 	 * Expose backfill_elementor_postmeta.
 	 */
-	public static function backfill_elementor_postmeta($from_site_id, $to_site_id) {
+	public static function backfill_elementor_postmeta($from_site_id, $to_site_id) { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Widens visibility so tests can call it.
 		parent::backfill_elementor_postmeta($from_site_id, $to_site_id);
 	}
 
 	/**
 	 * Expose backfill_kit_settings.
 	 */
-	public static function backfill_kit_settings($from_site_id, $to_site_id) {
+	public static function backfill_kit_settings($from_site_id, $to_site_id) { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Widens visibility so tests can call it.
 		parent::backfill_kit_settings($from_site_id, $to_site_id);
 	}
 
 	/**
 	 * Expose verify_kit_integrity.
 	 */
-	public static function verify_kit_integrity($from_site_id, $to_site_id) {
+	public static function verify_kit_integrity($from_site_id, $to_site_id) { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Widens visibility so tests can call it.
 		parent::verify_kit_integrity($from_site_id, $to_site_id);
 	}
 
 	/**
 	 * Expose backfill_all_postmeta.
 	 */
-	public static function backfill_all_postmeta($from_site_id, $to_site_id) {
+	public static function backfill_all_postmeta($from_site_id, $to_site_id) { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Widens visibility so tests can call it.
 		parent::backfill_all_postmeta($from_site_id, $to_site_id);
 	}
 
 	/**
 	 * Expose rewrite_backfilled_postmeta_urls.
 	 */
-	public static function rewrite_backfilled_postmeta_urls($from_site_id, $to_site_id) {
+	public static function rewrite_backfilled_postmeta_urls($from_site_id, $to_site_id) { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Widens visibility so tests can call it.
 		parent::rewrite_backfilled_postmeta_urls($from_site_id, $to_site_id);
 	}
 }

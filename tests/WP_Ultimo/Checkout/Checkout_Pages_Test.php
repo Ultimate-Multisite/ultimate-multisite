@@ -1327,7 +1327,7 @@ class Checkout_Pages_Test extends \WP_UnitTestCase {
 
 		$called = false;
 
-		$callback = function ($url, $key, $user_login, $user_data) use (&$called) {
+		$callback = function ($url, $key, $user_login, $user_data) use (&$called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$called = true;
 			// Integration overrides the destination but keeps host.
 			return add_query_arg('via', 'integration', $url);
@@ -2633,9 +2633,9 @@ class Checkout_Pages_Test extends \WP_UnitTestCase {
 			'headers' => '',
 		];
 
-		$result         = $this->pages->rewrite_new_user_notification_email($email, $user, 'Blogname');
-		$subsite_login  = site_url('wp-login.php', 'login');
-		$network_login  = network_site_url('wp-login.php', 'login');
+		$result        = $this->pages->rewrite_new_user_notification_email($email, $user, 'Blogname');
+		$subsite_login = site_url('wp-login.php', 'login');
+		$network_login = network_site_url('wp-login.php', 'login');
 
 		restore_current_blog();
 

@@ -514,14 +514,14 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 		}
 
 		if (empty($partner_data['partner_client_id'])) {
-			return new \WP_Error('wu_paypal_no_partner_id', 'Partner client ID not available.');
+			return new \WP_Error('wu_paypal_no_partner_id', __('Partner client ID not available.', 'ultimate-multisite'));
 		}
 
 		// Calculate the platform fee
 		$fee_amount = round($total * $this->get_platform_fee_percent() / 100, 2);
 
 		if ($fee_amount < 0.01) {
-			return new \WP_Error('wu_paypal_fee_too_small', 'Platform fee amount too small.');
+			return new \WP_Error('wu_paypal_fee_too_small', __('Platform fee amount too small.', 'ultimate-multisite'));
 		}
 
 		// Add platform fee to the first purchase unit

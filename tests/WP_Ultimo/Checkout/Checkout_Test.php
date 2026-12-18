@@ -5100,10 +5100,10 @@ class Checkout_Test extends WP_UnitTestCase {
 	 */
 	public function test_maybe_create_payment_persists_zero_due_trial_amount(): void {
 
-		$customer                       = self::$customer;
-		$current_user_id                = get_current_user_id();
-		$allow_trial_without_payment    = wu_get_setting('allow_trial_without_payment_method', false);
-		$plan                           = wu_create_product([
+		$customer                    = self::$customer;
+		$current_user_id             = get_current_user_id();
+		$allow_trial_without_payment = wu_get_setting('allow_trial_without_payment_method', false);
+		$plan                        = wu_create_product([
 			'name'                => 'Cardless trial payment test',
 			'slug'                => 'cardless-trial-payment-' . uniqid(),
 			'amount'              => 4.99,

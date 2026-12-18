@@ -461,7 +461,7 @@ class Tax_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wu_get_tax_rates',
-			function ($rates, $fetch_state_options) {
+			function ($rates, $fetch_state_options) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$rates['custom'] = [
 					'name'  => 'Custom',
 					'rates' => [],

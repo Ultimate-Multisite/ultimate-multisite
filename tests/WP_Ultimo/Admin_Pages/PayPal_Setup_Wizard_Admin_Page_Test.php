@@ -49,7 +49,7 @@ class PayPal_Setup_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 		add_filter(
 			'wp_die_ajax_handler',
 			static function () {
-				return static function ($message, $title = '', $args = []) {
+				return static function ($message, $title = '', $args = []) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 					throw new \WPDieException(is_string($message) ? $message : '');
 				};
 			},
@@ -139,7 +139,7 @@ class PayPal_Setup_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * highlight_menu_slug is 'wp-ultimo-settings'.
+	 * Tests that highlight_menu_slug is 'wp-ultimo-settings'.
 	 */
 	public function test_highlight_menu_slug(): void {
 
@@ -151,7 +151,7 @@ class PayPal_Setup_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * supported_panels requires manage_network on the network admin menu.
+	 * Tests that supported_panels requires manage_network on the network admin menu.
 	 */
 	public function test_supported_panels(): void {
 
@@ -254,8 +254,7 @@ class PayPal_Setup_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$page->page_loaded();
-		} catch (\WPDieException $e) {
-			// Acceptable — process_save() may redirect on POST, ignored on GET.
+		} catch (\WPDieException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Acceptable — process_save() may redirect on POST, ignored on GET.
 		}
 
 		$ref = new \ReflectionProperty(PayPal_Setup_Wizard_Admin_Page::class, 'sandbox_mode');
@@ -273,8 +272,7 @@ class PayPal_Setup_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$page->page_loaded();
-		} catch (\WPDieException $e) {
-			// Acceptable.
+		} catch (\WPDieException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Acceptable.
 		}
 
 		$ref = new \ReflectionProperty(PayPal_Setup_Wizard_Admin_Page::class, 'sandbox_mode');
@@ -725,8 +723,7 @@ class PayPal_Setup_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$fn();
-		} catch (\WPDieException $e) {
-			// Expected — wp_send_json* dies via our setUp-installed handler.
+		} catch (\WPDieException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Expected — wp_send_json* dies via our setUp-installed handler.
 		}
 
 		$body    = ob_get_clean();
