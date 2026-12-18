@@ -87,11 +87,19 @@ $can_add = count($senders) < $limit;
 					];
 
 					if ( ! empty($sender['last_error'])) {
+						// Raw provider errors can expose infrastructure details; only network admins see them.
+						$error_message = current_user_can('manage_network')
+							? (string) $sender['last_error']
+							: __('Setup is not complete yet. It will be retried automatically.', 'ultimate-multisite');
+
 						$first_row['error'] = [
 							'wrapper_classes' => 'wu-text-red-500',
 							'icon'            => 'dashicons-wu-alert-triangle wu-align-text-bottom wu-mr-1',
 							'label'           => '',
-							'value'           => $sender['last_error'],
+							// A closure prevents the row template from treating the string as a callable.
+							'value'           => function () use ($error_message) {
+								echo esc_html($error_message);
+							},
 						];
 					}
 

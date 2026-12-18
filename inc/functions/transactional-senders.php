@@ -19,6 +19,14 @@ defined('ABSPATH') || exit;
 
 use WP_Ultimo\Models\Domain;
 
+/*
+ * Writers (cron on the main site, ajax on a customer site) and readers run in
+ * different blog contexts, so the cache group must not be blog-scoped.
+ */
+if (function_exists('wp_cache_add_global_groups')) {
+	wp_cache_add_global_groups(['wu_transactional_senders']);
+}
+
 /**
  * Returns the meta key used to persist senders on a domain.
  *
@@ -163,6 +171,32 @@ function wu_flush_transactional_senders_cache($site_id) {
 
 	wp_cache_delete('verified_' . (int) $site_id, 'wu_transactional_senders');
 }
+
+/**
+ * Flushes the verified sender cache when a domain changes (for example when it is deactivated).
+ *
+ * @since n.e.x.t
+ *
+ * @param array $data   The saved data.
+ * @param mixed $domain The saved domain.
+ * @return void
+ */
+function wu_flush_transactional_senders_cache_on_domain_save($data, $domain) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+
+	if ( ! $domain instanceof Domain) {
+		return;
+	}
+
+	wu_flush_transactional_senders_cache((int) $domain->get_blog_id());
+
+	foreach (wu_get_domain_transactional_senders($domain) as $record) {
+		if (is_array($record) && ! empty($record['site_id'])) {
+			wu_flush_transactional_senders_cache((int) $record['site_id']);
+		}
+	}
+}
+
+add_action('wu_domain_post_save', 'wu_flush_transactional_senders_cache_on_domain_save', 10, 2);
 
 /**
  * Returns the IDs of domains that have at least one non-terminal sender.
@@ -460,7 +494,7 @@ function wu_get_verified_transactional_senders(int $site_id): array {
 		$senders[ $index ]['default'] = ($index === $default_index);
 	}
 
-	wp_cache_set($cache_key, $senders, 'wu_transactional_senders');
+	wp_cache_set($cache_key, $senders, 'wu_transactional_senders', HOUR_IN_SECONDS);
 
 	return $senders;
 }

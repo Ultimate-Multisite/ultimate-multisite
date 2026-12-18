@@ -67,4 +67,10 @@ if ($wu_settings_uninstall_wipe_tables) {
 	delete_network_option(null, 'wu_default_email_template');
 	delete_network_option(null, 'wu_default_system_emails_created');
 	delete_network_option(null, 'wu_default_invoice_template');
+	delete_network_option(null, 'wu_transactional_senders_pending');
+	delete_network_option(null, 'wu_oci_sender_poll_lock');
+	delete_network_option(null, 'wu_oci_sender_backfill_done');
+	delete_network_option(null, 'wu_oci_sender_backfill_offset');
+
+	wp_clear_scheduled_hook('wu_oci_poll_transactional_senders');
 }
