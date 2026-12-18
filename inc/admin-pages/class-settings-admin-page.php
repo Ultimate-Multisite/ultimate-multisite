@@ -621,7 +621,8 @@ class Settings_Admin_Page extends Wizard_Admin_Page {
 					'style'        => '',
 					'data-on-load' => 'remove_block_ui',
 					'data-wu-app'  => str_replace('-', '_', $section_slug),
-					'data-state'   => wp_json_encode(wu_array_map_keys('wu_replace_dashes', Settings::get_instance()->get_all_with_defaults(true))),
+					// JSON_HEX_AMP: esc_attr() won't double-encode entities stored in settings (e.g. "&quot;"), which would break the JSON.
+					'data-state'   => wp_json_encode(wu_array_map_keys('wu_replace_dashes', Settings::get_instance()->get_all_with_defaults(true)), JSON_HEX_AMP),
 				],
 			]
 		);
