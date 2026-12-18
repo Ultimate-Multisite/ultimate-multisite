@@ -244,14 +244,18 @@ trait Limitable {
 			}
 
 			$limits = $baseline[ $limitation_id ]['limit'] ?? [];
+
+			// Limit::setup() stores array limits as objects.
+			$limits = is_object($limits) ? get_object_vars($limits) : $limits;
 			$limits = is_array($limits) ? $limits : [];
 
 			$instance = new $class_name([]);
 
 			foreach (array_keys($module['limit']) as $subtype) {
-				if ( ! isset($limits[ $subtype ])) {
-					$limits[ $subtype ] = $instance->get_default_permissions($subtype);
-				}
+				$inherited = $limits[ $subtype ] ?? [];
+				$inherited = is_object($inherited) ? get_object_vars($inherited) : $inherited;
+
+				$limits[ $subtype ] = wp_parse_args(is_array($inherited) ? $inherited : [], $instance->get_default_permissions($subtype));
 			}
 
 			$baseline[ $limitation_id ]['limit'] = $limits;
