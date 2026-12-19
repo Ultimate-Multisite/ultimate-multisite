@@ -70,7 +70,8 @@ class Limit_Post_Types extends Limit_Subtype {
 			$post_count = $this->get_post_count($post_type);
 
 			// Get the allowed quota
-			$quota = $limit['number'];
+			// Sparse overrides may omit the number, which means unlimited.
+			$quota = (int) wu_get_isset($limit, 'number', 0);
 
 			/**
 			 * Checks if a given post type is allowed on this plan
@@ -84,7 +85,7 @@ class Limit_Post_Types extends Limit_Subtype {
 			if ($is_above_limit) {
 				$overlimits[ $post_type ] = [
 					'current' => $post_count,
-					'limit'   => (int) $limit['number'],
+					'limit'   => $quota,
 				];
 			}
 		}
