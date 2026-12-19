@@ -97,7 +97,7 @@ class Logger extends AbstractLogger {
 			$log_file         = self::find_protected_log_file($logs_folder, $protected_handle);
 
 			if ( ! $log_file) {
-				$log_file = $logs_folder . $protected_handle . '-' . wp_hash($protected_handle) . '.log';
+				$log_file = $logs_folder . $protected_handle . '-' . self::get_handle_hash($protected_handle) . '.log';
 			}
 
 			self::migrate_log_file($legacy_log_file, $log_file);
@@ -216,6 +216,26 @@ class Logger extends AbstractLogger {
 	}
 
 	/**
+	 * Returns the unguessable suffix for a log handle.
+	 *
+	 * Logging can run before pluggable functions load; a random suffix is used
+	 * then, and later lookups reuse whichever protected file exists.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $handle Sanitized log handle.
+	 * @return string
+	 */
+	private static function get_handle_hash(string $handle): string {
+
+		if (function_exists('wp_hash')) {
+			return wp_hash($handle);
+		}
+
+		return bin2hex(random_bytes(16));
+	}
+
+	/**
 	 * Returns the protected path for a log handle.
 	 *
 	 * Existing predictable log files are migrated the first time their handle is
@@ -232,7 +252,7 @@ class Logger extends AbstractLogger {
 		$handle          = sanitize_file_name((string) $handle);
 		$logs_folder     = self::get_logs_folder();
 		$legacy_log_file = $logs_folder . $handle . '.log';
-		$log_file        = $logs_folder . $handle . '-' . wp_hash($handle) . '.log';
+		$log_file        = $logs_folder . $handle . '-' . self::get_handle_hash($handle) . '.log';
 		$existing_file   = self::find_protected_log_file($logs_folder, $handle);
 
 		if ( ! file_exists($log_file) && $existing_file) {
