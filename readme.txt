@@ -260,6 +260,7 @@ Version [n.e.x.t] - Released on 2026-XX-XX
 - New: Blocked Site block and [wu_blocked_site] shortcode for the Site Blocked and Dashboard Blocked pages, with a renew link for the site owner and a login link for visitors.
 - Improved: Expired and cancelled memberships show Renew and Resubscribe actions on the Account page; Cancel Membership stays while a gateway subscription can still charge.
 - Fix: A logged-in customer opening another customer's network subdomain site is no longer signed in to it by single sign-on, which looped on sites that only admit their own members (private previews). Network admins and the site's members are unaffected; the wu_sso_allow_cookie_less_token filter can restore the old behaviour.
+- Fix: An unfinished upgrade or downgrade no longer locks the membership change form behind a "pending payment" notice that linked back to itself. Customers can choose their plan again, and the new checkout replaces the unfinished change.
 
 = 2.21.0 =
 Version [2.21.0] - Released on 2026-12-08
