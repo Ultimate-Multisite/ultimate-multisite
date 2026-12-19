@@ -320,6 +320,40 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * An event for payment A must not match pending payment B.
+	 */
+	public function test_pending_payment_matched_by_gateway_reference(): void {
+		$base = [
+			'customer_id'   => self::$customer->get_id(),
+			'membership_id' => $this->membership->get_id(),
+			'gateway'       => 'stripe',
+			'status'        => \WP_Ultimo\Database\Payments\Payment_Status::PENDING,
+			'total'         => 10,
+			'currency'      => 'USD',
+		];
+
+		$old = wu_create_payment(array_merge($base, ['gateway_payment_id' => 'pi_old']));
+		$new = wu_create_payment(array_merge($base, ['gateway_payment_id' => 'pi_new']));
+
+		$method = new \ReflectionMethod($this->gateway, 'get_pending_payment_for_event');
+		$method->setAccessible(true);
+
+		$has_ref = false;
+		$args    = [$this->membership, (object) ['id' => 'pi_old'], 'pi_old', &$has_ref];
+		$match   = $method->invokeArgs($this->gateway, $args);
+
+		$this->assertSame($old->get_id(), $match->get_id());
+
+		$has_ref = false;
+		$args    = [$this->membership, (object) ['id' => 'pi_unknown'], 'pi_unknown', &$has_ref];
+		$this->assertFalse($method->invokeArgs($this->gateway, $args));
+		$this->assertTrue($has_ref);
+
+		$old->delete();
+		$new->delete();
+	}
+
+	/**
 	 * The first subscription invoice is recorded by checkout, not the webhook.
 	 */
 	public function test_basil_create_invoice_without_pending_payment_is_ignored(): void {
