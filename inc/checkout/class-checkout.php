@@ -2005,11 +2005,14 @@ class Checkout {
 
 				$gateway = wu_get_gateway($pending_payment->get_gateway());
 
+				/*
+				 * An unregistered gateway (e.g. a deactivated add-on) cannot cancel
+				 * or complete its remote object, so it must not block the restart.
+				 */
 				if ( ! $gateway) {
-					return new \WP_Error(
-						'pending-payment-gateway-unavailable',
-						__('The previous pending payment could not be cancelled because its payment gateway is unavailable.', 'ultimate-multisite')
-					);
+					wu_log_add('checkout', sprintf('Pending payment %d uses unavailable gateway "%s"; cancelling it locally only.', $pending_payment->get_id(), $pending_payment->get_gateway()));
+
+					continue;
 				}
 
 				$cancelled = $gateway->cancel_pending_payment($pending_payment);
