@@ -552,9 +552,12 @@ abstract class Wizard_Admin_Page extends Base_Admin_Page {
 			'wu-setup-wizard',
 			'wu_setup_settings',
 			[
-				'dry_run'               => wu_request('dry-run', true),
-				'install_nonce'         => wp_create_nonce('wu_setup_install'),
-				'generic_error_message' => __('A server error happened while processing this item.', 'ultimate-multisite'),
+				'dry_run'                => wu_request('dry-run', true),
+				'install_nonce'          => wp_create_nonce('wu_setup_install'),
+				'generic_error_message'  => __('A server error happened while processing this item.', 'ultimate-multisite'),
+				/* translators: %s: comma-separated list of plugin names. */
+				'failed_plugins_message' => __('The following plugins could not be installed: %s. You can install them later from Plugins → Add New.', 'ultimate-multisite'),
+				'continue_anyway'        => __('Continue anyway', 'ultimate-multisite'),
 			]
 		);
 
