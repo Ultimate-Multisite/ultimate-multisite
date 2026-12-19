@@ -301,6 +301,15 @@ class Limitations implements \JsonSerializable {
 	protected function merge_recursive(array &$array1, array &$array2, $should_sum = true) {
 
 		$current_id = $this->current_merge_id;
+		$a2_enabled = array_key_exists('enabled', $array2) ? $array2['enabled'] : 'not-set';
+
+		/*
+		 * Disabled additive modules contribute no restrictions. In particular,
+		 * product editors can persist null here for modules hidden from the form.
+		 */
+		if ($should_sum && (false === $a2_enabled || null === $a2_enabled)) {
+			return;
+		}
 
 		$force_enabled_list = [
 			'plugins',
@@ -331,12 +340,6 @@ class Limitations implements \JsonSerializable {
 			];
 		}
 
-		$a2_enabled = wu_get_isset($array2, 'enabled', 'not-set');
-
-		if (false === $a2_enabled && $should_sum) {
-			return;
-		}
-
 		foreach ($array2 as $key => &$value) {
 			/**
 			 * Here we need to work with arrays and some limits
@@ -344,12 +347,19 @@ class Limitations implements \JsonSerializable {
 			 */
 			$value = is_object($value) ? get_object_vars($value) : $value;
 
+			$is_default_behavior = ('behavior' === $key && 'default' === $value)
+				|| (is_array($value) && 'default' === ($value['behavior'] ?? null));
+
+			if ($should_sum && in_array($current_id, $force_enabled_list, true) && $is_default_behavior) {
+				continue;
+			}
+
 			if (isset($array1[ $key ])) {
 				$array1[ $key ] = is_object($array1[ $key ]) ? get_object_vars($array1[ $key ]) : $array1[ $key ];
 			}
 
 			if (is_array($value) && isset($array1[ $key ]) && is_array($array1[ $key ])) {
-				$array1_id = wu_get_isset($array1[ $key ], 'id', $current_id);
+				$array1_id = wu_get_isset($array1[ $key ], 'id', $current_id ?: $key);
 
 				$this->current_merge_id = wu_get_isset($value, 'id', $array1_id);
 
@@ -362,7 +372,13 @@ class Limitations implements \JsonSerializable {
 				// If the value is 0 or '' it can be an unlimited value
 				$is_unlimited = (is_numeric($value) || '' === $value) && 0 === (int) $value;
 
-				if ($should_sum && ('' === $original_value || 0 === $original_value)) {
+				if ($should_sum && $is_unlimited) {
+					/*
+					 * Unlimited values saved by an add-on are neutral. They must not
+					 * erase a finite restriction inherited from the membership plan.
+					 */
+					continue;
+				} elseif ($should_sum && ('' === $original_value || 0 === $original_value)) {
 					/**
 					 *  We use values 0 or '' as unlimited in our limits
 					 */
