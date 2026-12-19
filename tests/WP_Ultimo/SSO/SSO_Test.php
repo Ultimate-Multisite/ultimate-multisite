@@ -295,6 +295,65 @@ class SSO_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * GHSA-qh2w-5cww-9wxr: a captured network admin token cannot be redeemed
+	 * on a customer-controlled mapped domain, even with a valid signature.
+	 */
+	public function test_cookie_less_sso_token_redemption_rejects_super_admin_on_customer_domain(): void {
+		$user_id     = self::factory()->user->create();
+		$blog_id     = self::factory()->blog->create();
+		$domain_name = 'sso-redeem-customer.example.net';
+		$domain      = wu_create_domain(
+			[
+				'blog_id'        => $blog_id,
+				'domain'         => $domain_name,
+				'active'         => true,
+				'primary_domain' => true,
+				'secure'         => true,
+				'stage'          => \WP_Ultimo\Database\Domains\Domain_Stage::DONE,
+			]
+		);
+
+		if (is_wp_error($domain) || ! $domain instanceof \WP_Ultimo\Models\Domain) {
+			$this->markTestSkipped('Could not create mapped domain fixture.');
+		}
+
+		wp_cache_delete('domain:' . $domain_name, 'domain_mappings');
+		wp_cache_delete('domain:www.' . $domain_name, 'domain_mappings');
+
+		grant_super_admin($user_id);
+		add_user_to_blog($blog_id, $user_id, 'subscriber');
+
+		$sso = SSO::get_instance();
+
+		$generate = new \ReflectionMethod($sso, 'generate_sso_token');
+		$generate->setAccessible(true);
+
+		$validate = new \ReflectionMethod($sso, 'validate_sso_token');
+		$validate->setAccessible(true);
+
+		$home_url = function () use ($domain_name) {
+			return 'https://' . $domain_name;
+		};
+
+		add_filter('home_url', $home_url);
+
+		try {
+			// Minted directly, as a pre-fix issuer would have done.
+			$signed = $generate->invoke($sso, $user_id, 'https://' . $domain_name . '/capture');
+			$result = $validate->invoke($sso, $signed);
+		} finally {
+			remove_filter('home_url', $home_url);
+			revoke_super_admin($user_id);
+			$domain->delete();
+			wp_cache_delete('domain:' . $domain_name, 'domain_mappings');
+			wp_cache_delete('domain:www.' . $domain_name, 'domain_mappings');
+		}
+
+		$this->assertWPError($result);
+		$this->assertSame('user_not_allowed', $result->get_error_code());
+	}
+
+	/**
 	 * Test cross-domain redirect targets survive the token handoff.
 	 */
 	public function test_get_sso_redirect_to_preserves_cross_domain_redirect_to(): void {
@@ -308,6 +367,29 @@ class SSO_Test extends \WP_UnitTestCase {
 		$method->setAccessible(true);
 
 		$this->assertSame($redirect_to, $method->invoke($sso, $return_url));
+	}
+
+	/**
+	 * Test percent-encoded (non-Latin) URL parameters are not stripped.
+	 *
+	 * The sanitize_text_field() function removes %xx octets, which turned an
+	 * Arabic slug into /----/ on the first SSO round trip.
+	 */
+	public function test_input_preserves_percent_encoded_url_parameters(): void {
+		$sso         = SSO::get_instance();
+		$return_url  = 'https://customer.example.com/%d8%b2%d9%8a%d8%aa-%d8%b2%d9%8a%d8%aa/?a=1&b=2';
+		$redirect_to = 'https://customer.example.com/%D9%85%D8%B1%D8%AD%D8%A8%D8%A7/';
+
+		$_REQUEST['return_url']  = $return_url;
+		$_REQUEST['redirect_to'] = $redirect_to;
+
+		$this->assertSame($return_url, $sso->input('return_url'));
+		$this->assertSame($redirect_to, $sso->input('redirect_to'));
+		$this->assertSame('fallback', $sso->input('missing_key', 'fallback'));
+
+		unset($_REQUEST['return_url'], $_REQUEST['redirect_to']);
+
+		$this->assertSame('fallback', $sso->input('return_url', 'fallback'));
 	}
 
 	/**
@@ -994,6 +1076,479 @@ class SSO_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Run a callback as a request for a given host, URI and request params.
+	 *
+	 * Redirects are intercepted and returned as [url, status]; [ '', 0 ] means
+	 * the callback returned without redirecting.
+	 */
+	private function run_as_request(string $host, string $request_uri, array $request, callable $callback): array {
+		$sso = SSO::get_instance();
+
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput, WordPress.Security.NonceVerification -- Superglobals are saved and restored verbatim.
+		$original_host        = $_SERVER['HTTP_HOST'] ?? null;
+		$original_request_uri = $_SERVER['REQUEST_URI'] ?? null;
+		$original_request     = $_REQUEST;
+		$original_get         = $_GET;
+		// phpcs:enable
+		$determine_priority = has_filter('determine_current_user', [$sso, 'determine_current_user']);
+
+		$_SERVER['HTTP_HOST']   = $host;
+		$_SERVER['REQUEST_URI'] = $request_uri;
+		$_REQUEST               = $request;
+		$_GET                   = $request;
+
+		$redirect_url    = '';
+		$redirect_status = 0;
+		$redirect_filter = static function ($location, $status) use (&$redirect_url, &$redirect_status) {
+			$redirect_url    = $location;
+			$redirect_status = (int) $status;
+			throw new \RuntimeException('Redirect intercepted.');
+		};
+
+		add_filter('wp_redirect', $redirect_filter, 10, 2);
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- The WP test bootstrap sends output before these header-path tests run.
+		set_error_handler(
+			static function (int $severity, string $message): bool {
+				return E_WARNING === $severity && str_contains($message, 'Cannot modify header information');
+			}
+		);
+
+		try {
+			$callback($sso);
+		} catch (\RuntimeException $exception) {
+			$this->assertSame('Redirect intercepted.', $exception->getMessage());
+		} finally {
+			restore_error_handler();
+			remove_filter('wp_redirect', $redirect_filter, 10);
+
+			if (false !== $determine_priority) {
+				add_filter('determine_current_user', [$sso, 'determine_current_user'], $determine_priority);
+			}
+
+			$_REQUEST = $original_request;
+			$_GET     = $original_get;
+
+			if (null === $original_host) {
+				unset($_SERVER['HTTP_HOST']);
+			} else {
+				$_SERVER['HTTP_HOST'] = $original_host;
+			}
+
+			if (null === $original_request_uri) {
+				unset($_SERVER['REQUEST_URI']);
+			} else {
+				$_SERVER['REQUEST_URI'] = $original_request_uri;
+			}
+		}
+
+		return [$redirect_url, $redirect_status];
+	}
+
+	/**
+	 * GH#2195: grant and logout requests on a main site served from a mapped
+	 * domain must still reach the SSO server handlers. Subsite brokers build
+	 * their grant and logout URLs on the main site's primary mapped domain.
+	 *
+	 * @dataProvider mapped_main_site_server_route_provider
+	 */
+	public function test_handle_requests_routes_mapped_main_site_server_actions(string $request_uri, string $hook): void {
+		global $current_site;
+
+		$this->assertTrue(is_main_site(), 'Test expects to run on the main site');
+
+		$reached = false;
+		$probe   = static function () use (&$reached) {
+			$reached = true;
+			throw new \RuntimeException('Redirect intercepted.');
+		};
+
+		add_action($hook, $probe, 1);
+
+		try {
+			$this->run_as_request(
+				'mapped-' . $current_site->domain,
+				$request_uri,
+				[],
+				static function (SSO $sso) {
+					$sso->handle_requests();
+				}
+			);
+		} finally {
+			remove_action($hook, $probe, 1);
+		}
+
+		$this->assertTrue($reached, "{$request_uri} on a mapped main-site host must reach {$hook}.");
+	}
+
+	/**
+	 * Provide server routes that brokers send to the main site's mapped domain.
+	 */
+	public function mapped_main_site_server_route_provider(): array {
+		return [
+			'grant'  => ['/sso-grant', 'wu_sso_handle_sso_grant'],
+			'logout' => ['/sso-logout', 'wu_sso_handle_sso_logout_grant'],
+		];
+	}
+
+	/**
+	 * GH#2195: a denial addressed to the SSO server's own host ends there with
+	 * the denial cookie and a clean URL, instead of looping through
+	 * /sso <-> ?sso_verify=invalid.
+	 *
+	 * @dataProvider local_denial_target_provider
+	 */
+	public function test_redirect_with_sso_denial_ends_round_trip_on_current_host(string $broker_path, string $expected_path): void {
+		global $current_site;
+
+		$host = 'mapped-' . $current_site->domain;
+
+		unset($_COOKIE['wu_sso_denied']);
+
+		$allow_host = static function ($hosts) use ($host) {
+			$hosts[] = $host;
+			return $hosts;
+		};
+
+		add_filter('allowed_redirect_hosts', $allow_host);
+
+		try {
+			[$redirect_url, $status] = $this->run_as_request(
+				$host,
+				'/sso',
+				[],
+				static function (SSO $sso) use ($host, $broker_path) {
+					$method = new \ReflectionMethod($sso, 'redirect_with_sso_denial');
+					$method->setAccessible(true);
+					$method->invoke($sso, 'http://' . $host . $broker_path);
+				}
+			);
+		} finally {
+			remove_filter('allowed_redirect_hosts', $allow_host);
+		}
+
+		$this->assertSame(302, $status);
+		$this->assertSame('1', isset($_COOKIE['wu_sso_denied']) ? sanitize_text_field(wp_unslash($_COOKIE['wu_sso_denied'])) : '');
+		$this->assertSame($host, wp_parse_url($redirect_url, PHP_URL_HOST));
+		$this->assertSame($expected_path, (string) wp_parse_url($redirect_url, PHP_URL_PATH));
+		$this->assertStringNotContainsString('sso_verify', $redirect_url);
+		$this->assertStringNotContainsString('return_url', $redirect_url);
+	}
+
+	/**
+	 * Provide same-host denial targets and the clean path they must end on.
+	 */
+	public function local_denial_target_provider(): array {
+		global $current_site;
+
+		$nested = rawurlencode('http://mapped-' . $current_site->domain . '/pricing/');
+
+		return [
+			'page'           => ['/pricing/', '/pricing/'],
+			'sso handoff'    => ['/sso?return_url=' . $nested, '/pricing/'],
+			'bounced denial' => ['/?sso_verify=invalid', '/'],
+		];
+	}
+
+	/**
+	 * A denial for a broker on another host still uses the sso_verify signal,
+	 * so the broker sets its own denial cookie.
+	 */
+	public function test_redirect_with_sso_denial_bounces_to_other_host_broker(): void {
+		global $current_site;
+
+		$allow_host = static function ($hosts) {
+			$hosts[] = 'customer-broker.example.net';
+			return $hosts;
+		};
+
+		add_filter('allowed_redirect_hosts', $allow_host);
+
+		try {
+			[$redirect_url, $status] = $this->run_as_request(
+				$current_site->domain,
+				'/sso-grant',
+				[],
+				static function (SSO $sso) {
+					$method = new \ReflectionMethod($sso, 'redirect_with_sso_denial');
+					$method->setAccessible(true);
+					$method->invoke($sso, 'https://customer-broker.example.net/sso');
+				}
+			);
+		} finally {
+			remove_filter('allowed_redirect_hosts', $allow_host);
+		}
+
+		$this->assertSame(303, $status);
+		$this->assertSame('customer-broker.example.net', wp_parse_url($redirect_url, PHP_URL_HOST));
+		$this->assertStringContainsString('sso_verify=invalid', $redirect_url);
+	}
+
+	/**
+	 * Create a customer site with an active primary mapped domain.
+	 *
+	 * @return array{0: int, 1: \WP_Ultimo\Models\Domain}
+	 */
+	private function create_customer_mapped_site(string $domain_name): array {
+		$blog_id = self::factory()->blog->create();
+		$domain  = wu_create_domain(
+			[
+				'blog_id'        => $blog_id,
+				'domain'         => $domain_name,
+				'active'         => true,
+				'primary_domain' => true,
+				'secure'         => true,
+				'stage'          => \WP_Ultimo\Database\Domains\Domain_Stage::DONE,
+			]
+		);
+
+		if (is_wp_error($domain) || ! $domain instanceof \WP_Ultimo\Models\Domain) {
+			$this->markTestSkipped('Could not create mapped domain fixture.');
+		}
+
+		wp_cache_delete('domain:' . $domain_name, 'domain_mappings');
+		wp_cache_delete('domain:www.' . $domain_name, 'domain_mappings');
+
+		return [$blog_id, $domain];
+	}
+
+	/**
+	 * A network admin refused on a customer domain is offered the same
+	 * dashboard on the site's network address instead.
+	 */
+	public function test_network_address_admin_sso_url_for_super_admin_on_customer_domain(): void {
+		$domain_name        = 'sso-fallback-customer.example.net';
+		[$blog_id, $domain] = $this->create_customer_mapped_site($domain_name);
+		$user_id            = self::factory()->user->create();
+		$sso                = SSO::get_instance();
+		$method             = new \ReflectionMethod($sso, 'get_network_address_admin_sso_url');
+
+		$secondary_name = 'sso-fallback-alias.example.net';
+		$secondary      = wu_create_domain(
+			[
+				'blog_id'        => $blog_id,
+				'domain'         => $secondary_name,
+				'active'         => true,
+				'primary_domain' => false,
+				'secure'         => true,
+				'stage'          => \WP_Ultimo\Database\Domains\Domain_Stage::DONE,
+			]
+		);
+
+		if (is_wp_error($secondary)) {
+			$this->markTestSkipped('Could not create secondary mapped domain fixture.');
+		}
+
+		wp_cache_delete('domain:' . $secondary_name, 'domain_mappings');
+		wp_cache_delete('domain:www.' . $secondary_name, 'domain_mappings');
+
+		$method->setAccessible(true);
+		grant_super_admin($user_id);
+
+		try {
+			$targets   = [
+				'primary'   => $method->invoke($sso, 'https://' . $domain_name . '/wp-admin/edit.php?post_type=page', $user_id),
+				'secondary' => $method->invoke($sso, 'https://' . $secondary_name . '/wp-admin/edit.php?post_type=page', $user_id),
+				'www'       => $method->invoke($sso, 'https://www.' . $domain_name . '/wp-admin/edit.php?post_type=page', $user_id),
+			];
+			$front_end = $method->invoke($sso, 'https://' . $domain_name . '/about/', $user_id);
+		} finally {
+			revoke_super_admin($user_id);
+			$secondary->delete();
+			$domain->delete();
+			wp_cache_delete('domain:' . $domain_name, 'domain_mappings');
+			wp_cache_delete('domain:' . $secondary_name, 'domain_mappings');
+		}
+
+		$site     = get_site($blog_id);
+		$expected = untrailingslashit($site->path) . '/wp-admin/edit.php';
+
+		foreach ($targets as $kind => $fallback) {
+			$this->assertNotSame('', $fallback, "{$kind} mapped target must get a fallback.");
+			$this->assertSame($site->domain, wp_parse_url($fallback, PHP_URL_HOST), "{$kind} fallback must use the network domain.");
+			$this->assertSame($expected, wp_parse_url($fallback, PHP_URL_PATH), "{$kind} fallback must keep the dashboard path.");
+			$this->assertSame('post_type=page', wp_parse_url($fallback, PHP_URL_QUERY), "{$kind} fallback must keep the query.");
+		}
+
+		$this->assertSame('', $front_end, 'Only admin targets get the network-address fallback.');
+	}
+
+	/**
+	 * With admin access forced onto mapped domains, the network address would
+	 * redirect straight back, so no fallback is offered.
+	 */
+	public function test_network_address_admin_sso_url_respects_force_map(): void {
+		$domain_name        = 'sso-fallback-forcemap.example.net';
+		[$blog_id, $domain] = $this->create_customer_mapped_site($domain_name);
+		$user_id            = self::factory()->user->create();
+		$sso                = SSO::get_instance();
+		$method             = new \ReflectionMethod($sso, 'get_network_address_admin_sso_url');
+		$original           = wu_get_setting('force_admin_redirect', 'both');
+
+		$method->setAccessible(true);
+		grant_super_admin($user_id);
+		wu_save_setting('force_admin_redirect', 'force_map');
+
+		try {
+			$fallback = $method->invoke($sso, 'https://' . $domain_name . '/wp-admin/', $user_id);
+		} finally {
+			wu_save_setting('force_admin_redirect', $original);
+			revoke_super_admin($user_id);
+			$domain->delete();
+			wp_cache_delete('domain:' . $domain_name, 'domain_mappings');
+		}
+
+		$this->assertSame('', $fallback);
+	}
+
+	/**
+	 * A logged-in network admin sent to the login page for a customer-domain
+	 * dashboard must not be redirected straight back (the redirect loop):
+	 * the login page stops with an explanation when no fallback exists.
+	 */
+	public function test_already_logged_in_login_page_stops_refused_admin_loop(): void {
+		$domain_name        = 'sso-loop-customer.example.net';
+		[$blog_id, $domain] = $this->create_customer_mapped_site($domain_name);
+		$user_id            = self::factory()->user->create();
+		$original           = wu_get_setting('force_admin_redirect', 'both');
+		$died               = '';
+
+		grant_super_admin($user_id);
+		wp_set_current_user($user_id);
+		wu_save_setting('force_admin_redirect', 'force_map');
+
+		$die_handler = static function () use (&$died) {
+			return static function ($message) use (&$died) {
+				$died = (string) $message;
+				throw new \RuntimeException('Redirect intercepted.');
+			};
+		};
+
+		add_filter('wp_die_handler', $die_handler);
+
+		try {
+			[$redirect_url] = $this->run_as_request(
+				wp_parse_url(home_url(), PHP_URL_HOST),
+				'/wp-login.php',
+				[
+					'redirect_to' => 'https://' . $domain_name . '/wp-admin/',
+					'reauth'      => '1',
+				],
+				static function (SSO $sso) {
+					$sso->handle_already_logged_in_on_login_page();
+				}
+			);
+		} finally {
+			remove_filter('wp_die_handler', $die_handler);
+			wu_save_setting('force_admin_redirect', $original);
+			wp_set_current_user(0);
+			revoke_super_admin($user_id);
+			$domain->delete();
+			wp_cache_delete('domain:' . $domain_name, 'domain_mappings');
+		}
+
+		$this->assertSame('', $redirect_url, 'The login page must not bounce a refused admin back to the customer domain.');
+		$this->assertStringContainsString($domain_name, $died);
+	}
+
+	/**
+	 * A customer-site logout that lands on a main-site page clears the main
+	 * SSO session there, since no logout script runs on the main site.
+	 */
+	public function test_main_site_logout_return_clears_main_session(): void {
+		$user_id  = self::factory()->user->create();
+		$sso      = SSO::get_instance();
+		$generate = new \ReflectionMethod($sso, 'generate_sso_logout_token');
+
+		$generate->setAccessible(true);
+		wp_set_current_user($user_id);
+
+		$token = $generate->invoke($sso, $user_id);
+
+		[$redirect_url] = $this->run_as_request(
+			wp_parse_url(home_url(), PHP_URL_HOST),
+			'/login/?loggedout=true&wu_sso_logout=1&wu_sso_logout_token=' . $token,
+			[
+				'loggedout'           => 'true',
+				'wu_sso_logout'       => '1',
+				'wu_sso_logout_token' => $token,
+			],
+			static function (SSO $sso) {
+				$sso->handle_main_site_sso_logout_return();
+			}
+		);
+
+		$this->assertSame(0, get_current_user_id(), 'The main-site session must be cleared.');
+		$this->assertNotSame('', $redirect_url);
+		$this->assertStringNotContainsString('wu_sso_logout_token', $redirect_url);
+	}
+
+	/**
+	 * GH#2202: a main-site logout carries a logout token, so the main site's
+	 * other host (network domain vs mapped domain) can clear its own session.
+	 */
+	public function test_main_site_logout_redirect_carries_logout_token(): void {
+		$this->assertTrue(is_main_site(), 'Test expects to run on the main site');
+
+		$user_id  = self::factory()->user->create();
+		$sso      = SSO::get_instance();
+		$validate = new \ReflectionMethod($sso, 'validate_sso_logout_token');
+
+		$validate->setAccessible(true);
+
+		$redirect = $sso->handle_logout_redirect(home_url('/login/'), '', get_user_by('id', $user_id));
+		$query    = [];
+
+		parse_str((string) wp_parse_url($redirect, PHP_URL_QUERY), $query);
+
+		$this->assertSame('/login/', wp_parse_url($redirect, PHP_URL_PATH));
+		$this->assertSame('true', $query['loggedout'] ?? '');
+		$this->assertSame('1', $query['wu_sso_logout'] ?? '');
+
+		$result = $validate->invoke($sso, (string) ($query['wu_sso_logout_token'] ?? ''));
+
+		$this->assertIsArray($result, 'The logout token must validate.');
+		$this->assertSame($user_id, (int) $result['user_id']);
+
+		$fallback = $sso->handle_logout_redirect('', '', get_user_by('id', $user_id));
+
+		$this->assertStringContainsString('wu_sso_logout_token=', $fallback, 'An empty redirect falls back to the login URL with a token.');
+	}
+
+	/**
+	 * GH#2202: on the host where the user is already logged out, a valid
+	 * logout token is left in place for the main site's other host instead of
+	 * being stripped, which used to let that host's session sign the user back in.
+	 */
+	public function test_main_site_logout_return_keeps_token_for_other_host(): void {
+		$user_id  = self::factory()->user->create();
+		$sso      = SSO::get_instance();
+		$generate = new \ReflectionMethod($sso, 'generate_sso_logout_token');
+		$validate = new \ReflectionMethod($sso, 'validate_sso_logout_token');
+
+		$generate->setAccessible(true);
+		$validate->setAccessible(true);
+		wp_set_current_user(0);
+
+		$token = $generate->invoke($sso, $user_id);
+
+		[$redirect_url] = $this->run_as_request(
+			wp_parse_url(home_url(), PHP_URL_HOST),
+			'/login/?loggedout=true&wu_sso_logout=1&wu_sso_logout_token=' . $token,
+			[
+				'loggedout'           => 'true',
+				'wu_sso_logout'       => '1',
+				'wu_sso_logout_token' => $token,
+			],
+			static function (SSO $sso) {
+				$sso->handle_main_site_sso_logout_return();
+			}
+		);
+
+		$this->assertSame('', $redirect_url, 'The token must not be stripped by a host that cannot use it.');
+		$this->assertIsArray($validate->invoke($sso, $token), 'The token must stay valid for the other host.');
+	}
+
+	/**
 	 * Test handle_requests normalizes sso-grant URLs before dispatching.
 	 */
 	public function test_handle_requests_source_normalizes_sso_grant_to_server_action(): void {
@@ -1240,11 +1795,21 @@ class SSO_Test extends \WP_UnitTestCase {
 			'handle_server() not-logged-in non-JSONP branch must call wp_safe_redirect( $denial_url, 303, \'WP-Ultimo-SSO\' ); exit; after building the denial URL.'
 		);
 
-		// Must NOT force wp-login.php on anonymous visitors — broker
+		// Must NOT force wp-login.php on anonymous broker visitors — broker
 		// pages may legitimately be anonymous (free-checkout, landing).
+		// Scope the check to the ordinary denial branch (from $denial_args
+		// onwards). The earlier empty-return_url branch is deliberately
+		// excluded: it redirects bounced ?sso_verify= requests that carry no
+		// return_url to the login form instead of returning a blank page.
+		$denial_start = strpos( $body, '$denial_args' );
+
+		$this->assertNotFalse( $denial_start, 'handle_server() must build $denial_args for the ordinary denial branch' );
+
+		$denial_branch = substr( $body, $denial_start );
+
 		$this->assertDoesNotMatchRegularExpression(
 			'/wp_safe_redirect\s*\(\s*wp_login_url\s*\(/s',
-			$body,
+			$denial_branch,
 			'handle_server() must NOT redirect anonymous visitors to wp_login_url() — that would break free-checkout and other intentionally-anonymous broker pages. Use the sso_verify=invalid denial signal instead.'
 		);
 
@@ -1261,28 +1826,29 @@ class SSO_Test extends \WP_UnitTestCase {
 	 * Verify that all JSONP branches set the
 	 * Content-Type: application/javascript header.
 	 *
-	 * There are five JSONP response paths:
+	 * There are six JSONP response paths:
 	 * 1. handle_server JSONP success/error response
-	 * 2. handle_broker JSONP error for unattached broker
-	 * 3. handle_broker JSONP "nothing to see here" for attached broker
-	 * 4. handle_main_site_logged_in_user JSONP success response
-	 * 5. send_sso_logout_response background logout response
+	 * 2. handle_broker JSONP denial for crawlers
+	 * 3. handle_broker JSONP error for unattached broker
+	 * 4. handle_broker JSONP "nothing to see here" for attached broker
+	 * 5. handle_main_site_logged_in_user JSONP success response
+	 * 6. send_sso_logout_response background logout response
 	 */
 	public function test_handle_broker_source_sets_javascript_content_type_for_jsonp(): void {
 		$source = file_get_contents(
 			dirname(__DIR__, 3) . '/inc/sso/class-sso.php'
 		);
 
-		// There should be five JSONP blocks with the header.
+		// There should be six JSONP blocks with the header.
 		$count = preg_match_all(
 			"/header\(\s*'Content-Type:\s*application\/javascript;\s*charset=utf-8'\s*\)/",
 			$source
 		);
 
 		$this->assertSame(
-			5,
+			6,
 			$count,
-			'All five JSONP response paths must set the Content-Type header'
+			'All six JSONP response paths must set the Content-Type header'
 		);
 	}
 
@@ -1339,5 +1905,150 @@ class SSO_Test extends \WP_UnitTestCase {
 		$origins = $sso->add_additional_origins(['https://existing.com']);
 
 		$this->assertContains('https://existing.com', $origins);
+	}
+
+	// ------------------------------------------------------------------
+	// Non-members on network subdomain sites.
+	// ------------------------------------------------------------------
+
+	/**
+	 * Create a customer site on a network subdomain and allow redirects to it.
+	 *
+	 * @return array{0: int, 1: string} Blog ID and host.
+	 */
+	private function create_subdomain_site(string $label): array {
+		global $current_site;
+
+		$host    = $label . '.' . $current_site->domain;
+		$blog_id = self::factory()->blog->create(
+			[
+				'domain' => $host,
+				'path'   => '/',
+			]
+		);
+
+		add_filter(
+			'allowed_redirect_hosts',
+			static function ($hosts) use ($host) {
+				$hosts[] = $host;
+				return $hosts;
+			}
+		);
+
+		return [$blog_id, $host];
+	}
+
+	/**
+	 * Run the SSO server for a logged-in user, with a broker on a customer site.
+	 *
+	 * @return array{0: string, 1: int} Redirect URL and status.
+	 */
+	private function run_server_for_broker_on(string $host): array {
+		global $current_site;
+
+		$return_url = 'https://' . $host . '/sso?return_url=' . rawurlencode('https://' . $host . '/');
+
+		return $this->run_as_request(
+			$current_site->domain,
+			'/sso-grant?return_url=' . rawurlencode($return_url),
+			['return_url' => $return_url],
+			static function (SSO $sso) {
+				$sso->handle_server('redirect');
+			}
+		);
+	}
+
+	/**
+	 * A logged-in user who does not belong to a customer's site is denied like
+	 * an anonymous visitor, not signed in to it.
+	 *
+	 * A signed-in non-member used to get a session on the other customer's
+	 * subdomain site. A site gated on membership (a private preview) sent them
+	 * straight back to the SSO broker, which signed them in again: too many
+	 * redirects. The denial sets the denial cookie on the site, which ends it.
+	 */
+	public function test_server_denies_logged_in_non_member_on_network_subdomain_site(): void {
+		[$own_blog_id]  = $this->create_subdomain_site('own-site');
+		[, $other_host] = $this->create_subdomain_site('other-site');
+
+		$user_id = self::factory()->user->create();
+		add_user_to_blog($own_blog_id, $user_id, 'administrator');
+		wp_set_current_user($user_id);
+
+		[$redirect_url, $status] = $this->run_server_for_broker_on($other_host);
+
+		$this->assertSame(303, $status);
+		$this->assertSame($other_host, wp_parse_url($redirect_url, PHP_URL_HOST));
+		$this->assertStringContainsString('sso_verify=invalid', $redirect_url);
+		$this->assertStringNotContainsString('wu_sso_token=', $redirect_url);
+	}
+
+	/**
+	 * Members of the site, and network admins, are still signed in to it.
+	 */
+	public function test_server_signs_members_and_network_admins_in_to_network_subdomain_site(): void {
+		[$blog_id, $host] = $this->create_subdomain_site('member-site');
+
+		$member_id = self::factory()->user->create();
+		add_user_to_blog($blog_id, $member_id, 'subscriber');
+
+		$admin_id = self::factory()->user->create();
+		grant_super_admin($admin_id);
+
+		try {
+			foreach ([$member_id, $admin_id] as $user_id) {
+				wp_set_current_user($user_id);
+
+				[$redirect_url] = $this->run_server_for_broker_on($host);
+
+				$this->assertStringContainsString('wu_sso_token=', $redirect_url, "User {$user_id} should get a token.");
+				$this->assertStringNotContainsString('sso_verify=invalid', $redirect_url);
+			}
+		} finally {
+			revoke_super_admin($admin_id);
+		}
+	}
+
+	/**
+	 * A token minted before the policy applied cannot sign a non-member in
+	 * on a network subdomain site either.
+	 */
+	public function test_token_redemption_rejects_non_member_on_network_subdomain_site(): void {
+		[, $host] = $this->create_subdomain_site('redeem-site');
+
+		$user_id = self::factory()->user->create();
+		$sso     = SSO::get_instance();
+
+		$generate = new \ReflectionMethod($sso, 'generate_sso_token');
+		$generate->setAccessible(true);
+
+		$validate = new \ReflectionMethod($sso, 'validate_sso_token');
+		$validate->setAccessible(true);
+
+		$home_url = static function () use ($host) {
+			return 'https://' . $host;
+		};
+
+		add_filter('home_url', $home_url);
+
+		try {
+			$result = $validate->invoke($sso, $generate->invoke($sso, $user_id, 'https://' . $host . '/'));
+		} finally {
+			remove_filter('home_url', $home_url);
+		}
+
+		$this->assertWPError($result);
+		$this->assertSame('user_not_allowed', $result->get_error_code());
+	}
+
+	/**
+	 * The main site is the account hub: every user may be signed in to it.
+	 */
+	public function test_cookie_less_token_still_allowed_for_any_user_on_main_site_host(): void {
+		global $current_site;
+
+		$user_id = self::factory()->user->create();
+
+		$this->assertTrue(SSO::get_instance()->can_use_cookie_less_sso_token($user_id, $current_site->domain));
 	}
 }

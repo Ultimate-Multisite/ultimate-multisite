@@ -438,8 +438,8 @@ class Stripe_Gateway_Process_Checkout_Test extends \WP_UnitTestCase {
 			// $this->assertEquals($product->get_id(), $scheduled_swap->order->get_plan_id());
 			$this->assertNotEmpty($membership->get_gateway_subscription_id());
 		} elseif ('upgrade' === $type || 'addon' === $type) {
-			// For upgrades and addons, verify immediate swap
-			$this->assertEquals($product->get_id(), $membership->get_plan_id());
+			// For upgrades and addons, the swap is applied once payment succeeds (GH#2186).
+			$this->assertEquals($second_product->get_id(), $membership->get_plan_id());
 			$this->assertEquals($expected_status, $membership->get_status());
 			$this->assertGreaterThan(new \DateTime('+20 days'), new \DateTime($membership->get_date_expiration()));
 		}

@@ -830,6 +830,9 @@ class Stripe_Gateway_Test extends \WP_UnitTestCase {
 		$this->assertIsArray($result, 'run_preflight() must return an array for upgrade cart type');
 		$this->assertArrayHasKey('stripe_client_secret', $result);
 
+		// The plan must not change before payment is confirmed (GH#2186).
+		$this->assertEquals($product1->get_id(), wu_get_membership($membership->get_id())->get_plan_id());
+
 		// Cleanup.
 		$payment->delete();
 		$membership->delete();

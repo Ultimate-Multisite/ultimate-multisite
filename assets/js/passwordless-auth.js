@@ -198,6 +198,11 @@
 		container.wuPasswordlessState = state;
 		container.dataset.wuPasswordlessReady = '1';
 
+		if (container.dataset.success === 'stay' && ! supportsWebAuthn()) {
+			container.hidden = true; // Enrollment-only prompt: nothing to offer without WebAuthn.
+			return;
+		}
+
 		const status = container.querySelector('.wu-passwordless-status');
 		const emailInput = container.querySelector('.wu-passwordless-email');
 		const codeInput = container.querySelector('.wu-passwordless-code');
@@ -206,8 +211,15 @@
 		const emailCodeButton = container.querySelector('.wu-passwordless-email-code');
 		const verifyCodeButton = container.querySelector('.wu-passwordless-verify-code');
 		const resendButton = container.querySelector('.wu-passwordless-resend');
+		const changeEmailButton = container.querySelector('.wu-passwordless-change-email');
+		const otpIntro = container.querySelector('.wu-passwordless-otp-intro');
 		const createPasskeyButton = container.querySelector('.wu-passwordless-create-passkey');
 		const skipPasskeyButton = container.querySelector('.wu-passwordless-skip-passkey');
+		const discoverableButton = container.querySelector('.wu-passwordless-discoverable');
+
+		if (discoverableButton && supportsWebAuthn()) {
+			discoverableButton.hidden = false;
+		}
 
 		function getIdentifier() {
 
@@ -237,8 +249,17 @@
 
 			if (! message) {
 				status.classList.add('wu-hidden');
+				status.hidden = true;
+				status.removeAttribute('data-state');
 				return;
 			}
+
+			status.hidden = false;
+			status.setAttribute('data-state', type || 'info');
+
+			// Errors interrupt the screen reader; everything else is announced politely.
+			status.setAttribute('role', type === 'error' ? 'alert' : 'status');
+			status.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
 
 			if (type === 'error') {
 				status.classList.add('wu-bg-red-100', 'wu-text-red-800');
@@ -294,6 +315,22 @@
 				return;
 			}
 
+			if (container.dataset.success === 'stay') {
+				// Post-checkout enrollment: the customer is already signed in; never navigate away.
+				container.querySelectorAll('[data-wu-step]').forEach(function (element) {
+					element.hidden = true;
+					element.classList.add('wu-hidden');
+				});
+
+				if (data.passkey_created) {
+					showStatus(i18n.passkey_saved || 'Passkey saved. You can use it the next time you sign in.', 'success');
+				} else {
+					container.hidden = true;
+				}
+
+				return;
+			}
+
 			showStatus(i18n.redirecting || 'Login successful. Redirecting...', 'success');
 
 			if (container.dataset.success === 'reload') {
@@ -305,7 +342,21 @@
 			window.location.assign(data.redirect_url || state.redirectUrl || window.location.href);
 		}
 
-		function start(forceOtp) {
+		function updateOtpIntro() {
+
+			if (! otpIntro) {
+				return;
+			}
+
+			// textContent keeps the visitor-supplied address inert.
+			if (emailInput && state.identifier && i18n.otp_intro) {
+				otpIntro.textContent = i18n.otp_intro.replace('%s', state.identifier);
+			} else if (i18n.otp_intro_generic) {
+				otpIntro.textContent = i18n.otp_intro_generic;
+			}
+		}
+
+		function start(forceOtp, isResend) {
 
 			state.identifier = getIdentifier();
 
@@ -314,7 +365,9 @@
 				return;
 			}
 
-			setBusy(startButton, true, i18n.sending_code || 'Sending login code...');
+			const busyButton = isResend && resendButton ? resendButton : startButton;
+
+			setBusy(busyButton, true, i18n.sending_code || 'Sending login code...');
 			showStatus(forceOtp ? (i18n.sending_code || 'Sending login code...') : '', 'info');
 
 			request('wu_passwordless_start', {
@@ -325,7 +378,7 @@
 				force_otp: forceOtp ? 1 : 0,
 			}).then(function (data) {
 
-				setBusy(startButton, false);
+				setBusy(busyButton, false);
 
 				if (data.mode === 'passkey') {
 					state.authOptions = data.options;
@@ -336,12 +389,17 @@
 				}
 
 				state.token = data.token || '';
+				if (codeInput) {
+					codeInput.value = '';
+				}
+
+				updateOtpIntro();
 				showStep('otp');
-				showStatus(data.message || '', 'info');
+				showStatus(isResend && i18n.code_resent ? i18n.code_resent : (data.message || ''), 'info');
 
 			}).catch(function (error) {
 
-				setBusy(startButton, false);
+				setBusy(busyButton, false);
 				showStatus(getErrorMessage(error), 'error');
 
 			});
@@ -385,6 +443,45 @@
 
 		}
 
+		// Usernameless sign-in: the browser offers this site's passkeys; no email is sent or revealed.
+		function useDiscoverablePasskey() {
+
+			if (! supportsWebAuthn()) {
+				showStatus(i18n.passkey_unavailable || 'Passkeys are not available in this browser.', 'error');
+				return;
+			}
+
+			setBusy(discoverableButton, true, i18n.passkey_starting || 'Follow your browser prompt...');
+			showStatus('', 'info');
+
+			request('wu_passwordless_passkey_options', {}).then(function (data) {
+
+				return window.navigator.credentials.get(prepareRequestOptions(data.options || data));
+
+			}).then(function (credential) {
+
+				return request('wu_passwordless_verify_passkey', {
+					credential: JSON.stringify(serializeCredential(credential)),
+					redirect_to: state.redirectUrl,
+					redirect_type: container.dataset.redirectType || 'default',
+				});
+
+			}).then(function (data) {
+
+				setBusy(discoverableButton, false);
+				finish(data);
+
+			}).catch(function (error) {
+
+				setBusy(discoverableButton, false);
+				showStatus(error && error.name === 'NotAllowedError'
+					? (i18n.passkey_no_match || 'No passkey was used. Try again, or continue with your email address.')
+					: getErrorMessage(error), 'error');
+
+			});
+
+		}
+
 		function verifyCode() {
 
 			const code = codeInput ? codeInput.value.trim() : '';
@@ -410,6 +507,12 @@
 
 				setBusy(verifyCodeButton, false);
 				showStatus(getErrorMessage(error), 'error');
+
+				// Select the wrong code so the next attempt replaces it.
+				if (codeInput) {
+					codeInput.focus();
+					codeInput.select();
+				}
 
 			});
 
@@ -440,7 +543,7 @@
 
 				setBusy(createPasskeyButton, false);
 				showStatus(i18n.passkey_created || 'Passkey created. Redirecting...', 'success');
-				finish({ redirect_url: state.redirectUrl });
+				finish({ redirect_url: state.redirectUrl, passkey_created: true });
 
 			}).catch(function (error) {
 
@@ -464,6 +567,8 @@
 
 		bindOnce(passkeyButton, 'click', 'wuPasswordlessClick', usePasskey);
 
+		bindOnce(discoverableButton, 'click', 'wuPasswordlessClick', useDiscoverablePasskey);
+
 		bindOnce(emailCodeButton, 'click', 'wuPasswordlessClick', function () {
 			start(true);
 		});
@@ -478,7 +583,24 @@
 		});
 
 		bindOnce(resendButton, 'click', 'wuPasswordlessClick', function () {
-			start(true);
+			start(true, true);
+		});
+
+		bindOnce(changeEmailButton, 'click', 'wuPasswordlessClick', function () {
+
+			state.token = '';
+
+			if (codeInput) {
+				codeInput.value = '';
+			}
+
+			showStatus('');
+			showStep('email');
+
+			if (emailInput) {
+				emailInput.focus();
+				emailInput.select();
+			}
 		});
 
 		bindOnce(createPasskeyButton, 'click', 'wuPasswordlessClick', createPasskey);

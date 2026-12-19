@@ -79,12 +79,19 @@ jobs:
           mkdir -p artifact-temp
           unzip -q "$ARCHIVE_PATH" -d artifact-temp
 
-          # The extracted folder should contain the plugin
-          PLUGIN_DIR=$(ls -d artifact-temp/ultimate-multisite* | head -1)
+          # The zip must keep the ultimate-multisite/ top-level folder. Uploading the
+          # plugin folder itself puts its files at the zip root, so WordPress installs
+          # it into a folder named after the downloaded file (e.g. ultimate-multisite-1);
+          # sunrise.php still loads plugins/ultimate-multisite, and the two copies
+          # fatal with redeclared functions. Upload the parent folder instead.
+          if [ ! -f artifact-temp/ultimate-multisite/ultimate-multisite.php ]; then
+            echo "::error::Built zip has no ultimate-multisite/ top-level folder"
+            exit 1
+          fi
 
-          echo "path=$PLUGIN_DIR" >> $GITHUB_OUTPUT
+          echo "path=artifact-temp" >> $GITHUB_OUTPUT
           echo "name=$ARCHIVE_NAME" >> $GITHUB_OUTPUT
-          echo "Prepared artifact: $PLUGIN_DIR as $ARCHIVE_NAME"
+          echo "Prepared artifact: artifact-temp/ultimate-multisite as $ARCHIVE_NAME"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7

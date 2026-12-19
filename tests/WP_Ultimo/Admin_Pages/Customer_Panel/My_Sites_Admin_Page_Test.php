@@ -333,6 +333,89 @@ class My_Sites_Admin_Page_Test extends WP_UnitTestCase {
 		$this->assertTrue(true);
 	}
 
+	/**
+	 * Runs change_my_sites_link() against a real admin bar and returns the resulting href.
+	 *
+	 * @return string
+	 */
+	private function get_my_sites_href_after_change(): string {
+
+		require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+
+		$wp_admin_bar = new \WP_Admin_Bar();
+
+		$wp_admin_bar->add_node(
+			[
+				'id'    => 'my-sites',
+				'title' => 'My Sites',
+				'href'  => admin_url('my-sites.php'),
+			]
+		);
+
+		$this->page->change_my_sites_link($wp_admin_bar);
+
+		return (string) $wp_admin_bar->get_node('my-sites')->href;
+	}
+
+	/**
+	 * A customer administrator of a customer-owned site gets the UM My Sites page (GH#2215).
+	 */
+	public function test_change_my_sites_link_customer_admin_gets_um_page(): void {
+
+		$this->assertTrue(current_user_can('wu_manage_membership'));
+		$this->assertStringContainsString('admin.php?page=sites', $this->get_my_sites_href_after_change());
+	}
+
+	/**
+	 * A site editor keeps core's my-sites.php link (GH#2215).
+	 */
+	public function test_change_my_sites_link_editor_keeps_core_link(): void {
+
+		$editor_id = self::factory()->user->create();
+		add_user_to_blog(get_current_blog_id(), $editor_id, 'editor');
+		wp_set_current_user($editor_id);
+
+		$this->assertFalse(current_user_can('wu_manage_membership'));
+		$this->assertSame(admin_url('my-sites.php'), $this->get_my_sites_href_after_change());
+	}
+
+	/**
+	 * An administrator without a customer record keeps core's my-sites.php link (GH#2215).
+	 */
+	public function test_change_my_sites_link_admin_without_customer_keeps_core_link(): void {
+
+		$admin_id = self::factory()->user->create();
+		add_user_to_blog(get_current_blog_id(), $admin_id, 'administrator');
+		wp_set_current_user($admin_id);
+
+		$this->assertFalse(current_user_can('wu_manage_membership'));
+		$this->assertSame(admin_url('my-sites.php'), $this->get_my_sites_href_after_change());
+	}
+
+	/**
+	 * Core's Dashboard → My Sites submenu stays for users who cannot open the UM page.
+	 */
+	public function test_unset_default_my_sites_menu_keeps_core_entry_without_capability(): void {
+
+		global $submenu;
+
+		$editor_id = self::factory()->user->create();
+		add_user_to_blog(get_current_blog_id(), $editor_id, 'editor');
+		wp_set_current_user($editor_id);
+
+		$submenu['index.php'][5] = ['My Sites', 'read', 'my-sites.php']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		$this->page->unset_default_my_sites_menu();
+
+		$this->assertArrayHasKey(5, $submenu['index.php']);
+
+		wp_set_current_user($this->customer->get_user_id());
+
+		$this->page->unset_default_my_sites_menu();
+
+		$this->assertArrayNotHasKey(5, $submenu['index.php']);
+	}
+
 	// -------------------------------------------------------------------------
 	// force_screen_options()
 	// -------------------------------------------------------------------------

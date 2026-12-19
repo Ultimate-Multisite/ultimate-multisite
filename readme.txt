@@ -4,8 +4,8 @@ Donate link: https://github.com/sponsors/superdav42/
 Tags: multisite, domain mapping, wordpress multisite, multisite saas, waas
 Requires at least: 5.3
 Requires PHP: 8.2
-Tested up to: 7.1
-Stable tag: 2.18.0
+Tested up to: 7.2
+Stable tag: 2.21.0
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -251,6 +251,75 @@ Data collected includes:
 No personal data, domains, IP addresses, or payment information are collected.
 
 == Changelog ==
+
+= n.e.x.t =
+Version [n.e.x.t] - Released on 2026-XX-XX
+- Improved: Paused dashboards (Block Backend Access) explain why: site owners get a message with a Renew button that preselects their previous plan; other site users are pointed to the site owner.
+- New: Choose where site owners go when their dashboard is paused (the Account page or a page on the main site) and customize the message with placeholders.
+- New: Blocked Site block and [wu_blocked_site] shortcode for the Site Blocked and Dashboard Blocked pages, with a renew link for the site owner and a login link for visitors.
+- Improved: Expired and cancelled memberships show Renew and Resubscribe actions on the Account page; Cancel Membership stays while a gateway subscription can still charge.
+- Fix: A logged-in customer opening another customer's network subdomain site is no longer signed in to it by single sign-on, which looped on sites that only admit their own members (private previews). Network admins and the site's members are unaffected; the wu_sso_allow_cookie_less_token filter can restore the old behaviour.
+
+= 2.21.0 =
+Version [2.21.0] - Released on 2026-12-08
+- New: Network admins can optionally enforce plan post-type and media limits for WordPress REST API requests.
+- New: Expired and suspended memberships now restrict wp-admin, AJAX and REST access, and the Block Sites on Downgrade and Move Posts on Downgrade settings take effect.
+- New: The wu_duplicate_copy_users_args filter controls which users are copied when a site is cloned.
+- Fix: Stripe subscription renewals are recorded again: each paid renewal invoice creates a renewal payment in the invoice currency, extends the membership expiration and increments its billing count, instead of being accepted by the webhook and ignored.
+- Fix: Stripe plan changes are applied only after the payment succeeds.
+- Fix: PayPal REST webhooks pass signature verification again.
+- Fix: Webhook errors return a generic message instead of file paths or stack traces, unless debugging output is enabled.
+- Fix: Inactive webhooks are no longer sent when events fire.
+- Fix: Magic links follow the same mapped-domain sign-in token rules as single sign-on, so network admins get no token for customer-mapped domains.
+- Fix: Single sign-on no longer loops on a main site with a mapped domain, and first visits to pages with non-Latin slugs no longer end on a 404.
+- Fix: Super admins stay logged out of a main site with a mapped domain when Admin redirect is set to Force Redirect to Network Domain.
+- Fix: Checkout validates the chosen site domain against the allowed domains, checks the selected domain when looking for a taken site name, and starts fresh when a stale signup session belongs to a different checkout form.
+- Fix: Adding a new site re-checks the membership's site limit before creating it.
+- Fix: Template selection asks customers to choose a template before leaving the template step, when there is a template they can choose.
+- Fix: Sites created from a template keep the submitted site title.
+- Fix: Cloned sites no longer inherit the template's WooCommerce "Coming soon" share key, and clones retry table creation when two run at once.
+- Fix: The Allow Template Switching setting is enforced on the server.
+- Fix: Saving a membership no longer stores unchanged limits as overrides, and plan changes clear old overrides.
+- Fix: Cloudflare DNS records are added for subdomain sites on networks whose main site uses www.
+- Fix: Cross-site links use each site's primary mapped domain, and image srcset URLs are not rewritten for a different site.
+- Fix: Customers with more than 100 sites see all of them in the account summary and My Sites.
+- Fix: My Sites, Limits and Current Membership columns no longer collapse to one column, and long emails wrap on the thank-you page.
+- Fix: The Account Summary site selector stays on its own page.
+- Fix: An invalid password reset link no longer loops when the custom login page is missing.
+- Fix: Composer installs resolve release tags correctly.
+- Improved: The network admin is usable on mobile devices.
+
+= 2.20.0 =
+Version [2.20.0] - Released on 2026-11-21
+- New: Domain mapping instructions cover root and www records, conflicting records, Cloudflare, and DNS and SSL propagation, and a new Recommended DNS Target setting with a %DNS_TARGET% placeholder sets the hostname customers point their domains to.
+- Fix: Billing address and edit site forms in the customer account check that the customer owns the record before showing its details.
+- Fix: Stale or mistyped cancel, resubscribe, and delete site links show a message instead of a critical error.
+- Fix: Confirming a manual payment reactivates a cancelled or expired membership properly, clearing its cancellation date, and a manually paid upgrade moves the membership to the Manual gateway.
+- Fix: Confirming a manual add-on payment activates the membership without extending the plan's billing period or bill count, and the Activate Membership option only appears when it can take effect.
+- Fix: Change payment method, cancel, and resubscribe links keep the account page's own query string, and the Stripe Billing Portal returns customers to the page they came from.
+- Fix: The Payment Methods shortcode and block no longer cause a fatal error for a membership that has a payment gateway, including Free.
+- Fix: WooCommerce Subscriptions staging mode is reset after a new site finishes initializing instead of before its tables exist.
+- Improved: The front-end account shortcodes and blocks work together on a main-site customer account page, with sign-in, site selection, and recovery states in the account summary, reliable email changes, validated primary site choices, and a Resubscribe link that opens the existing membership's checkout with the previous plan selected.
+- Improved: The My Sites toolbar loads your sites when the menu is opened instead of preparing every site on each request, so the "Optimize the front-end My Sites toolbar" setting is removed.
+- Improved: The email login code step is clearer, and the login page is simpler, with a narrow bordered card and password links after the email field.
+
+= 2.19.0 =
+Version [2.19.0] - Released on 2026-11-19
+- New: Checkout supports passwordless onboarding, and account email links stay on the signup site.
+- New: Customers can sign in with usernameless passkeys, and the passwordless input no longer overflows.
+- Fix: Forwarding headers such as client IP are only trusted when they come from trusted proxies.
+- Fix: Cookie-less SSO tokens are no longer exposed on customer-controlled domains to network admins and non-members.
+- Fix: Final checkout submission requires a plan and every step's required fields.
+- Fix: A main site served from a mapped domain no longer shows a blank SSO verification page, and crawlers skip passive SSO round trips.
+- Fix: Invoice PDFs no longer pile up on later emails, avoiding the 10 MB limit on Amazon SES.
+- Fix: Deferred payment receipts are now sent, and broadcast emails are queued individually.
+- Fix: Template cloning only fails on errors that break the site, and saving a site no longer re-clones failed templates over existing content.
+- Fix: Site duplication skips generated database columns when copying and replacing rows.
+- Fix: Cloudflare Custom Hostnames honour the automatic www subdomain setting, and the Cloudflare explainer is corrected.
+- Fix: The Cloudways integration uses API v2 access tokens.
+- Fix: The plan editor shows the stored customer role instead of the resolved default.
+- Fix: The Current Membership block's coupon strings are translatable.
+- Improved: The registration page is resolved once per request, and the Gutenberg support script loads only on block editor screens.
 
 = 2.18.0 =
 Version [2.18.0] - Released on 2026-10-27

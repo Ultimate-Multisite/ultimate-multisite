@@ -379,6 +379,21 @@ class Site_Actions_Element extends Base_Element {
 
 		$actions = [];
 
+		if (wu_membership_can_be_renewed($this->membership)) {
+			$actions['resubscribe_membership'] = [
+				'label'        => __('Resubscribe', 'ultimate-multisite'),
+				'icon_classes' => 'dashicons-wu-refresh wu-align-middle',
+				'classes'      => 'wubox wu-text-green-600',
+				'href'         => wu_get_form_url(
+					'resubscribe_membership',
+					[
+						'membership'   => $this->membership->get_hash(),
+						'redirect_url' => $this->get_encoded_current_url(),
+					]
+				),
+			];
+		}
+
 		$all_blogs = get_blogs_of_user(get_current_user_id());
 
 		$is_template_switching_enabled = wu_get_setting('allow_template_switching', true);
@@ -444,7 +459,7 @@ class Site_Actions_Element extends Base_Element {
 						'change_payment_method',
 						[
 							'membership'   => $this->membership->get_hash(),
-							'redirect_url' => wu_get_current_url(),
+							'redirect_url' => $this->get_encoded_current_url(),
 						]
 					),
 				];
@@ -452,6 +467,21 @@ class Site_Actions_Element extends Base_Element {
 		}
 
 		return apply_filters('wu_element_get_site_actions', $actions, $atts, $this->site, $this->membership);
+	}
+
+	/**
+	 * Returns the current page URL, encoded to travel inside a form link.
+	 *
+	 * Form links are built with add_query_arg(), which does not encode values.
+	 * A page with its own query string would otherwise leak that string into
+	 * the form link and lose everything after the first "&" on the way back.
+	 *
+	 * @since 2.20.0
+	 * @return string
+	 */
+	private function get_encoded_current_url(): string {
+
+		return rawurlencode(wu_get_current_url());
 	}
 
 	/**
@@ -476,7 +506,7 @@ class Site_Actions_Element extends Base_Element {
 							'delete_site',
 							[
 								'site'         => $this->site->get_hash(),
-								'redirect_url' => ! $atts['redirect_after_delete'] ? false : get_page_link($atts['redirect_after_delete']),
+								'redirect_url' => $atts['redirect_after_delete'] ? get_page_link($atts['redirect_after_delete']) : (is_admin() ? user_admin_url() : get_permalink()),
 							]
 						),
 					],
@@ -485,7 +515,18 @@ class Site_Actions_Element extends Base_Element {
 			);
 		}
 
-		if ($this->membership && $this->membership->is_recurring() && $this->membership->get_status() !== Membership_Status::CANCELLED) {
+		/*
+		 * A lapsed membership without a gateway subscription has nothing left to
+		 * cancel; its customer is offered to resubscribe instead. An expired
+		 * membership can still have a live subscription (for example Stripe
+		 * `past_due`, which keeps retrying payment), so cancellation stays
+		 * available while a subscription exists. Cancelled memberships never
+		 * show it.
+		 */
+		$has_gateway_subscription = $this->membership && '' !== (string) $this->membership->get_gateway_subscription_id();
+
+		if ($this->membership && $this->membership->is_recurring() && Membership_Status::CANCELLED !== $this->membership->get_status()
+			&& (! wu_membership_can_be_renewed($this->membership) || $has_gateway_subscription)) {
 			$actions = array_merge(
 				[
 					'cancel_membership' => [
@@ -496,27 +537,7 @@ class Site_Actions_Element extends Base_Element {
 							'cancel_membership',
 							[
 								'membership'   => $this->membership->get_hash(),
-								'redirect_url' => wu_get_current_url(),
-							]
-						),
-					],
-				],
-				$actions
-			);
-		}
-
-		if ($this->membership && $this->membership->get_status() === Membership_Status::CANCELLED) {
-			$actions = array_merge(
-				[
-					'resubscribe_membership' => [
-						'label'        => __('Resubscribe', 'ultimate-multisite'),
-						'icon_classes' => 'dashicons-wu-refresh wu-align-middle',
-						'classes'      => 'wubox wu-text-green-600',
-						'href'         => wu_get_form_url(
-							'resubscribe_membership',
-							[
-								'membership'   => $this->membership->get_hash(),
-								'redirect_url' => wu_get_current_url(),
+								'redirect_url' => $this->get_encoded_current_url(),
 							]
 						),
 					],
@@ -546,7 +567,8 @@ class Site_Actions_Element extends Base_Element {
 
 		$customer = wu_get_current_customer();
 
-		if ( ! $customer || $customer->get_id() !== $site->get_customer_id()) {
+		// A missing site has no owner to compare against.
+		if ( ! $error && (! $customer || $customer->get_id() !== $site->get_customer_id())) {
 			$error = __('You are not allowed to do this.', 'ultimate-multisite');
 		}
 
@@ -917,13 +939,7 @@ class Site_Actions_Element extends Base_Element {
 			wp_send_json_error($user_id);
 		}
 
-		// Update customer email if exists.
-		$customer = wu_get_current_customer();
-
-		if ($customer) {
-			$customer->set_email_address($new_email);
-			$customer->save();
-		}
+		// Customer::get_email_address() reads the linked WordPress user's email.
 
 		$referer = isset($_SERVER['HTTP_REFERER']) ? sanitize_url(wp_unslash($_SERVER['HTTP_REFERER'])) : '';
 
@@ -1005,6 +1021,12 @@ class Site_Actions_Element extends Base_Element {
 	public function handle_change_default_site(): void {
 
 		$new_primary_site = wu_request('new_primary_site');
+
+		if ( ! is_scalar($new_primary_site) || ! ctype_digit((string) $new_primary_site) || ! isset(get_blogs_of_user(get_current_user_id())[ (int) $new_primary_site ])) {
+			wp_send_json_error(new \WP_Error('invalid-site', __('Please select a site from your account.', 'ultimate-multisite')));
+
+			return;
+		}
 
 		if ($new_primary_site) {
 			update_user_meta(get_current_user_id(), 'primary_blog', $new_primary_site);
@@ -1156,7 +1178,8 @@ class Site_Actions_Element extends Base_Element {
 
 		$customer = wu_get_current_customer();
 
-		if ( ! is_super_admin() && (! $customer || $customer->get_id() !== $membership->get_customer_id())) {
+		// A missing membership has no owner to compare against.
+		if ( ! $error && ! is_super_admin() && (! $customer || $customer->get_id() !== $membership->get_customer_id())) {
 			$error = __('You are not allowed to do this.', 'ultimate-multisite');
 		}
 
@@ -1317,7 +1340,21 @@ class Site_Actions_Element extends Base_Element {
 			'other'            => wu_request('cancellation_explanation'),
 		];
 
-		$reason = wu_get_isset($cancellation_options, wu_request('cancellation_reason'), '');
+		if (__('CANCEL', 'ultimate-multisite') !== wu_request('confirm')) {
+			wp_send_json_error(new \WP_Error('not-confirmed', __('Please type CANCEL to confirm the membership cancellation.', 'ultimate-multisite')));
+
+			return;
+		}
+
+		$reason_key = wu_request('cancellation_reason', '');
+
+		if ( ! is_string($reason_key) || ! array_key_exists($reason_key, $cancellation_options)) {
+			wp_send_json_error(new \WP_Error('invalid-reason', __('Please select a cancellation reason.', 'ultimate-multisite')));
+
+			return;
+		}
+
+		$reason = $cancellation_options[ $reason_key ];
 		try {
 			/*
 			 * Cancel the subscription on the payment gateway before
@@ -1383,7 +1420,8 @@ class Site_Actions_Element extends Base_Element {
 
 		$customer = wu_get_current_customer();
 
-		if ( ! is_super_admin() && (! $customer || $customer->get_id() !== $membership->get_customer_id())) {
+		// A missing membership has no owner to compare against.
+		if ( ! $error && ! is_super_admin() && (! $customer || $customer->get_id() !== $membership->get_customer_id())) {
 			$error = __('You are not allowed to do this.', 'ultimate-multisite');
 		}
 
@@ -1493,14 +1531,21 @@ class Site_Actions_Element extends Base_Element {
 		}
 
 		/*
-		 * Build the checkout URL pre-filled with the customer's previous plan.
-		 * The products[] query parameter pre-selects the plan on the checkout form.
+		 * Reuse the existing membership, rather than starting a new site signup.
+		 * Reactivation carts restore the original products themselves. Passing
+		 * product slugs in GET conflicts with the form's product IDs in POST.
 		 */
-		$checkout_url = wu_get_registration_url();
+		$checkout_url = wu_get_membership_update_url($membership);
+
+		// Preselect the required product field without conflicting GET products.
+		$session            = wu_get_session('signup');
+		$signup             = (array) $session->get('signup');
+		$signup['products'] = [$plan->get_id()];
+		$session->set('signup', $signup);
+		$session->commit();
 
 		$checkout_url = add_query_arg(
 			[
-				'products[]'     => $plan->get_slug(),
 				'wu_resubscribe' => $membership->get_hash(),
 			],
 			$checkout_url

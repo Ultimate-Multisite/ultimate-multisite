@@ -690,17 +690,22 @@ class Product_Edit_Admin_Page extends Edit_Admin_Page {
 	/**
 	 * Returns the product type options with short usage descriptions.
 	 *
+	 * Includes product types registered by add-ons through the
+	 * `wu_product_type_to_array` filter (e.g. Domain Seller's domain type).
+	 *
 	 * @since 2.13.2
 	 * @return array
 	 */
 	protected function get_product_type_options() {
 
-		return [
-			Product_Type::PLAN    => __('Plan — Subscription tier that creates and manages customer sites.', 'ultimate-multisite'),
-			Product_Type::PACKAGE => __('Package — Add-on sold with plans to unlock extra features or resources.', 'ultimate-multisite'),
-			Product_Type::SERVICE => __('Service — Work or support customers can buy without creating a site.', 'ultimate-multisite'),
-			Product_Type::DEMO    => __('Demo — Temporary trial site for prospects to test before buying.', 'ultimate-multisite'),
-		];
+		$options = Product_Type::to_array();
+
+		$options[ Product_Type::PLAN ]    = __('Plan — Subscription tier that creates and manages customer sites.', 'ultimate-multisite');
+		$options[ Product_Type::PACKAGE ] = __('Package — Add-on sold with plans to unlock extra features or resources.', 'ultimate-multisite');
+		$options[ Product_Type::SERVICE ] = __('Service — Work or support customers can buy without creating a site.', 'ultimate-multisite');
+		$options[ Product_Type::DEMO ]    = __('Demo — Temporary trial site for prospects to test before buying.', 'ultimate-multisite');
+
+		return $options;
 	}
 
 	/**
@@ -754,8 +759,8 @@ class Product_Edit_Admin_Page extends Edit_Admin_Page {
 						'title'             => __('Customer Role', 'ultimate-multisite'),
 						'desc'              => __('Select the role Ultimate Multisite should use when adding the user to their newly created site.', 'ultimate-multisite'),
 						'type'              => 'select',
-						'value'             => $this->get_object()->get_customer_role(),
-						'default'           => 'administrator',
+						'value'             => $this->get_object()->get_limitations(false)->customer_user_role->get_stored_limit(),
+						'default'           => 'default',
 						'options'           => fn() => wu_get_roles_as_options(true),
 						'wrapper_html_attr' => [
 							'v-show'  => 'product_type === "plan"',

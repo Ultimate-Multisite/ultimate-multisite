@@ -544,8 +544,9 @@ class Site_Template_Switching_Image_Test extends WP_UnitTestCase {
 			restore_current_blog();
 			switch_to_blog($this->customer_site_id);
 
-			// Verify image URL points to customer site, not template site
-			$this->assertStringContainsString('<img src=', $content, 'Content should contain image tag');
+			// Verify image URL points to customer site, not template site.
+			// WordPress 7.2+ kses rewrites tags with the HTML API, which may reorder attributes.
+			$this->assertMatchesRegularExpression('/<img\b[^>]*\bsrc=/', $content, 'Content should contain image tag');
 			$this->assertStringContainsString($upload_url, $content, 'Image URL should point to customer site uploads');
 			$this->assertStringNotContainsString($template_upload_url, $content, 'Image URL should not reference template site');
 		}

@@ -980,7 +980,7 @@ class Migrator_Test extends \WP_UnitTestCase {
 
 		add_filter(
 			'wu_installer_test_step_callback',
-			function ($callable) use (&$filter_called) {
+			function ($callable) use (&$filter_called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$filter_called = true;
 				return null;
 			}

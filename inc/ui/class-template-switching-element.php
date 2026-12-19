@@ -368,6 +368,17 @@ class Template_Switching_Element extends Base_Element {
 			return;
 		}
 
+		/*
+		 * The "Allow Template Switching" setting must be enforced here, not only
+		 * where the Site Actions link is rendered. Otherwise a customer who
+		 * calls the handler directly can overwrite their site while switching
+		 * is disabled network-wide.
+		 */
+		if ( ! wu_get_setting('allow_template_switching', true)) {
+			wp_send_json_error(new \WP_Error('template_switching_disabled', __('Template switching is disabled.', 'ultimate-multisite')));
+			return;
+		}
+
 		$template_id = (int) wu_request('template_id', '');
 
 		// false means MODE_DEFAULT (no restriction) — all templates are allowed.
@@ -721,13 +732,13 @@ class Template_Switching_Element extends Base_Element {
 			 * giving Vue a chance to bind it before the `template_id`
 			 * watcher runs. The watcher itself also defends against the
 			 * inverse ordering (see template-switching.js: it bails out
-			 * early when original_template_id <= 0).
+				 * early when original_template_id < 0).
 			 */
 			$checkout_fields['template_id'] = [
 				'type'      => 'hidden',
 				'html_attr' => [
-					'v-init:original_template_id' => $this->site->get_template_id(),
-					'v-init:template_id'          => $this->site->get_template_id(),
+					'v-init:original_template_id' => $current_template_id,
+					'v-init:template_id'          => $current_template_id,
 					'v-model'                     => 'template_id',
 				],
 			];

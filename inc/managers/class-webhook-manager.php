@@ -109,11 +109,13 @@ class Webhook_Manager extends Base_Manager {
 		$webhooks = Webhook::get_all();
 
 		foreach ($webhooks as $webhook) {
-			if ('wu_event_' . $webhook->get_event() === current_filter()) {
-				$blocking = wu_get_setting('webhook_calls_blocking', false);
-
-				$this->send_webhook($webhook, $args, $blocking);
+			if ( ! $webhook->is_active() || 'wu_event_' . $webhook->get_event() !== current_filter()) {
+				continue;
 			}
+
+			$blocking = wu_get_setting('webhook_calls_blocking', false);
+
+			$this->send_webhook($webhook, $args, $blocking);
 		}
 	}
 

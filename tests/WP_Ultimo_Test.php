@@ -349,6 +349,111 @@ class WP_Ultimo_Test extends WP_UnitTestCase {
 		$this->assertTrue($result['wu_manage_membership']);
 	}
 
+	/**
+	 * Creates a customer and a customer_owned UM site owned by it, then switches to that site.
+	 *
+	 * @return array{0: \WP_User, 1: \WP_Ultimo\Models\Customer, 2: int}
+	 */
+	private function create_customer_owned_site(): array {
+
+		$unique  = wp_rand(100000, 999999);
+		$user_id = self::factory()->user->create(
+			[
+				'user_login' => 'owner_' . $unique,
+				'user_email' => 'owner' . $unique . '@example.com',
+			]
+		);
+
+		$customer = wu_create_customer(
+			[
+				'user_id'  => $user_id,
+				'username' => 'owner_' . $unique,
+				'email'    => 'owner' . $unique . '@example.com',
+			]
+		);
+
+		$this->assertNotWPError($customer);
+
+		$blog_id = self::factory()->blog->create();
+
+		$site = wu_create_site(
+			[
+				'blog_id'     => $blog_id,
+				'customer_id' => $customer->get_id(),
+				'type'        => 'customer_owned',
+			]
+		);
+
+		$this->assertNotWPError($site);
+
+		switch_to_blog($blog_id);
+
+		return [new \WP_User($user_id), $customer, $blog_id];
+	}
+
+	/**
+	 * A customer who owns the current site gets the capability without manage_options (GH#2215).
+	 */
+	public function test_grant_customer_capabilities_grants_for_site_owner_without_manage_options(): void {
+
+		[$user] = $this->create_customer_owned_site();
+
+		$allcaps = [
+			'read'       => true,
+			'edit_posts' => true,
+		];
+
+		$result = $this->wu->grant_customer_capabilities($allcaps, ['wu_manage_membership'], [], $user);
+
+		restore_current_blog();
+
+		$this->assertTrue($result['wu_manage_membership'] ?? false);
+	}
+
+	/**
+	 * A customer without manage_options on a site owned by another customer is not granted.
+	 */
+	public function test_grant_customer_capabilities_no_grant_for_customer_on_foreign_site(): void {
+
+		$this->create_customer_owned_site();
+
+		$other_id = self::factory()->user->create(['user_email' => 'other' . wp_rand(100000, 999999) . '@example.com']);
+		$other    = new \WP_User($other_id);
+		$customer = wu_create_customer(
+			[
+				'user_id'  => $other_id,
+				'username' => $other->user_login,
+				'email'    => $other->user_email,
+			]
+		);
+
+		$this->assertNotWPError($customer);
+
+		$result = $this->wu->grant_customer_capabilities(['read' => true], ['wu_manage_membership'], [], $other);
+
+		restore_current_blog();
+
+		$this->assertArrayNotHasKey('wu_manage_membership', $result);
+	}
+
+	/**
+	 * The wu_grant_customer_capabilities filter can deny the default grant.
+	 */
+	public function test_grant_customer_capabilities_filter_can_deny(): void {
+
+		[$user] = $this->create_customer_owned_site();
+
+		add_filter('wu_grant_customer_capabilities', '__return_false');
+
+		$result = $this->wu->grant_customer_capabilities(['read' => true], ['wu_manage_membership'], [], $user);
+
+		remove_filter('wu_grant_customer_capabilities', '__return_false');
+
+		restore_current_blog();
+
+		$this->assertArrayNotHasKey('wu_manage_membership', $result);
+	}
+
 	// -------------------------------------------------------------------------
 	// maybe_add_beta_param_to_update_url()
 	// -------------------------------------------------------------------------

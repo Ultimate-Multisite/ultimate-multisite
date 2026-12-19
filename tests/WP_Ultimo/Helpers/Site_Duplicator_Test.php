@@ -123,6 +123,230 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test the submitted title wins when the persistent options cache is stale.
+	 */
+	public function test_duplication_persists_submitted_title_with_stale_options_cache() {
+		$result               = 0;
+		$prime_then_overwrite = function ($initialization_result) {
+			global $wpdb;
+
+			$this->assertSame('Submitted Site Title', get_option('blogname'));
+
+			// Simulate a late direct table copy after a persistent cache backend has
+			// already cached the submitted title for the destination site.
+			$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->options,
+				['option_value' => 'Template Site'],
+				['option_name' => 'blogname']
+			);
+
+			return $initialization_result;
+		};
+
+		add_filter('wu_initialize_cloned_site', $prime_then_overwrite);
+
+		try {
+			$result = Site_Duplicator::duplicate_site(
+				$this->template_site_id,
+				'Submitted Site Title',
+				[
+					'domain'     => 'stale-title-cache.example.com',
+					'path'       => '/',
+					'copy_files' => false,
+				]
+			);
+
+			$this->assertIsInt($result);
+
+			global $wpdb;
+			$options_table = $wpdb->get_blog_prefix($result) . 'options';
+			$stored_title  = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$options_table} WHERE option_name = %s", 'blogname')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+			$this->assertSame('Submitted Site Title', $stored_title);
+			$this->assertSame('Submitted Site Title', get_blog_option($result, 'blogname'));
+		} finally {
+			remove_filter('wu_initialize_cloned_site', $prime_then_overwrite);
+
+			if (is_int($result) && $result > 0) {
+				wpmu_delete_blog($result, true);
+			}
+		}
+	}
+
+	/**
+	 * Test the submitted title is stored when an option_blogname filter caches the value it saw first.
+	 *
+	 * Polylang translates options through an in-memory cache keyed by blog and language. The
+	 * table copy reads the destination's blogname before overwriting it with the template's, so
+	 * every later update_option() compared against the cached submitted title and skipped the write.
+	 */
+	public function test_duplication_persists_submitted_title_with_caching_option_filter() {
+		$result = 0;
+		$seen   = [];
+		$cache  = function ($value) use (&$seen) {
+			$blog_id = get_current_blog_id();
+
+			if ( ! array_key_exists($blog_id, $seen)) {
+				$seen[ $blog_id ] = $value;
+			}
+
+			return $seen[ $blog_id ];
+		};
+
+		add_filter('option_blogname', $cache);
+
+		try {
+			$result = Site_Duplicator::duplicate_site(
+				$this->template_site_id,
+				'Submitted Site Title',
+				[
+					'domain'     => 'filtered-title.example.com',
+					'path'       => '/',
+					'copy_files' => false,
+				]
+			);
+
+			$this->assertIsInt($result);
+
+			global $wpdb;
+			$options_table = $wpdb->get_blog_prefix($result) . 'options';
+			$stored_title  = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$options_table} WHERE option_name = %s", 'blogname')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+			$this->assertSame('Submitted Site Title', $stored_title);
+		} finally {
+			remove_filter('option_blogname', $cache);
+
+			if (is_int($result) && $result > 0) {
+				wpmu_delete_blog($result, true);
+			}
+		}
+	}
+
+	/**
+	 * Test clones do not inherit the template's WooCommerce share key.
+	 */
+	public function test_duplication_does_not_copy_woocommerce_share_key() {
+		update_blog_option($this->template_site_id, 'woocommerce_share_key', 'template-share-key');
+		update_blog_option($this->template_site_id, 'woocommerce_coming_soon', 'yes');
+
+		$result = Site_Duplicator::duplicate_site(
+			$this->template_site_id,
+			'New Site',
+			[
+				'domain' => 'sharekey.example.com',
+				'path'   => '/',
+				'title'  => 'New Site',
+			]
+		);
+
+		$this->assertIsInt($result);
+
+		// The option is deleted, not emptied, and other template options still copy.
+		$this->assertFalse(get_blog_option($result, 'woocommerce_share_key', false));
+		$this->assertSame('yes', get_blog_option($result, 'woocommerce_coming_soon'));
+		$this->assertSame('template-share-key', get_blog_option($this->template_site_id, 'woocommerce_share_key'));
+
+		wpmu_delete_blog($result, true);
+	}
+
+	/**
+	 * Test the excluded options filter can add options and keep the defaults out of the list.
+	 */
+	public function test_duplication_excluded_options_are_filterable() {
+		update_blog_option($this->template_site_id, 'woocommerce_share_key', 'template-share-key');
+		update_blog_option($this->template_site_id, 'um_test_per_site_token', 'template-token');
+
+		$add_option = function ($options) {
+			$options[] = 'um_test_per_site_token';
+
+			return $options;
+		};
+
+		add_filter('wu_site_clone_excluded_options', $add_option);
+
+		$added = Site_Duplicator::duplicate_site(
+			$this->template_site_id,
+			'New Site',
+			[
+				'domain' => 'filtered.example.com',
+				'path'   => '/',
+				'title'  => 'New Site',
+			]
+		);
+
+		remove_filter('wu_site_clone_excluded_options', $add_option);
+
+		$this->assertIsInt($added);
+		$this->assertFalse(get_blog_option($added, 'um_test_per_site_token', false));
+		$this->assertFalse(get_blog_option($added, 'woocommerce_share_key', false));
+
+		add_filter('wu_site_clone_excluded_options', '__return_empty_array');
+
+		$kept = Site_Duplicator::duplicate_site(
+			$this->template_site_id,
+			'New Site',
+			[
+				'domain' => 'unfiltered.example.com',
+				'path'   => '/',
+				'title'  => 'New Site',
+			]
+		);
+
+		remove_filter('wu_site_clone_excluded_options', '__return_empty_array');
+
+		$this->assertIsInt($kept);
+		$this->assertSame('template-share-key', get_blog_option($kept, 'woocommerce_share_key'));
+
+		wpmu_delete_blog($added, true);
+		wpmu_delete_blog($kept, true);
+	}
+
+	/**
+	 * Test a clone fails when an excluded option exists but cannot be deleted.
+	 */
+	public function test_duplication_fails_when_excluded_option_cannot_be_deleted() {
+		update_blog_option($this->template_site_id, 'woocommerce_share_key', 'template-share-key');
+
+		// An emptied query makes wpdb::query() return false, so the DELETE fails
+		// without an error while the copied option stays in the clone.
+		$block_delete = function ($query) {
+			return (false !== strpos($query, 'DELETE') && false !== strpos($query, 'woocommerce_share_key')) ? '' : $query;
+		};
+
+		add_filter('query', $block_delete);
+
+		try {
+			$result = Site_Duplicator::duplicate_site(
+				$this->template_site_id,
+				'New Site',
+				[
+					'domain' => 'undeletable.example.com',
+					'path'   => '/',
+					'title'  => 'New Site',
+				]
+			);
+		} finally {
+			remove_filter('query', $block_delete);
+		}
+
+		if (is_int($result)) {
+			wpmu_delete_blog($result, true);
+		}
+
+		$this->assertWPError($result);
+		$this->assertSame('site_clone_option_removal_failed', $result->get_error_code());
+
+		$failed_id = get_blog_id_from_url('undeletable.example.com', '/');
+
+		if ($failed_id) {
+			// The failed clone is left archived, never published with the template's key.
+			$this->assertSame('1', (string) get_blog_status($failed_id, 'archived'));
+
+			wpmu_delete_blog($failed_id, true);
+		}
+	}
+
+	/**
 	 * Test duplication preserves usermeta containing incomplete serialized objects.
 	 */
 	public function test_duplication_preserves_incomplete_serialized_user_meta() {

@@ -46,6 +46,16 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 	private $subscriptions_mock;
 
 	/**
+	 * @var MockObject|\Stripe\Service\InvoicePaymentService
+	 */
+	private $invoice_payments_mock;
+
+	/**
+	 * @var MockObject|\Stripe\Service\PaymentIntentService
+	 */
+	private $payment_intents_mock;
+
+	/**
 	 * @var \WP_Ultimo\Models\Membership
 	 */
 	private $membership;
@@ -123,6 +133,14 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 			->disableOriginalConstructor()
 			->getMock();
 
+		$this->invoice_payments_mock = $this->getMockBuilder(\Stripe\Service\InvoicePaymentService::class)
+			->disableOriginalConstructor()
+			->getMock();
+
+		$this->payment_intents_mock = $this->getMockBuilder(\Stripe\Service\PaymentIntentService::class)
+			->disableOriginalConstructor()
+			->getMock();
+
 		$this->stripe_client_mock->method('__get')
 			->willReturnCallback(
 				function ($property) {
@@ -131,6 +149,10 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 							return $this->events_mock;
 						case 'subscriptions':
 							return $this->subscriptions_mock;
+						case 'invoicePayments':
+							return $this->invoice_payments_mock;
+						case 'paymentIntents':
+							return $this->payment_intents_mock;
 						default:
 							return null;
 					}
@@ -207,9 +229,158 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Basil renewal charges carry no invoice reference, so a paid
+	 * subscription_cycle invoice without a pending payment must create the
+	 * renewal payment and extend the membership exactly once.
+	 */
+	public function test_basil_cycle_invoice_creates_renewal_payment_once(): void {
+		// Midday, so the gateway's +2 hour charge window never crosses into the next day.
+		$period_end = strtotime('tomorrow 12:00:00 UTC');
+
+		$this->subscriptions_mock->method('retrieve')->willReturn($this->make_stripe_subscription('active', $period_end));
+
+		$this->invoice_payments_mock->method('all')
+			->with(['invoice' => 'in_basil_cycle'])
+			->willReturn(
+				\Stripe\Collection::constructFrom(
+					[
+						'object' => 'list',
+						'data'   => [
+							[
+								'id'      => 'inpay_basil',
+								'object'  => 'invoice_payment',
+								'status'  => 'paid',
+								'invoice' => 'in_basil_cycle',
+								'payment' => [
+									'type'           => 'payment_intent',
+									'payment_intent' => 'pi_basil',
+								],
+							],
+						],
+					]
+				)
+			);
+
+		$this->payment_intents_mock->method('retrieve')
+			->with('pi_basil')
+			->willReturn(\Stripe\PaymentIntent::constructFrom([
+				'id'            => 'pi_basil',
+				'latest_charge' => 'ch_basil_renewal',
+			]));
+
+		$times_billed = wu_get_membership($this->membership->get_id())->get_times_billed();
+
+		$event = $this->make_stripe_event('invoice.payment_succeeded', $this->make_basil_invoice('in_basil_cycle', 'subscription_cycle'));
+
+		$this->dispatch_webhook($event);
+
+		$payments = wu_get_payments(['membership_id' => $this->membership->get_id()]);
+		$this->assertCount(1, $payments);
+
+		$payment = $payments[0];
+		$this->assertSame('completed', $payment->get_status());
+		$this->assertSame('ch_basil_renewal', $payment->get_gateway_payment_id());
+		$this->assertEquals(29, $payment->get_total());
+
+		$membership = wu_get_membership($this->membership->get_id());
+		$this->assertSame($times_billed + 1, $membership->get_times_billed());
+		$this->assertSame(gmdate('Y-m-d', $period_end), substr((string) $membership->get_date_expiration(), 0, 10));
+		$this->assertSame(Membership_Status::ACTIVE, $membership->get_status());
+
+		// Stripe retries and the parallel invoice event must not bill twice.
+		try {
+			$this->dispatch_webhook($event);
+			$this->fail('A repeated renewal invoice should be reported as a duplicate.');
+		} catch (Ignorable_Exception $e) {
+			$this->assertStringContainsString('Duplicate', $e->getMessage());
+		}
+
+		$this->assertCount(1, wu_get_payments(['membership_id' => $this->membership->get_id()]));
+		$this->assertSame($times_billed + 1, wu_get_membership($this->membership->get_id())->get_times_billed());
+
+		$payment->delete();
+	}
+
+	/**
+	 * The invoice ID is the fallback reference when the charge cannot be resolved.
+	 */
+	public function test_basil_cycle_invoice_falls_back_to_invoice_id(): void {
+		$this->subscriptions_mock->method('retrieve')->willReturn($this->make_stripe_subscription());
+
+		$this->invoice_payments_mock->method('all')->willThrowException(new \Exception('API unavailable'));
+
+		$this->dispatch_webhook($this->make_stripe_event('invoice.payment_succeeded', $this->make_basil_invoice('in_basil_fallback', 'subscription_cycle')));
+
+		$payments = wu_get_payments(['membership_id' => $this->membership->get_id()]);
+		$this->assertCount(1, $payments);
+		$this->assertSame('in_basil_fallback', $payments[0]->get_gateway_payment_id());
+
+		$payments[0]->delete();
+	}
+
+	/**
+	 * The first subscription invoice is recorded by checkout, not the webhook.
+	 */
+	public function test_basil_create_invoice_without_pending_payment_is_ignored(): void {
+		$this->subscriptions_mock->method('retrieve')->willReturn($this->make_stripe_subscription());
+
+		$this->invoice_payments_mock->method('all')->willReturn(\Stripe\Collection::constructFrom([
+			'object' => 'list',
+			'data'   => [],
+		]));
+
+		$times_billed = wu_get_membership($this->membership->get_id())->get_times_billed();
+
+		$this->dispatch_webhook($this->make_stripe_event('invoice.payment_succeeded', $this->make_basil_invoice('in_basil_create', 'subscription_create')));
+
+		$this->assertCount(0, wu_get_payments(['membership_id' => $this->membership->get_id()]));
+		$this->assertSame($times_billed, wu_get_membership($this->membership->get_id())->get_times_billed());
+	}
+
 	// -------------------------------------------------------------------------
 	// Helpers
 	// -------------------------------------------------------------------------
+
+	/**
+	 * Build a paid invoice in the Stripe 2025-08-27.basil shape.
+	 *
+	 * @param string $id             Invoice ID.
+	 * @param string $billing_reason Invoice billing reason.
+	 * @return array
+	 */
+	private function make_basil_invoice(string $id, string $billing_reason): array {
+		return [
+			'id'                  => $id,
+			'object'              => 'invoice',
+			'customer'            => 'cus_test123',
+			'currency'            => 'usd',
+			'billing_reason'      => $billing_reason,
+			'amount_paid'         => 2900,
+			'total'               => 2900,
+			'total_excluding_tax' => 2900,
+			'total_taxes'         => [],
+			'parent'              => [
+				'type'                 => 'subscription_details',
+				'subscription_details' => ['subscription' => 'sub_test123'],
+			],
+			'lines'               => [
+				'object' => 'list',
+				'data'   => [
+					[
+						'id'          => 'il_' . $id,
+						'object'      => 'line_item',
+						'amount'      => 2900,
+						'currency'    => 'usd',
+						'description' => '1 × Webhook Test Plan (at $29.00 / month)',
+						'quantity'    => 1,
+						'taxes'       => [],
+						'pricing'     => ['unit_amount_decimal' => '2900'],
+					],
+				],
+			],
+		];
+	}
 
 	/**
 	 * Build a minimal Stripe Event object for testing.

@@ -90,7 +90,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_instance() returns a Multisite_Network_Installer.
+	 * Tests that get_instance() returns a Multisite_Network_Installer.
 	 */
 	public function test_get_instance_returns_installer(): void {
 
@@ -98,7 +98,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * get_instance() returns the same object on repeated calls.
+	 * Tests that get_instance() returns the same object on repeated calls.
 	 */
 	public function test_get_instance_is_singleton(): void {
 
@@ -113,7 +113,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_steps() returns an array.
+	 * Tests that get_steps() returns an array.
 	 */
 	public function test_get_steps_returns_array(): void {
 
@@ -121,7 +121,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * get_steps() contains the four expected step keys.
+	 * Tests that get_steps() contains the four expected step keys.
 	 */
 	public function test_get_steps_contains_expected_keys(): void {
 
@@ -149,7 +149,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * network_activate step 'done' is a boolean.
+	 * Tests that network_activate step 'done' is a boolean.
 	 */
 	public function test_network_activate_step_done_is_bool(): void {
 
@@ -163,7 +163,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * all_done() returns a boolean.
+	 * Tests that all_done() returns a boolean.
 	 */
 	public function test_all_done_returns_bool(): void {
 
@@ -171,7 +171,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * check_network_tables_exist() returns true in multisite test environment.
+	 * Tests that check_network_tables_exist() returns true in multisite test environment.
 	 */
 	public function test_check_network_tables_exist_returns_true_in_multisite(): void {
 
@@ -188,7 +188,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_config() throws Exception when no transient is stored.
+	 * Tests that get_config() throws Exception when no transient is stored.
 	 */
 	public function test_get_config_throws_when_transient_missing(): void {
 
@@ -204,7 +204,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * get_config() returns the stored transient array when present.
+	 * Tests that get_config() returns the stored transient array when present.
 	 */
 	public function test_get_config_returns_transient_array(): void {
 
@@ -420,7 +420,7 @@ class Multisite_Network_Installer_Test extends \WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle() with 'network_activate' returns true (no error) and results in
+	 * Tests that handle() with 'network_activate' returns true (no error) and results in
 	 * the plugin being present in sitemeta.
 	 */
 	public function test_handle_network_activate_step_activates_plugin(): void {

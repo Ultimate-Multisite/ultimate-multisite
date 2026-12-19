@@ -67,26 +67,31 @@ class Validator {
 		// translators: %s is the field name.
 		$field_required_message = sprintf(__('The %s field is required', 'ultimate-multisite'), ':attribute');
 
+		$template_required_message = __('Please choose a template.', 'ultimate-multisite');
+
 		$validation_error_messages = apply_filters(
 			'wu_validator_error_messages',
 			[
-				'required'         => $field_required_message,
-				'required_without' => $field_required_message,
-				'required_with'    => $field_required_message,
+				'required'             => $field_required_message,
+				'required_without'     => $field_required_message,
+				'required_with'        => $field_required_message,
 				// translators: %s is the email field identifier
-				'email'            => sprintf(__('The %s is not a valid email', 'ultimate-multisite'), ':attribute'),
+				'email'                => sprintf(__('The %s is not a valid email', 'ultimate-multisite'), ':attribute'),
 				// translators: 1st %s is the field name; 2nd is the allowed value
-				'min'              => sprintf(__('The %1$s minimum is %2$s', 'ultimate-multisite'), ':attribute', ':min'),
+				'min'                  => sprintf(__('The %1$s minimum is %2$s', 'ultimate-multisite'), ':attribute', ':min'),
 				// translators: 1st %s is the field name; 2nd is the allowed value
-				'max'              => sprintf(__('The %1$s maximum is %2$s', 'ultimate-multisite'), ':attribute', ':max'),
+				'max'                  => sprintf(__('The %1$s maximum is %2$s', 'ultimate-multisite'), ':attribute', ':max'),
 				// translators: %s is the field identifier
-				'alpha_dash'       => sprintf(__('The %s only allows a-z, 0-9, _ and -', 'ultimate-multisite'), ':attribute'),
+				'alpha_dash'           => sprintf(__('The %s only allows a-z, 0-9, _ and -', 'ultimate-multisite'), ':attribute'),
 				// translators: %s is the field identifier
-				'lowercase'        => sprintf(__('The %s must be lowercase', 'ultimate-multisite'), ':attribute'),
+				'lowercase'            => sprintf(__('The %s must be lowercase', 'ultimate-multisite'), ':attribute'),
 				// translators: %s is the field identifier
-				'integer'          => sprintf(__('The %s must be an integer', 'ultimate-multisite'), ':attribute'),
+				'integer'              => sprintf(__('The %s must be an integer', 'ultimate-multisite'), ':attribute'),
 				// translators: %1Password confirmation$s is the field name; %2$s is the 2nd field name.
-				'same'             => sprintf(__('Oops! Your %1$s and %2$s don’t match.', 'ultimate-multisite'), ':attribute', ':field'),
+				'same'                 => sprintf(__('Oops! Your %1$s and %2$s don’t match.', 'ultimate-multisite'), ':attribute', ':field'),
+				// Attribute-specific messages ("attribute:rule") take precedence over the generic ones.
+				'template_id:required' => $template_required_message,
+				'template_id:min'      => $template_required_message,
 			],
 			$this
 		);

@@ -106,11 +106,11 @@ class Self_Boot_Builder {
 		$index_content  = self::render_index_template($bundle_type, $manifest);
 		$readme_content = self::render_readme($bundle_type, $manifest);
 
-		if (false === file_put_contents($staging_dir . 'index.php', $index_content)) {
+		if (false === file_put_contents($staging_dir . 'index.php', $index_content)) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Writes into the export staging folder; WP_Filesystem may ask for FTP credentials in background jobs.
 			return false;
 		}
 
-		if (false === file_put_contents($staging_dir . 'readme.txt', $readme_content)) {
+		if (false === file_put_contents($staging_dir . 'readme.txt', $readme_content)) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Writes into the export staging folder; WP_Filesystem may ask for FTP credentials in background jobs.
 			return false;
 		}
 
@@ -166,7 +166,7 @@ class Self_Boot_Builder {
 			return '';
 		}
 
-		$template = file_get_contents($template_path);
+		$template = file_get_contents($template_path); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads a local file, not a remote URL.
 
 		if (false === $template) {
 			return '';
@@ -204,7 +204,7 @@ class Self_Boot_Builder {
 			return '';
 		}
 
-		$template = file_get_contents($template_path);
+		$template = file_get_contents($template_path); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads a local file, not a remote URL.
 
 		if (false === $template) {
 			return '';
@@ -305,7 +305,7 @@ class Self_Boot_Builder {
 		}
 
 		if (! is_dir($dest_dir)) {
-			mkdir($dest_dir, 0755, true);
+			mkdir($dest_dir, 0755, true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- wp_mkdir_p() inherits the parent's mode, which could make export folders world-writable.
 		}
 
 		self::copy_directory($plugin_src, $dest_dir);
@@ -351,7 +351,7 @@ class Self_Boot_Builder {
 
 			if ($item->isDir()) {
 				if (! is_dir($dest_path)) {
-					mkdir($dest_path, 0755, true);
+					mkdir($dest_path, 0755, true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- wp_mkdir_p() inherits the parent's mode, which could make export folders world-writable.
 				}
 			} else {
 				copy($item->getRealPath(), $dest_path);

@@ -449,6 +449,44 @@ function wu_get_membership_new_cart($membership) {
 }
 
 /**
+ * Checks if a membership has lapsed and can be renewed by its customer.
+ *
+ * Expired, cancelled and on-hold memberships are renewed through the
+ * membership update checkout, which builds a reactivation cart for them.
+ *
+ * @since n.e.x.t
+ *
+ * @param Membership|false $membership The membership to inspect.
+ * @return bool
+ */
+function wu_membership_can_be_renewed($membership) {
+
+	if ( ! $membership) {
+		return false;
+	}
+
+	$renewable = in_array(
+		$membership->get_status(),
+		[
+			\WP_Ultimo\Database\Memberships\Membership_Status::EXPIRED,
+			\WP_Ultimo\Database\Memberships\Membership_Status::CANCELLED,
+			\WP_Ultimo\Database\Memberships\Membership_Status::ON_HOLD,
+		],
+		true
+	);
+
+	/**
+	 * Filters whether a membership can be renewed by its customer.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param bool       $renewable  Whether the membership can be renewed.
+	 * @param Membership $membership The membership.
+	 */
+	return (bool) apply_filters('wu_membership_can_be_renewed', $renewable, $membership);
+}
+
+/**
  * Generate the modal link to search for an upgrade path.
  *
  * @since 2.1

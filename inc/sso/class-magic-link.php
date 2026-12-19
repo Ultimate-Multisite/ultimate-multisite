@@ -446,7 +446,7 @@ class Magic_Link {
 		if ( ! $user_id || ! $site_id || ! is_string($jti) || ! preg_match('/^[a-f0-9]{64}$/D', $jti)
 			|| ! $landing_path || $issued_at > $now || $expires <= $now
 			|| $expires - $issued_at > self::CHECKOUT_HANDOFF_EXPIRATION
-			|| get_current_blog_id() !== $site_id || ! $this->verify_user_site_access($user_id, $site_id) ) {
+			|| get_current_blog_id() !== $site_id || ! $this->verify_user_site_access($user_id, $site_id, $this->get_request_host()) ) {
 			return false;
 		}
 
@@ -793,11 +793,12 @@ class Magic_Link {
 	 *
 	 * @since 2.0.0
 	 *
-	 * @param int $user_id The user ID.
-	 * @param int $site_id The site ID.
+	 * @param int         $user_id The user ID.
+	 * @param int         $site_id The site ID.
+	 * @param string|null $host    Host the token is used on. Defaults to the site's active URL host (generation); pass the request host on redemption.
 	 * @return bool True if user has access, false otherwise.
 	 */
-	protected function verify_user_site_access($user_id, $site_id) {
+	protected function verify_user_site_access($user_id, $site_id, $host = null) {
 
 		$user = get_userdata($user_id);
 
@@ -805,7 +806,12 @@ class Magic_Link {
 			return false;
 		}
 
-		if (is_super_admin($user_id) || is_user_member_of_blog($user_id, $site_id)) {
+		// The host policy always applies to network admins, including on the dashboard site.
+		if (is_super_admin($user_id) && ! $this->is_site_host_token_allowed($user_id, $site_id, $host)) {
+			return false;
+		}
+
+		if ((is_super_admin($user_id) || is_user_member_of_blog($user_id, $site_id)) && $this->is_site_host_token_allowed($user_id, $site_id, $host)) {
 			return true;
 		}
 		// Check if the site is the dashboard site in WP Frontend Admin which the user would not be a member of.
@@ -813,6 +819,46 @@ class Magic_Link {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Get the host that received the current request.
+	 *
+	 * @since 2.21.0
+	 * @return string Lowercase host without port.
+	 */
+	protected function get_request_host() {
+
+		return strtolower((string) wp_parse_url(home_url(), PHP_URL_HOST));
+	}
+
+	/**
+	 * Apply the SSO host token policy to a host.
+	 *
+	 * Login tokens must not be minted for, or redeemed on, customer-controlled
+	 * mapped domains for network administrators: whoever controls the domain's
+	 * DNS could capture the token (GHSA-qh2w-5cww-9wxr).
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param int         $user_id User ID.
+	 * @param int         $site_id Site ID.
+	 * @param string|null $host    Host to check. Defaults to the site's active URL host.
+	 * @return bool True when a token may be used for the host.
+	 */
+	protected function is_site_host_token_allowed($user_id, $site_id, $host = null) {
+
+		if (null === $host || '' === $host) {
+			$site = wu_get_site($site_id);
+
+			if ( ! $site) {
+				return false;
+			}
+
+			$host = (string) wp_parse_url($site->get_active_site_url(), PHP_URL_HOST);
+		}
+
+		return SSO::get_instance()->can_use_cookie_less_sso_token((int) $user_id, (string) $host);
 	}
 
 	/**
@@ -891,7 +937,7 @@ class Magic_Link {
 				$this->handle_invalid_token('User does not have access to this payment.');
 				return;
 			}
-		} elseif ( ! $this->verify_user_site_access($user_id, $site_id) ) {
+		} elseif ( ! $this->verify_user_site_access($user_id, $site_id, $this->get_request_host()) ) {
 			// Verify user still has access to the site.
 			$this->handle_invalid_token('User does not have access to this site.');
 			return;
@@ -1179,41 +1225,19 @@ class Magic_Link {
 	/**
 	 * Get the client's IP address.
 	 *
-	 * Checks for proxies and load balancers.
+	 * Forwarding headers are only honoured from trusted proxies; see
+	 * \WP_Ultimo\Geolocation::get_ip_address().
 	 *
 	 * @since 2.0.0
 	 * @return string The client IP address.
 	 */
 	protected function get_client_ip() {
 
-		$ip = '';
-
-		// Check for proxied IP addresses.
-		$headers = array(
-			'HTTP_CF_CONNECTING_IP', // Cloudflare.
-			'HTTP_X_FORWARDED_FOR',  // Common proxy header.
-			'HTTP_X_REAL_IP',        // Nginx proxy.
-			'REMOTE_ADDR',           // Direct connection.
-		);
-
-		foreach ( $headers as $header ) {
-			if ( ! empty($_SERVER[ $header ]) ) {
-				$ip = sanitize_text_field(wp_unslash($_SERVER[ $header ]));
-
-				// X-Forwarded-For may contain multiple IPs, take the first one.
-				if ( strpos($ip, ',') !== false ) {
-					$ip_list = explode(',', $ip);
-					$ip      = trim($ip_list[0]);
-				}
-
-				// Validate IP address.
-				if ( filter_var($ip, FILTER_VALIDATE_IP) ) {
-					break;
-				}
-			}
+		if (function_exists('wu_get_ip')) {
+			return (string) wu_get_ip();
 		}
 
-		return $ip;
+		return \WP_Ultimo\Geolocation::get_ip_address();
 	}
 
 	/**

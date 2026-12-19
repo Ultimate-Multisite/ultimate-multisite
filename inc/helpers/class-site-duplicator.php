@@ -50,6 +50,27 @@ class Site_Duplicator {
 	/** Seconds a clone may remain in copying before it is considered failed. */
 	private const CLONE_STATUS_TIMEOUT = 300;
 
+	/**
+	 * Options that identify one site and must not be inherited from a template.
+	 *
+	 * Each is removed from the clone rather than blanked: the owning plugin
+	 * creates a fresh value when it first needs one, while an empty value could
+	 * be matched by an empty request parameter.
+	 *
+	 * - woocommerce_share_key: random key behind WooCommerce's "Coming soon"
+	 *   private link. WooCommerce compares it with a strict equality, so a key
+	 *   shared by clones lets one store's link open every other clone.
+	 */
+	private const CLONE_EXCLUDED_OPTIONS = [
+		'woocommerce_share_key',
+	];
+
+	/**
+	 * Non-fatal database-copy errors of the last clone, keyed by table name.
+	 * The wu_clone_ prefix keeps it destination-owned: never copied from a template.
+	 */
+	public const CLONE_WARNINGS_META = 'wu_clone_warnings';
+
 	/** Destination URLs retained outside the copied options table until success. */
 	private const CLONE_DESTINATION_URLS_META = 'wu_clone_destination_urls';
 
@@ -120,6 +141,181 @@ class Site_Duplicator {
 
 		update_site_meta($site_id, self::CLONE_STATUS_META, $status);
 		delete_site_meta($site_id, self::CLONE_STATUS_STARTED_AT_META);
+	}
+
+	/**
+	 * Non-fatal database-copy errors recorded by the last clone of a site.
+	 *
+	 * The clone completed, but these tables may be missing or incomplete.
+	 *
+	 * @since 2.19.0
+	 * @param int $site_id Destination blog ID.
+	 * @return array<string,string> MySQL error keyed by table name.
+	 */
+	public static function get_clone_warnings($site_id) {
+
+		$warnings = get_site_meta($site_id, self::CLONE_WARNINGS_META, true);
+
+		return is_array($warnings) ? $warnings : [];
+	}
+
+	/**
+	 * Persist and log the non-fatal database-copy errors of a clone.
+	 *
+	 * Clears warnings from an earlier clone of the same site when this one had none.
+	 *
+	 * @param int                  $site_id      Destination blog ID.
+	 * @param int                  $from_site_id Template blog ID.
+	 * @param array<string,string> $warnings     MySQL error keyed by table name.
+	 * @return void
+	 */
+	private static function record_copy_warnings(int $site_id, int $from_site_id, array $warnings): void {
+
+		if ( ! $warnings) {
+			delete_site_meta($site_id, self::CLONE_WARNINGS_META);
+			return;
+		}
+
+		update_site_meta($site_id, self::CLONE_WARNINGS_META, $warnings);
+
+		foreach ($warnings as $table => $error) {
+			wu_log_add(
+				'site-duplication',
+				sprintf('Site %d: copying template %d continued after a non-fatal error on %s: %s', $site_id, $from_site_id, $table, $error),
+				LogLevel::WARNING
+			);
+		}
+	}
+
+	/**
+	 * Fail a clone on the fatal database-copy error recorded by MUCD_Data.
+	 *
+	 * The MySQL error is logged only: the returned message can reach customers
+	 * at checkout, so it names at most the failing table.
+	 *
+	 * @param int $site_id      Destination blog ID.
+	 * @param int $from_site_id Template blog ID.
+	 * @return \WP_Error
+	 */
+	private static function fail_database_copy(int $site_id, int $from_site_id): \WP_Error {
+
+		self::set_clone_status($site_id, 'failed');
+
+		$failed_table = \MUCD_Data::get_copy_error_table();
+
+		wu_log_add(
+			'site-duplication',
+			sprintf(
+				'Site %d: copying template %d failed on %s: %s',
+				$site_id,
+				$from_site_id,
+				'' !== $failed_table ? $failed_table : 'the template table list',
+				\MUCD_Data::get_copy_error()
+			),
+			LogLevel::ERROR
+		);
+
+		if ('' === $failed_table) {
+			return new \WP_Error('site_clone_database_failed', __('Could not copy the complete template database.', 'ultimate-multisite'));
+		}
+
+		// translators: %s is the database table that could not be copied.
+		return new \WP_Error('site_clone_database_failed', sprintf(__('Could not copy the complete template database: the required table %s could not be copied.', 'ultimate-multisite'), $failed_table));
+	}
+
+	/**
+	 * Copy the offloaded media of the template into the clone's own storage location.
+	 *
+	 * A failure is logged and never fails the duplication: the clone stays
+	 * usable and the copier can be run again for the same site.
+	 *
+	 * @since n.e.x.t
+	 * @param int $from_site_id Template blog ID.
+	 * @param int $site_id      Destination blog ID.
+	 * @return void
+	 */
+	private static function copy_offloaded_media(int $from_site_id, int $site_id): void {
+
+		try {
+			// The copier logs the failed attachments itself.
+			\WP_Ultimo\Duplication\Media_Offload_Copier::get_instance()->copy_media($from_site_id, $site_id);
+		} catch (\Throwable $exception) {
+			wu_log_add(
+				'site-duplication',
+				sprintf('Site %d: copying offloaded media of template %d stopped: %s', $site_id, $from_site_id, $exception->getMessage()),
+				LogLevel::WARNING
+			);
+		}
+	}
+
+	/**
+	 * Delete per-site options that the options-table copy brought over from the template.
+	 *
+	 * The options table is copied whole, so values that only make sense for one
+	 * site, such as WooCommerce's random "Coming soon" share key, would otherwise
+	 * be identical in every clone of a template. The options are deleted, not
+	 * emptied: the owning plugin generates a new value on first use.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param int $to_site_id   Destination blog ID.
+	 * @param int $from_site_id Template blog ID.
+	 * @return true|\WP_Error True when no excluded option remains, WP_Error when one could not be deleted.
+	 */
+	private static function remove_excluded_options(int $to_site_id, int $from_site_id) {
+
+		/**
+		 * Filters the options deleted from a site right after a template is copied into it.
+		 *
+		 * Use it to add options that hold a per-site secret or identifier, or to
+		 * return an empty array to keep every option the template had.
+		 *
+		 * @since 2.21.0
+		 *
+		 * @param string[] $options      Option names to delete from the clone.
+		 * @param int      $to_site_id   Destination blog ID.
+		 * @param int      $from_site_id Template blog ID.
+		 */
+		$options = apply_filters('wu_site_clone_excluded_options', self::CLONE_EXCLUDED_OPTIONS, $to_site_id, $from_site_id);
+
+		if ( ! is_array($options)) {
+			return true;
+		}
+
+		global $wpdb;
+
+		$options_table = $wpdb->get_blog_prefix($to_site_id) . 'options';
+
+		foreach ($options as $option_name) {
+			if ( ! is_string($option_name) || '' === $option_name) {
+				continue;
+			}
+
+			// delete_blog_option() also returns false for an option that is already
+			// absent, so only an option that is still there counts as a failure. The
+			// check reads the table: after a failed delete, core has already marked the
+			// option as missing in the object cache, which would hide the failure.
+			if (delete_blog_option($to_site_id, $option_name)) {
+				continue;
+			}
+
+			$still_exists = $wpdb->get_var($wpdb->prepare('SELECT option_id FROM %i WHERE option_name = %s LIMIT 1', $options_table, $option_name)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+			// A database error is not proof the option is gone, so it counts as a failure too.
+			if (null === $still_exists && '' === $wpdb->last_error) {
+				continue;
+			}
+
+			wu_log_add(
+				'site-duplication',
+				sprintf('Site %d: could not delete the option %s copied from template %d.', $to_site_id, $option_name, $from_site_id),
+				LogLevel::ERROR
+			);
+
+			return new \WP_Error('site_clone_option_removal_failed', __('Could not remove a per-site option copied from the template.', 'ultimate-multisite'));
+		}
+
+		return true;
 	}
 
 	/**
@@ -472,6 +668,54 @@ class Site_Duplicator {
 	}
 
 	/**
+	 * Persist the destination title without trusting an options cache primed before the table copy.
+	 *
+	 * MUCD writes the options table directly. A persistent object cache can therefore still hold
+	 * the requested title while the database contains the template title, causing update_option()
+	 * to incorrectly treat the requested title as unchanged and skip the database write.
+	 *
+	 * update_option() also compares against the *filtered* old value. Plugins that filter
+	 * `option_blogname` with their own in-memory cache (Polylang caches translated option values
+	 * per blog and language) return the requested title read before the table copy, so the write
+	 * is skipped even with a clean object cache. The stored row is therefore checked afterwards
+	 * and written directly when it still differs.
+	 *
+	 * @since 2.21.0
+	 * @since n.e.x.t Verifies the stored row and writes it directly when a filtered read skipped the update.
+	 *
+	 * @param int    $to_site_id Destination blog ID.
+	 * @param string $title      Requested destination title.
+	 * @return void
+	 */
+	private static function persist_destination_title($to_site_id, $title): void {
+
+		global $wpdb;
+
+		switch_to_blog($to_site_id);
+
+		try {
+			wp_cache_delete('alloptions', 'options');
+			wp_cache_delete('notoptions', 'options');
+			wp_cache_delete('blogname', 'options');
+			update_option('blogname', $title);
+
+			$expected = (string) sanitize_option('blogname', $title);
+			$stored   = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", 'blogname')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+			if (null !== $stored && $expected !== $stored) {
+				$wpdb->update($wpdb->options, ['option_value' => $expected], ['option_name' => 'blogname']); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+				wp_cache_delete('alloptions', 'options');
+				wp_cache_delete('notoptions', 'options');
+				wp_cache_delete('blogname', 'options');
+				clean_blog_cache($to_site_id);
+			}
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	/**
 	 * Record a sovereign provisioning profiling stage when UM-MT profiling is enabled.
 	 *
 	 * @param int                 $blog_id Blog ID.
@@ -623,15 +867,23 @@ class Site_Duplicator {
 			\MUCD_Data::copy_data($args->from_site_id, $args->to_site_id);
 			update_site_meta($args->to_site_id, 'wu_template_id', (int) $args->from_site_id);
 			if (\MUCD_Data::get_copy_error()) {
-				self::set_clone_status($args->to_site_id, 'failed');
-				return new \WP_Error('site_clone_database_failed', __('Could not copy the complete template database.', 'ultimate-multisite'));
+				return self::fail_database_copy((int) $args->to_site_id, (int) $args->from_site_id);
 			}
+
 			self::profile_sovereign_provisioning_stage(
 			(int) $args->to_site_id,
 			'um_duplicator.copy_data',
 			microtime(true) - $profile_stage,
 			array('from_site_id' => (int) $args->from_site_id)
 			);
+
+			// Per-site identifiers must not be shared by every clone of a template.
+			// A failure leaves the clone archived and failed, like a failed database copy.
+			$removed_options = self::remove_excluded_options((int) $args->to_site_id, (int) $args->from_site_id);
+			if (is_wp_error($removed_options)) {
+				self::set_clone_status($args->to_site_id, 'failed');
+				return $removed_options;
+			}
 
 			/*
 			* Resolve the real template source from wu_template_id site meta.
@@ -704,6 +956,14 @@ class Site_Duplicator {
 			array('template_site_id' => (int) $template_site_id)
 			);
 
+			// A wu_mucd_copy_error_is_fatal override can make a rewrite failure fatal.
+			if (\MUCD_Data::get_copy_error()) {
+				return self::fail_database_copy((int) $args->to_site_id, (int) $args->from_site_id);
+			}
+
+			// Includes failures of the URL rewrite above, which are warnings by default.
+			self::record_copy_warnings((int) $args->to_site_id, (int) $args->from_site_id, \MUCD_Data::get_copy_warnings());
+
 			/*
 			* Verify Kit integrity after backfill.
 			*
@@ -719,6 +979,33 @@ class Site_Duplicator {
 			self::profile_sovereign_provisioning_stage(
 			(int) $args->to_site_id,
 			'um_duplicator.verify_kit_integrity',
+			microtime(true) - $profile_stage,
+			array('template_site_id' => (int) $template_site_id)
+			);
+
+			/*
+			* Give the clone its own copy of offloaded media.
+			*
+			* copy_files() only copies the template's local uploads, so cloned
+			* attachments of an offloaded template still point at the template's
+			* remote objects. Adapters registered on wu_duplicate_media_adapters
+			* copy them; with none registered this does nothing. Never fatal.
+			*
+			* Runs even when template file copying is off: hosts that copy
+			* remotely do not need a local duplicate of the template's uploads.
+			* Adapters that need the local files skip what is missing.
+			*
+			* Runs after verify_kit_integrity(): its Kit backfill writes the
+			* template's raw values, which would bring back the template's media
+			* URLs after the rewrite.
+			*
+			* @since n.e.x.t
+			*/
+			$profile_stage = microtime(true);
+			self::copy_offloaded_media($template_site_id, (int) $args->to_site_id);
+			self::profile_sovereign_provisioning_stage(
+			(int) $args->to_site_id,
+			'um_duplicator.copy_offloaded_media',
 			microtime(true) - $profile_stage,
 			array('template_site_id' => (int) $template_site_id)
 			);
@@ -761,7 +1048,7 @@ class Site_Duplicator {
 			: ucfirst(preg_replace('/\..*$/', '', $args->domain));
 
 			$profile_stage = microtime(true);
-			update_blog_option($args->to_site_id, 'blogname', $new_title);
+			self::persist_destination_title($args->to_site_id, $new_title);
 			self::profile_sovereign_provisioning_stage(
 			(int) $args->to_site_id,
 			'um_duplicator.update_blogname',
@@ -826,6 +1113,10 @@ class Site_Duplicator {
 			}
 
 			self::restore_identity_options($args->to_site_id, $destination_urls);
+
+			// Clone initialization hooks run after the first title write. Reassert the
+			// checkout title as the final identity value before marking the clone complete.
+			self::persist_destination_title($args->to_site_id, $new_title);
 			self::set_clone_status($args->to_site_id, 'complete');
 			update_blog_status($args->to_site_id, 'archived', $archived);
 			delete_site_meta($args->to_site_id, 'wu_clone_previous_archived');
@@ -1016,9 +1307,10 @@ class Site_Duplicator {
 				 * Serialize-aware, primary-key based replacement — the same
 				 * pass MUCD_Data::db_update_data() runs on the copied rows.
 				 * Rows that do not contain $from are never selected, and rows
-				 * whose value does not change are skipped by update().
+				 * whose value does not change are skipped by update(). Failures
+				 * are copy warnings, like those of MUCD's own replacement pass.
 				 */
-				\MUCD_Data::update($table, [$column], $from, $to);
+				\MUCD_Data::update_as_warning($table, [$column], $from, $to, substr($table, strlen($to_prefix)));
 			}
 		}
 		// phpcs:enable

@@ -144,14 +144,14 @@ class Hosting_Integration_Wizard_Admin_Page extends Wizard_Admin_Page {
 	 */
 	public function get_current_section() {
 
-		$current_section = parent::get_current_section();
-		$sections        = $this->get_sections();
+		$sections          = $this->get_sections();
+		$requested_section = isset($_GET[ $this->section_slug ]) ? sanitize_key($_GET[ $this->section_slug ]) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
-		if ('instructions' === $current_section && ! isset($sections['instructions']) && isset($sections['config'])) {
+		if ('instructions' === $requested_section && ! isset($sections['instructions']) && isset($sections['config'])) {
 			return 'config';
 		}
 
-		return $current_section;
+		return parent::get_current_section();
 	}
 
 	/**
