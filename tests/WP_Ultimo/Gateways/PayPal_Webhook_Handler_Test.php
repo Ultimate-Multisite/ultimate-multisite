@@ -514,6 +514,35 @@ class PayPal_Webhook_Handler_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A sale completing a checkout the confirmation never ran stores the subscription ID.
+	 */
+	public function test_first_sale_stores_subscription_id_when_confirmation_never_ran(): void {
+
+		[$membership, $payment] = $this->create_checkout_membership('ppnosubid', Payment_Status::PENDING, Membership_Status::PENDING, 0);
+
+		$membership->set_gateway_subscription_id('');
+		$membership->save();
+
+		(new \ReflectionClass($this->handler))->getMethod('handle_payment_completed')->invoke(
+			$this->handler,
+			[
+				'id'                   => 'SALE-NOSUBID',
+				'billing_agreement_id' => 'I-ppnosubid',
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertSame('I-ppnosubid', $membership->get_gateway_subscription_id());
+		$this->assertSame(Membership_Status::ACTIVE, $membership->get_status());
+	}
+
+	/**
 	 * The ACTIVATED webhook activates a new membership without extending its first period.
 	 */
 	public function test_subscription_activated_does_not_extend_first_period(): void {
@@ -559,6 +588,105 @@ class PayPal_Webhook_Handler_Test extends WP_UnitTestCase {
 		$this->assertSame(Payment_Status::COMPLETED, $payment->get_status());
 		$this->assertNotEmpty($payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META));
 		$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+	}
+
+	/**
+	 * A webhook must not transition a checkout while the return request owns its payment lock.
+	 */
+	public function test_checkout_payment_lock_serializes_return_and_webhook_transitions(): void {
+		global $wpdb;
+
+		[$membership, $payment, $expiration] = $this->create_checkout_membership('pplocked', Payment_Status::PENDING, Membership_Status::ACTIVE, 2);
+
+		$lock_name  = sprintf(
+			'%s_%s_%d_%d',
+			PayPal_REST_Gateway::CHECKOUT_LOCK_PREFIX,
+			substr(md5(DB_NAME . '|' . $wpdb->base_prefix), 0, 12),
+			get_current_network_id(),
+			$payment->get_id()
+		);
+		$connection = new \wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+		$method     = (new \ReflectionClass($this->handler))->getMethod('handle_payment_completed');
+		$resource   = [
+			'id'                   => 'SALE-LOCKED',
+			'billing_agreement_id' => 'I-pplocked',
+			'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+			'amount'               => [
+				'total'    => '24.95',
+				'currency' => 'USD',
+			],
+		];
+
+		add_filter('wu_paypal_checkout_lock_timeout', '__return_zero');
+
+		try {
+			$this->assertLessThanOrEqual(64, strlen($lock_name));
+			$this->assertSame(1, (int) $connection->get_var($connection->prepare('SELECT GET_LOCK(%s, 0)', $lock_name)));
+
+			try {
+				$method->invoke($this->handler, $resource);
+				$this->fail('The webhook should fail so PayPal retries after the lock owner finishes.');
+			} catch (\RuntimeException $exception) {
+				$this->assertStringContainsString('Another request is processing', $exception->getMessage());
+			}
+
+			$membership = wu_get_membership($membership->get_id());
+			$this->assertSame($expiration, $membership->get_date_expiration());
+
+			// Simulate the return request completing its one transition while it owns the lock.
+			$this->assertTrue($membership->renew(true));
+			$payment->update_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META, 1);
+			$payment->set_status(Payment_Status::COMPLETED);
+			$payment->save();
+			$after_return = wu_get_membership($membership->get_id())->get_date_expiration();
+		} finally {
+			$connection->get_var($connection->prepare('SELECT RELEASE_LOCK(%s)', $lock_name));
+			$connection->close();
+			remove_filter('wu_paypal_checkout_lock_timeout', '__return_zero');
+		}
+
+		$method->invoke($this->handler, $resource);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertSame($after_return, $membership->get_date_expiration());
+		$this->assertSame($payment->get_id(), wu_get_payment_by('gateway_payment_id', 'SALE-LOCKED')->get_id());
+	}
+
+	/**
+	 * Checkout refreshes must clear the current network's prefixed item caches.
+	 */
+	public function test_checkout_transition_cache_uses_current_network_groups(): void {
+		global $current_site;
+
+		$original_network_id = (int) $current_site->id;
+		$network_id          = $original_network_id + 99;
+		$payment_id          = 987654;
+		$membership_id       = 987655;
+		$payment_group       = "wu_{$network_id}-payments";
+		$membership_group    = "wu_{$network_id}-memberships";
+
+		wp_cache_set($payment_id, 'secondary-payment', $payment_group);
+		wp_cache_set($membership_id, 'secondary-membership', $membership_group);
+		wp_cache_set($payment_id, 'main-payment', 'wu-payments');
+		wp_cache_set($membership_id, 'main-membership', 'wu-memberships');
+
+		try {
+			$current_site->id = $network_id;
+
+			PayPal_REST_Gateway::clear_checkout_transition_cache($payment_id, $membership_id);
+
+			$this->assertFalse(wp_cache_get($payment_id, $payment_group));
+			$this->assertFalse(wp_cache_get($membership_id, $membership_group));
+			$this->assertSame('main-payment', wp_cache_get($payment_id, 'wu-payments'));
+			$this->assertSame('main-membership', wp_cache_get($membership_id, 'wu-memberships'));
+		} finally {
+			$current_site->id = $original_network_id;
+			wp_cache_delete($payment_id, $payment_group);
+			wp_cache_delete($membership_id, $membership_group);
+			wp_cache_delete($payment_id, 'wu-payments');
+			wp_cache_delete($membership_id, 'wu-memberships');
+		}
 	}
 
 	/**
