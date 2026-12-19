@@ -44,7 +44,11 @@ class Limit_Subtype extends Limit {
 		 * Set default values for inexistent post types.
 		 * By default they are enabled and unlimited.
 		 */
-		$post_type_limit = (object) wu_get_isset($limit, $type, $this->get_default_permissions($type));
+		$post_type_limit = wu_get_isset($limit, $type, []);
+		$post_type_limit = is_array($post_type_limit) || is_object($post_type_limit) ? $post_type_limit : [];
+
+		// Sparse overrides (e.g. only a number) keep the remaining defaults.
+		$post_type_limit = (object) wp_parse_args($post_type_limit, $this->get_default_permissions($type));
 
 		/*
 		 * Case post type disabled.
