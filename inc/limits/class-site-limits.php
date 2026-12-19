@@ -1,0 +1,135 @@
+<?php
+/**
+ * Handles site-count limits after membership changes.
+ *
+ * @package WP_Ultimo
+ * @subpackage Limits
+ * @since n.e.x.t
+ */
+
+namespace WP_Ultimo\Limits;
+
+defined('ABSPATH') || exit;
+
+/**
+ * Keeps membership sites in sync with their current plan quota.
+ *
+ * @since n.e.x.t
+ */
+class Site_Limits {
+
+	use \WP_Ultimo\Traits\Singleton;
+
+	/**
+	 * Site meta key flagging a site that is above its membership site quota.
+	 *
+	 * @since n.e.x.t
+	 * @var string
+	 */
+	const OVER_QUOTA_META = 'wu_over_site_quota';
+
+	/**
+	 * Registers site-limit reconciliation hooks.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function init(): void {
+
+		add_action('wu_async_after_membership_update_products', [$this, 'handle_downgrade']);
+		add_action('wu_membership_check', [$this, 're_evaluate_memberships'], 30);
+	}
+
+	/**
+	 * Flags the sites of a membership that are above its current site quota.
+	 *
+	 * The customer's primary site is kept first, followed by the oldest sites.
+	 * A saved blocking mode remains effective even when creating multiple sites
+	 * has subsequently been disabled at the network level.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $membership_id Membership to reconcile.
+	 * @return void
+	 */
+	public function handle_downgrade($membership_id): void {
+
+		$membership = wu_get_membership($membership_id);
+
+		if ( ! $membership) {
+			return;
+		}
+
+		$sites_limit  = $membership->get_limitations()->sites;
+		$should_block = 'none' !== wu_get_setting('block_sites_on_downgrade', 'none') && $sites_limit->is_enabled();
+		$quota        = $should_block ? max(0, (int) $sites_limit->get_limit()) : 0;
+		$sites        = $membership->get_sites(false);
+		$customer     = $membership->get_customer();
+		$primary_id   = $customer ? (int) $customer->get_primary_site_id() : 0;
+
+		usort(
+			$sites,
+			static function ($site_a, $site_b) use ($primary_id) {
+				$site_a_primary = $primary_id === (int) $site_a->get_id();
+				$site_b_primary = $primary_id === (int) $site_b->get_id();
+
+				if ($site_a_primary !== $site_b_primary) {
+					return $site_a_primary ? -1 : 1;
+				}
+
+				return $site_a->get_id() <=> $site_b->get_id();
+			}
+		);
+
+		foreach ($sites as $index => $site) {
+			$over_quota = $should_block && $index >= $quota;
+
+			if ($over_quota === $this->is_site_over_quota($site)) {
+				continue;
+			}
+
+			if ($over_quota) {
+				$site->update_meta(self::OVER_QUOTA_META, 1);
+			} else {
+				$site->delete_meta(self::OVER_QUOTA_META);
+			}
+
+			/**
+			 * Fires after a site is flagged, or unflagged, as above its site quota.
+			 *
+			 * @since n.e.x.t
+			 *
+			 * @param \WP_Ultimo\Models\Site       $site       The site.
+			 * @param bool                          $over_quota Whether the site is now above the quota.
+			 * @param \WP_Ultimo\Models\Membership $membership The membership.
+			 */
+			do_action('wu_site_over_quota_changed', $site, $over_quota, $membership);
+		}
+	}
+
+	/**
+	 * Reconciles every membership during the recurring membership check.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function re_evaluate_memberships(): void {
+
+		foreach (wu_get_memberships(['number' => 0]) as $membership) {
+			$this->handle_downgrade($membership->get_id());
+		}
+	}
+
+	/**
+	 * Checks whether a site is currently above its membership quota.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Site $site Site to inspect.
+	 * @return bool
+	 */
+	public function is_site_over_quota($site) {
+
+		return (bool) $site->get_meta(self::OVER_QUOTA_META, false);
+	}
+}
