@@ -395,28 +395,19 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 		$email_domain = $this->get_or_create_email_domain($domain);
 
 		if (is_wp_error($email_domain)) {
-			return [
-				'success' => false,
-				'message' => $email_domain->get_error_message(),
-			];
+			return $this->provider_failure($address, $email_domain);
 		}
 
 		$dkim = $this->get_or_create_dkim($email_domain, $domain);
 
 		if (is_wp_error($dkim)) {
-			return [
-				'success' => false,
-				'message' => $dkim->get_error_message(),
-			];
+			return $this->provider_failure($address, $dkim);
 		}
 
 		$sender = $this->get_or_create_approved_sender_address($address, $domain);
 
 		if (is_wp_error($sender)) {
-			return [
-				'success' => false,
-				'message' => $sender->get_error_message(),
-			];
+			return $this->provider_failure($address, $sender);
 		}
 
 		return $this->resolve_sender_status($sender, $this->get_lifecycle_state($dkim), (string) ($dkim['lifecycleDetails'] ?? ''));
@@ -453,10 +444,7 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 				];
 			}
 
-			return [
-				'success' => false,
-				'message' => $sender->get_error_message(),
-			];
+			return $this->provider_failure($address, $sender);
 		}
 
 		$email_domain = $this->get_email_domain($domain);
@@ -466,19 +454,13 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 				return $this->resolve_sender_status($sender, '');
 			}
 
-			return [
-				'success' => false,
-				'message' => $email_domain->get_error_message(),
-			];
+			return $this->provider_failure($address, $email_domain);
 		}
 
 		$dkim_state = $this->get_dkim_lifecycle_state($email_domain);
 
 		if (is_wp_error($dkim_state)) {
-			return [
-				'success' => false,
-				'message' => $dkim_state->get_error_message(),
-			];
+			return $this->provider_failure($address, $dkim_state);
 		}
 
 		return $this->resolve_sender_status($sender, $dkim_state);
@@ -502,25 +484,23 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 				return ['success' => true];
 			}
 
-			return [
-				'success' => false,
-				'message' => $sender->get_error_message(),
-			];
+			return $this->provider_failure($address, $sender);
 		}
 
-		if (empty($sender['id'])) {
+		if (empty($sender['id']) || 'DELETING' === $this->get_lifecycle_state($sender)) {
 			return ['success' => true];
 		}
 
 		$result = $this->get_oci()->oci_api_call('senders/' . rawurlencode((string) $sender['id']), 'DELETE');
 
 		if (is_wp_error($result)) {
-			wu_log_add('integration-oracle-oci', sprintf('Failed to delete OCI approved sender "%s". Reason: %s', $address, $result->get_error_message()), LogLevel::ERROR);
+			$data = $result->get_error_data();
 
-			return [
-				'success' => false,
-				'message' => $result->get_error_message(),
-			];
+			if (is_array($data) && 404 === (int) ($data['status'] ?? 0)) {
+				return ['success' => true];
+			}
+
+			return $this->provider_failure($address, $result);
 		}
 
 		wu_log_add('integration-oracle-oci', sprintf('Deleted OCI approved sender "%s".', $address));
@@ -539,6 +519,32 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 		$parts = explode('@', $this->get_default_approved_sender_address('example.com'));
 
 		return $parts[0];
+	}
+
+	/**
+	 * Logs a provider error and returns a generic failure result.
+	 *
+	 * OCI error text can include resource OCIDs and is not meant for site
+	 * owners, so it only goes to the integration log.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string    $address The sender email address.
+	 * @param \WP_Error $error   The provider error.
+	 * @return array{success: bool, message: string}
+	 */
+	private function provider_failure(string $address, \WP_Error $error): array {
+
+		wu_log_add(
+			'integration-oracle-oci',
+			sprintf('OCI sender identity request for "%s" failed. Reason: %s', $address, $error->get_error_message()),
+			LogLevel::ERROR
+		);
+
+		return [
+			'success' => false,
+			'message' => __('The email provider could not process this sender address right now. Please try again later.', 'ultimate-multisite'),
+		];
 	}
 
 	/**
@@ -636,9 +642,25 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 			$items = [$items];
 		}
 
-		$first = is_array($items) ? reset($items) : false;
+		$state = '';
 
-		return is_array($first) ? $this->get_lifecycle_state($first) : '';
+		foreach ((array) $items as $item) {
+			if ( ! is_array($item)) {
+				continue;
+			}
+
+			$item_state = $this->get_lifecycle_state($item);
+
+			if ('ACTIVE' === $item_state) {
+				return $item_state;
+			}
+
+			if ('' === $state && 'DELETED' !== $item_state) {
+				$state = $item_state;
+			}
+		}
+
+		return $state;
 	}
 
 	/**
@@ -964,14 +986,19 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 		$items = $result['items'] ?? $result;
 
 		if (isset($items['emailAddress']) || isset($items['email_address'])) {
-			return $items;
+			$items = [$items];
 		}
 
 		if (is_array($items)) {
 			foreach ($items as $item) {
+				if ( ! is_array($item)) {
+					continue;
+				}
+
 				$item_address = $item['emailAddress'] ?? $item['email_address'] ?? '';
 
-				if (strtolower($email_address) === strtolower($item_address)) {
+				// OCI keeps DELETED senders listed for a while; they cannot be reused.
+				if (strtolower($email_address) === strtolower((string) $item_address) && 'DELETED' !== $this->get_lifecycle_state($item)) {
 					return $item;
 				}
 			}

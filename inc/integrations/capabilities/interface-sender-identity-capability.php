@@ -32,6 +32,11 @@ defined('ABSPATH') || exit;
  * A transient provider failure is reported with `success => false` and a
  * message; callers should retry later.
  *
+ * Implementations do not check who owns an address. Callers must make sure
+ * the address domain belongs to the site or customer acting on it before
+ * calling these methods. `message` values are plain text and must be escaped
+ * on output.
+ *
  * @since n.e.x.t
  */
 interface Sender_Identity_Capability {

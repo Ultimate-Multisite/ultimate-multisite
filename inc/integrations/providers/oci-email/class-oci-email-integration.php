@@ -166,9 +166,21 @@ class OCI_Email_Integration extends Integration {
 			return new \WP_Error('oracle-oci-signing-error', __('Unable to sign OCI API request. Check the configured private key.', 'ultimate-multisite'));
 		}
 
+		/**
+		 * Filters the timeout, in seconds, of OCI Email Delivery API requests.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param int    $timeout  Timeout in seconds.
+		 * @param string $endpoint Relative endpoint path.
+		 * @param string $method   HTTP method.
+		 */
+		$timeout = (int) apply_filters('wu_oci_api_timeout', 15, $endpoint, $method);
+
 		$request_args = [
 			'method'  => $method,
 			'headers' => $headers,
+			'timeout' => max(1, $timeout),
 		];
 
 		if ($payload) {
