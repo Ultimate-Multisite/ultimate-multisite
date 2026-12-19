@@ -1,8 +1,8 @@
 const page_name = "wp-ultimo-setup";
 
-// The wizard navigation occasionally stalls on about:blank in CI; retry once in
-// run mode. Setup runs in beforeEach so a retry restarts from the welcome step.
-describe("Wizard", { retries: { runMode: 1, openMode: 0 } }, () => {
+// Setup runs in beforeEach (not before) so a Cypress retry restarts from the
+// welcome step instead of asserting on an empty about:blank page.
+describe("Wizard", () => {
   beforeEach(() => {
     cy.loginByApi(Cypress.env("admin").username, Cypress.env("admin").password);
 
@@ -11,9 +11,7 @@ describe("Wizard", { retries: { runMode: 1, openMode: 0 } }, () => {
       'eval "delete_network_option(null, WP_Ultimo::NETWORK_OPTION_SETUP_FINISHED);"'
     );
 
-    cy.visit(`/wp-admin/network/admin.php?page=${page_name}`, {
-      timeout: 90000,
-    });
+    cy.visit(`/wp-admin/network/admin.php?page=${page_name}`);
   });
 
   it("Should be able to successfully complete the setup wizard", () => {
@@ -76,9 +74,16 @@ describe("Wizard", { retries: { runMode: 1, openMode: 0 } }, () => {
 
     /**
      * Steps: Recommended Plugins
-     * May download plugins from wordpress.org via AJAX; allow extra time.
+     * Untick every plugin so the step does not download from wordpress.org:
+     * a failed download (e.g. "Bad Gateway") keeps the wizard on this step.
      */
     cy.url({ timeout: 120000 }).should("include", "step=recommended-plugins");
+    cy.get('table[data-id="recommended-plugins"]').then(($table) => {
+      const $checked = $table.find("input[type=checkbox]:checked");
+      if ($checked.length) {
+        cy.wrap($checked).uncheck();
+      }
+    });
     cy.get('button[data-testid="button-primary"]')
       .should("not.be.disabled")
       .click();

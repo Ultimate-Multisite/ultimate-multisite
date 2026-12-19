@@ -14,12 +14,9 @@ const { section_btn } = wizard_page;
  * cy.assertPageUrl({ pathname: "/wp-admin/network/admin.php", page: "wp-ultimo-setup", step: "checks" });
  */
 Cypress.Commands.add("assertPageUrl", ({ pathname, page, step }) => {
-  // Step transitions are full page navigations (form POSTs) that can stall on
-  // slow CI runners (the browser sits on about:blank), so allow extra time.
-  const timeout = 90000;
-  cy.location("pathname", { timeout }).should("eq", pathname);
+  cy.location("pathname").should("eq", pathname);
   if (page) {
-    cy.location("search", { timeout }).should((search) => {
+    cy.location("search").should((search) => {
       const params = new URLSearchParams(search);
       expect(params.get("page")).to.eq(page);
       if (step) {
