@@ -3130,6 +3130,18 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		$metadata_payment_id = absint($payment_event->metadata->payment_id ?? 0);
 
+		/*
+		 * Initial subscription invoices carry the subscription metadata set at
+		 * Checkout (Basil: parent.subscription_details, earlier: subscription_details).
+		 */
+		if ( ! $metadata_payment_id && 'invoice' === ($payment_event->object ?? '')) {
+			$metadata_payment_id = absint(
+				$payment_event->parent->subscription_details->metadata->payment_id
+				?? $payment_event->subscription_details->metadata->payment_id
+				?? 0
+			);
+		}
+
 		if ($metadata_payment_id) {
 			$metadata_payment = wu_get_payment($metadata_payment_id);
 
@@ -3554,7 +3566,12 @@ class Base_Stripe_Gateway extends Base_Gateway {
 					$pending_payment->attributes($payment_data);
 
 					$payment = $pending_payment;
-				} elseif ($has_recorded_reference) {
+				} elseif ($has_recorded_reference && ! $is_renewal_invoice) {
+					/*
+					 * An unmatched reference belongs to another pending payment
+					 * (e.g. an abandoned upgrade). Genuine renewal invoices must
+					 * still create their own payment, so they skip this guard.
+					 */
 					$this->release_invoice_lock($invoice_lock);
 
 					wu_log_add('stripe', sprintf('Ignoring Stripe payment %s because it does not match any pending payment reference.', $gateway_payment_id));

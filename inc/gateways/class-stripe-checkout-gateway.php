@@ -351,8 +351,19 @@ class Stripe_Checkout_Gateway extends Base_Stripe_Gateway {
 
 			$line_items = array_merge($line_items, $stripe_non_recurring_cart);
 
-			$subscription_data['line_items']        = $line_items;
-			$subscription_data['subscription_data'] = [];
+			$subscription_data['line_items'] = $line_items;
+
+			/*
+			 * Copy the payment reference to the subscription so the initial
+			 * invoice (which carries the subscription metadata) can be matched
+			 * back to this pending payment by the webhook handler.
+			 */
+			$subscription_data['subscription_data'] = [
+				'metadata' => [
+					'payment_id'    => $metadata['payment_id'],
+					'membership_id' => $metadata['membership_id'],
+				],
+			];
 
 			/**
 			 * If its a downgrade, we need to set as a trial,
