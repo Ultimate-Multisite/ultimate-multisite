@@ -120,7 +120,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns "Edit Checkout Form" when editing an existing object.
+	 * Tests that get_title returns "Edit Checkout Form" when editing an existing object.
 	 */
 	public function test_get_title_returns_edit_label_when_editing(): void {
 		$this->page->edit = true;
@@ -128,7 +128,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_title returns "Add new Checkout Form" when creating a new object.
+	 * Tests that get_title returns "Add new Checkout Form" when creating a new object.
 	 */
 	public function test_get_title_returns_add_new_label_when_not_editing(): void {
 		$this->page->edit = false;
@@ -140,7 +140,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns the expected string.
+	 * Tests that get_menu_title returns the expected string.
 	 */
 	public function test_get_menu_title(): void {
 		$this->assertEquals(__('Edit Checkout_Form', 'ultimate-multisite'), $this->page->get_menu_title());
@@ -151,7 +151,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_labels returns an array with all required keys.
+	 * Tests that get_labels returns an array with all required keys.
 	 */
 	public function test_get_labels_returns_all_required_keys(): void {
 		$labels = $this->page->get_labels();
@@ -176,7 +176,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels returns correct string values.
+	 * Tests that get_labels returns correct string values.
 	 */
 	public function test_get_labels_returns_correct_values(): void {
 		$labels = $this->page->get_labels();
@@ -193,7 +193,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * has_title returns true.
+	 * Tests that has_title returns true.
 	 */
 	public function test_has_title_returns_true(): void {
 		$this->assertTrue($this->page->has_title());
@@ -204,7 +204,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_object returns the checkout form when a valid ID is in the request.
+	 * Tests that get_object returns the checkout form when a valid ID is in the request.
 	 */
 	public function test_get_object_returns_checkout_form_for_valid_id(): void {
 		$_REQUEST['id'] = $this->checkout_form->get_id();
@@ -216,7 +216,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_object caches the result on repeated calls.
+	 * Tests that get_object caches the result on repeated calls.
 	 */
 	public function test_get_object_caches_result(): void {
 		$_REQUEST['id'] = $this->checkout_form->get_id();
@@ -232,7 +232,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * action_links returns an empty array when the object does not exist (new form).
+	 * Tests that action_links returns an empty array when the object does not exist (new form).
 	 */
 	public function test_action_links_returns_empty_when_object_not_saved(): void {
 		$new_form           = new Checkout_Form();
@@ -245,7 +245,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * action_links returns the Generate Shortcode action when the object exists.
+	 * Tests that action_links returns the Generate Shortcode action when the object exists.
 	 */
 	public function test_action_links_returns_shortcode_action_for_existing_object(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -269,7 +269,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * query_filter merges object_type and object_id into the args.
+	 * Tests that query_filter merges object_type and object_id into the args.
 	 */
 	public function test_query_filter_adds_object_type_and_id(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -286,7 +286,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * query_filter preserves existing args.
+	 * Tests that query_filter preserves existing args.
 	 */
 	public function test_query_filter_preserves_existing_args(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -307,7 +307,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * field_types returns a non-empty array of field type options.
+	 * Tests that field_types returns a non-empty array of field type options.
 	 */
 	public function test_field_types_returns_array_of_field_types(): void {
 		$field_types = $this->page->field_types();
@@ -317,7 +317,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * field_types returns items with required keys.
+	 * Tests that field_types returns items with required keys.
 	 */
 	public function test_field_types_items_have_required_keys(): void {
 		$field_types = $this->page->field_types();
@@ -333,7 +333,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * field_types does not include hidden field types.
+	 * Tests that field_types does not include hidden field types.
 	 */
 	public function test_field_types_excludes_hidden_fields(): void {
 		$field_types = $this->page->field_types();
@@ -362,7 +362,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_required_list returns an array.
+	 * Tests that get_required_list returns an array.
 	 */
 	public function test_get_required_list_returns_array(): void {
 		$field_types = $this->page->field_types();
@@ -372,7 +372,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_required_list returns empty array for a slug not in any field type.
+	 * Tests that get_required_list returns empty array for a slug not in any field type.
 	 */
 	public function test_get_required_list_returns_empty_for_unknown_slug(): void {
 		$field_types = $this->page->field_types();
@@ -383,7 +383,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_required_list returns field type keys that include the given slug.
+	 * Tests that get_required_list returns field type keys that include the given slug.
 	 */
 	public function test_get_required_list_returns_matching_field_type_keys(): void {
 		$field_types = $this->page->field_types();
@@ -402,7 +402,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_create_field_fields returns an array with expected base fields.
+	 * Tests that get_create_field_fields returns an array with expected base fields.
 	 */
 	public function test_get_create_field_fields_returns_base_fields(): void {
 		$fields = $this->page->get_create_field_fields();
@@ -417,7 +417,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_create_field_fields includes style fields.
+	 * Tests that get_create_field_fields includes style fields.
 	 */
 	public function test_get_create_field_fields_includes_style_fields(): void {
 		$fields = $this->page->get_create_field_fields();
@@ -428,7 +428,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_create_field_fields includes advanced tab fields.
+	 * Tests that get_create_field_fields includes advanced tab fields.
 	 */
 	public function test_get_create_field_fields_includes_advanced_fields(): void {
 		$fields = $this->page->get_create_field_fields();
@@ -438,7 +438,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_create_field_fields includes hidden fields for step and checkout_form.
+	 * Tests that get_create_field_fields includes hidden fields for step and checkout_form.
 	 */
 	public function test_get_create_field_fields_includes_hidden_context_fields(): void {
 		$fields = $this->page->get_create_field_fields();
@@ -450,7 +450,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_create_field_fields submit button title changes based on attributes.
+	 * Tests that get_create_field_fields submit button title changes based on attributes.
 	 */
 	public function test_get_create_field_fields_submit_button_title_for_new_field(): void {
 		$fields = $this->page->get_create_field_fields([]);
@@ -459,7 +459,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_create_field_fields submit button title is "Save Field" when attributes provided.
+	 * Tests that get_create_field_fields submit button title is "Save Field" when attributes provided.
 	 */
 	public function test_get_create_field_fields_submit_button_title_for_existing_field(): void {
 		$fields = $this->page->get_create_field_fields([
@@ -471,7 +471,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_create_field_fields width field has correct min/max values.
+	 * Tests that get_create_field_fields width field has correct min/max values.
 	 */
 	public function test_get_create_field_fields_width_has_correct_constraints(): void {
 		$fields = $this->page->get_create_field_fields();
@@ -482,7 +482,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_create_field_fields logged field has correct options.
+	 * Tests that get_create_field_fields logged field has correct options.
 	 */
 	public function test_get_create_field_fields_logged_field_has_correct_options(): void {
 		$fields = $this->page->get_create_field_fields();
@@ -500,7 +500,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_field returns field with saved=false when field does not exist in form.
+	 * Tests that get_field returns field with saved=false when field does not exist in form.
 	 */
 	public function test_get_field_returns_unsaved_field_when_not_found(): void {
 		$checkout_form = new Checkout_Form();
@@ -516,7 +516,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_field returns field with saved=true when field exists in form.
+	 * Tests that get_field returns field with saved=true when field exists in form.
 	 */
 	public function test_get_field_returns_saved_field_when_found(): void {
 		$checkout_form = new Checkout_Form();
@@ -549,7 +549,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_step returns step with saved=false when step does not exist.
+	 * Tests that get_step returns step with saved=false when step does not exist.
 	 */
 	public function test_get_step_returns_unsaved_step_when_not_found(): void {
 		$checkout_form = new Checkout_Form();
@@ -565,7 +565,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_step returns step with saved=true when step exists.
+	 * Tests that get_step returns step with saved=true when step exists.
 	 */
 	public function test_get_step_returns_saved_step_when_found(): void {
 		$checkout_form = new Checkout_Form();
@@ -592,7 +592,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_forms registers the expected form IDs without errors.
+	 * Tests that register_forms registers the expected form IDs without errors.
 	 */
 	public function test_register_forms_registers_expected_forms(): void {
 		// Should not throw any errors
@@ -609,7 +609,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * generate_checkout_form_preview adds filters when action is wu_generate_checkout_form_preview.
+	 * Tests that generate_checkout_form_preview adds filters when action is wu_generate_checkout_form_preview.
 	 */
 	public function test_generate_checkout_form_preview_adds_filters_for_preview_action(): void {
 		$_REQUEST['action'] = 'wu_generate_checkout_form_preview';
@@ -622,7 +622,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * generate_checkout_form_preview does not add filters for other actions.
+	 * Tests that generate_checkout_form_preview does not add filters for other actions.
 	 */
 	public function test_generate_checkout_form_preview_does_not_add_filters_for_other_actions(): void {
 		$_REQUEST['action'] = 'some_other_action';
@@ -640,7 +640,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * generate_checkout_form_preview does nothing when no action is set.
+	 * Tests that generate_checkout_form_preview does nothing when no action is set.
 	 */
 	public function test_generate_checkout_form_preview_does_nothing_without_action(): void {
 		unset($_REQUEST['action']);
@@ -657,7 +657,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * init registers the save_editor_session AJAX action.
+	 * Tests that init registers the save_editor_session AJAX action.
 	 */
 	public function test_init_registers_ajax_action(): void {
 		$this->page->init();
@@ -666,7 +666,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * init registers the add_width_control_script action.
+	 * Tests that init registers the add_width_control_script action.
 	 */
 	public function test_init_registers_width_control_script_action(): void {
 		$this->page->init();
@@ -679,7 +679,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded sets the edit flag based on whether the object exists.
+	 * Tests that page_loaded sets the edit flag based on whether the object exists.
 	 */
 	public function test_page_loaded_sets_edit_flag_for_existing_object(): void {
 		set_current_screen('dashboard-network');
@@ -691,7 +691,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded registers the render_steps action.
+	 * Tests that page_loaded registers the render_steps action.
 	 */
 	public function test_page_loaded_registers_render_steps_action(): void {
 		set_current_screen('dashboard-network');
@@ -704,7 +704,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded registers the render_js_templates action on admin_footer.
+	 * Tests that page_loaded registers the render_js_templates action on admin_footer.
 	 */
 	public function test_page_loaded_registers_render_js_templates_action(): void {
 		set_current_screen('dashboard-network');
@@ -720,7 +720,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_add_new_form_step_modal sends JSON error when checkout form not found.
+	 * Tests that handle_add_new_form_step_modal sends JSON error when checkout form not found.
 	 */
 	public function test_handle_add_new_form_step_modal_sends_error_when_form_not_found(): void {
 		$_REQUEST['checkout_form'] = 'nonexistent-form-slug-xyz';
@@ -734,7 +734,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_add_new_form_step_modal sends success with step data when form found.
+	 * Tests that handle_add_new_form_step_modal sends success with step data when form found.
 	 */
 	public function test_handle_add_new_form_step_modal_sends_success_when_form_found(): void {
 		$_REQUEST['checkout_form'] = $this->checkout_form->get_slug();
@@ -761,7 +761,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_add_new_form_field_modal sends JSON error when checkout form not found.
+	 * Tests that handle_add_new_form_field_modal sends JSON error when checkout form not found.
 	 */
 	public function test_handle_add_new_form_field_modal_sends_error_when_form_not_found(): void {
 		$_REQUEST['checkout_form'] = 'nonexistent-form-slug-xyz';
@@ -775,7 +775,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_add_new_form_field_modal sends success with field data when form found.
+	 * Tests that handle_add_new_form_field_modal sends success with field data when form found.
 	 */
 	public function test_handle_add_new_form_field_modal_sends_success_when_form_found(): void {
 		$field_types = $this->page->field_types();
@@ -802,7 +802,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_add_new_form_field_modal auto-generates an ID when none is provided.
+	 * Tests that handle_add_new_form_field_modal auto-generates an ID when none is provided.
 	 */
 	public function test_handle_add_new_form_field_modal_auto_generates_id(): void {
 		$field_types = $this->page->field_types();
@@ -844,7 +844,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * save_editor_session sends JSON error when form not found.
+	 * Tests that save_editor_session sends JSON error when form not found.
 	 */
 	public function test_save_editor_session_sends_error_when_form_not_found(): void {
 		$_REQUEST['form_id']  = 99999;
@@ -859,7 +859,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * save_editor_session sends JSON error when settings are empty.
+	 * Tests that save_editor_session sends JSON error when settings are empty.
 	 */
 	public function test_save_editor_session_sends_error_when_settings_empty(): void {
 		$_REQUEST['form_id']  = $this->checkout_form->get_id();
@@ -874,7 +874,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * save_editor_session sends JSON success when form and settings are valid.
+	 * Tests that save_editor_session sends JSON success when form and settings are valid.
 	 */
 	public function test_save_editor_session_sends_success_when_valid(): void {
 		// Need a logged-in user for session tokens
@@ -903,7 +903,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_thank_you_settings returns an array.
+	 * Tests that get_thank_you_settings returns an array.
 	 */
 	public function test_get_thank_you_settings_returns_array(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -915,7 +915,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_thank_you_settings merges defaults with saved meta.
+	 * Tests that get_thank_you_settings merges defaults with saved meta.
 	 */
 	public function test_get_thank_you_settings_merges_defaults(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -935,7 +935,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_thank_you_page_fields returns an array with conversion_snippets field.
+	 * Tests that get_thank_you_page_fields returns an array with conversion_snippets field.
 	 */
 	public function test_get_thank_you_page_fields_includes_conversion_snippets(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -967,7 +967,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_thank_you_page_fields does not include header-type fields.
+	 * Tests that get_thank_you_page_fields does not include header-type fields.
 	 */
 	public function test_get_thank_you_page_fields_excludes_header_fields(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -989,7 +989,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
 		$this->page->object = $this->checkout_form;
 
-		$fields = $this->page->get_thank_you_page_fields();
+		$fields        = $this->page->get_thank_you_page_fields();
 		$direct_fields = [
 			'conversion_snippets',
 			'after_checkout_action',
@@ -1008,7 +1008,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_save clears allowed_countries when restrict_by_country is not set.
+	 * Tests that handle_save clears allowed_countries when restrict_by_country is not set.
 	 */
 	public function test_handle_save_clears_allowed_countries_when_not_restricted(): void {
 		$_REQUEST['id']               = $this->checkout_form->get_id();
@@ -1042,7 +1042,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save processes _settings from POST when present.
+	 * Tests that handle_save processes _settings from POST when present.
 	 */
 	public function test_handle_save_processes_settings_from_post(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -1086,7 +1086,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts enqueues the checkout form editor script.
+	 * Tests that register_scripts enqueues the checkout form editor script.
 	 */
 	public function test_register_scripts_enqueues_checkout_form_editor(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -1101,7 +1101,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts enqueues the checkout form editor CSS.
+	 * Tests that register_scripts enqueues the checkout form editor CSS.
 	 */
 	public function test_register_scripts_enqueues_checkout_form_editor_css(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -1116,7 +1116,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts localizes the checkout form editor script with correct data.
+	 * Tests that register_scripts localizes the checkout form editor script with correct data.
 	 */
 	public function test_register_scripts_localizes_script_with_correct_data(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -1136,7 +1136,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_width_control_script enqueues the checkout form edit modal script.
+	 * Tests that add_width_control_script enqueues the checkout form edit modal script.
 	 */
 	public function test_add_width_control_script_enqueues_modal_script(): void {
 		$this->page->add_width_control_script();
@@ -1152,7 +1152,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_add_new_form_step_modal returns early when checkout form not found.
+	 * Tests that render_add_new_form_step_modal returns early when checkout form not found.
 	 */
 	public function test_render_add_new_form_step_modal_returns_early_when_form_not_found(): void {
 		$_REQUEST['checkout_form'] = 'nonexistent-slug-xyz';
@@ -1166,7 +1166,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_add_new_form_step_modal renders form when checkout form found.
+	 * Tests that render_add_new_form_step_modal renders form when checkout form found.
 	 */
 	public function test_render_add_new_form_step_modal_renders_when_form_found(): void {
 		$_REQUEST['checkout_form'] = $this->checkout_form->get_slug();
@@ -1184,7 +1184,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_add_new_form_field_modal returns early when checkout form not found.
+	 * Tests that render_add_new_form_field_modal returns early when checkout form not found.
 	 */
 	public function test_render_add_new_form_field_modal_returns_early_when_form_not_found(): void {
 		$_REQUEST['checkout_form'] = 'nonexistent-slug-xyz';
@@ -1197,7 +1197,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_add_new_form_field_modal renders form when checkout form found.
+	 * Tests that render_add_new_form_field_modal renders form when checkout form found.
 	 */
 	public function test_render_add_new_form_field_modal_renders_when_form_found(): void {
 		$this->checkout_form->set_settings([
@@ -1276,7 +1276,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_steps produces output when object is set.
+	 * Tests that render_steps produces output when object is set.
 	 */
 	public function test_render_steps_produces_output(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -1291,7 +1291,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_js_templates produces output when object is set.
+	 * Tests that render_js_templates produces output when object is set.
 	 */
 	public function test_render_js_templates_produces_output(): void {
 		$_REQUEST['id']     = $this->checkout_form->get_id();
@@ -1309,7 +1309,7 @@ class Checkout_Form_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_widgets runs without errors when object is set.
+	 * Tests that register_widgets runs without errors when object is set.
 	 */
 	public function test_register_widgets_runs_without_errors(): void {
 		set_current_screen('dashboard-network');

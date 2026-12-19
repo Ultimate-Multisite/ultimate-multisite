@@ -842,7 +842,7 @@ class Product_Edit_Admin_Page_Test extends WP_UnitTestCase {
 
 		add_action(
 			'wu_plans_advanced_options_after_panels',
-			function ($object) {
+			function ($object) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				echo 'legacy content';
 			}
 		);

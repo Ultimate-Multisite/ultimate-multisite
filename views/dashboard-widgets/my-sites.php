@@ -136,7 +136,7 @@ $show_add_new = apply_filters('wp_ultimo_my_sites_show_add_new', $show_add_new);
 				<ul
 				class="wu-p-0 wu-m-0 wu-px-4 wu-text-center wu-py-2 wu-my-0 wu-bg-gray-100 wu-border-solid wu-border-0 wu-border-t wu-border-gray-300">
 
-				<?php if (WP_Ultimo()->currents->get_site() && WP_Ultimo()->currents->get_site()->get_id() == $site->get_id()) : ?>
+				<?php if (WP_Ultimo()->currents->get_site() && (int) WP_Ultimo()->currents->get_site()->get_id() === (int) $site->get_id()) : ?>
 
 					<li class="wu-block wu-my-2">
 					<span

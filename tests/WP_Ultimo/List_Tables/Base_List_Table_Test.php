@@ -578,7 +578,7 @@ class Base_List_Table_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wu_bulk_actions',
-			function ($actions, $id) {
+			function ($actions, $id) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$actions['custom_action'] = 'Custom Action';
 				return $actions;
 			},
@@ -1339,7 +1339,7 @@ class Base_List_Table_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wu_list_row_actions',
-			function ($actions, $id) {
+			function ($actions, $id) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$actions['custom'] = '<a href="#">Custom</a>';
 				return $actions;
 			},

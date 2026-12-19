@@ -486,7 +486,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 	/**
 	 * Test handle_model_delete_form aborts when confirm is not set.
 	 *
-	 * handle_model_delete_form() calls wp_send_json_error() which internally
+	 * The handle_model_delete_form() calls wp_send_json_error() which internally
 	 * calls wp_die(). In non-AJAX context wp_send_json() falls back to a bare
 	 * die statement that terminates the entire PHPUnit process (GH#527/562).
 	 *
@@ -859,7 +859,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 
 		add_action(
 			'wu_handle_bulk_action_form',
-			function ($action, $model, $ids) use (&$generic_fired) {
+			function ($action, $model, $ids) use (&$generic_fired) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$generic_fired = true;
 			},
 			10,
@@ -890,7 +890,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 
 		add_action(
 			'wu_handle_bulk_action_form_customer_delete',
-			function ($action, $model, $ids) use (&$specific_fired) {
+			function ($action, $model, $ids) use (&$specific_fired) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$specific_fired = true;
 			},
 			10,
@@ -955,7 +955,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 
 		add_action(
 			'wu_handle_bulk_action_form',
-			function ($action, $model, $ids) use (&$received_action, &$received_model) {
+			function ($action, $model, $ids) use (&$received_action, &$received_model) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$received_action = $action;
 				$received_model  = $model;
 			},
@@ -1136,7 +1136,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 	/**
 	 * Test security_checks calls wp_die() when request is not an AJAX request.
 	 *
-	 * security_checks() checks $_SERVER['HTTP_X_REQUESTED_WITH'] for the value
+	 * The security_checks() checks $_SERVER['HTTP_X_REQUESTED_WITH'] for the value
 	 * 'xmlhttprequest'. When absent (or wrong), it calls wp_die() with a clear
 	 * message instead of returning a raw 0.
 	 *
@@ -1220,7 +1220,7 @@ class Form_Manager_Test extends \WP_UnitTestCase {
 	/**
 	 * Test default_bulk_action_handler sends json_error when process_bulk_action fails.
 	 *
-	 * process_bulk_action() returns WP_Error when the model function doesn't exist
+	 * The process_bulk_action() returns WP_Error when the model function doesn't exist
 	 * (e.g. model='nonexistent_model_xyz'). default_bulk_action_handler() should
 	 * then call wp_send_json_error() with that WP_Error.
 	 */

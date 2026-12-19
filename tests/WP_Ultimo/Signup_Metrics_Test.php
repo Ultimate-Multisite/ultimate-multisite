@@ -91,7 +91,7 @@ class Signup_Metrics_Test extends WP_UnitTestCase {
 	/**
 	 * Test that track_checkout_failed accepts a string form name without error.
 	 *
-	 * wu_checkout_errors is an action that fires with the form name as a string.
+	 * The wu_checkout_errors is an action that fires with the form name as a string.
 	 * The method must not throw a TypeError when called with a string argument.
 	 */
 	public function test_track_checkout_failed_accepts_string_form_name(): void {

@@ -114,7 +114,7 @@ class Jobs_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * init registers hide_as_admin_page filter.
+	 * Tests that init registers hide_as_admin_page filter.
 	 */
 	public function test_init_registers_hide_as_admin_page_filter(): void {
 
@@ -131,7 +131,7 @@ class Jobs_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * hide_as_admin_page returns original class in network admin.
+	 * Tests that hide_as_admin_page returns original class in network admin.
 	 */
 	public function test_hide_as_admin_page_returns_original_in_network_admin(): void {
 
@@ -145,7 +145,7 @@ class Jobs_List_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * hide_as_admin_page returns custom class when not network admin.
+	 * Tests that hide_as_admin_page returns custom class when not network admin.
 	 */
 	public function test_hide_as_admin_page_returns_custom_when_not_network_admin(): void {
 
@@ -163,7 +163,7 @@ class Jobs_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns Jobs.
+	 * Tests that get_title returns Jobs.
 	 */
 	public function test_get_title(): void {
 
@@ -178,7 +178,7 @@ class Jobs_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns Jobs.
+	 * Tests that get_menu_title returns Jobs.
 	 */
 	public function test_get_menu_title(): void {
 
@@ -193,7 +193,7 @@ class Jobs_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_submenu_title returns Jobs.
+	 * Tests that get_submenu_title returns Jobs.
 	 */
 	public function test_get_submenu_title(): void {
 
@@ -208,7 +208,7 @@ class Jobs_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded does not throw.
+	 * Tests that page_loaded does not throw.
 	 */
 	public function test_page_loaded_does_not_throw(): void {
 
@@ -227,7 +227,7 @@ class Jobs_List_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output does not throw.
+	 * Tests that output does not throw.
 	 */
 	public function test_output_does_not_throw(): void {
 

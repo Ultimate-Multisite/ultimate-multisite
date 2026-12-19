@@ -255,7 +255,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_errors returns a WP_Error instance when errors is null.
+	 * Tests that get_errors returns a WP_Error instance when errors is null.
 	 */
 	public function test_get_errors_returns_wp_error_when_null(): void {
 
@@ -265,7 +265,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_errors returns the same instance on repeated calls.
+	 * Tests that get_errors returns the same instance on repeated calls.
 	 */
 	public function test_get_errors_returns_same_instance(): void {
 
@@ -276,7 +276,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_errors returns a WP_Error with no messages initially.
+	 * Tests that get_errors returns a WP_Error with no messages initially.
 	 */
 	public function test_get_errors_initially_empty(): void {
 
@@ -290,7 +290,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * removable_query_args appends wu-new-model to the list.
+	 * Tests that removable_query_args appends wu-new-model to the list.
 	 */
 	public function test_removable_query_args_appends_wu_new_model(): void {
 
@@ -301,7 +301,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * removable_query_args works with an empty array.
+	 * Tests that removable_query_args works with an empty array.
 	 */
 	public function test_removable_query_args_with_empty_array(): void {
 
@@ -312,7 +312,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * removable_query_args preserves existing entries.
+	 * Tests that removable_query_args preserves existing entries.
 	 */
 	public function test_removable_query_args_preserves_existing(): void {
 
@@ -330,7 +330,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_labels returns an array with all required keys.
+	 * Tests that get_labels returns an array with all required keys.
 	 */
 	public function test_get_labels_returns_required_keys(): void {
 
@@ -349,7 +349,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels returns non-empty strings for key labels.
+	 * Tests that get_labels returns non-empty strings for key labels.
 	 */
 	public function test_get_labels_values_are_strings(): void {
 
@@ -362,7 +362,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels is filterable via wu_edit_admin_page_labels.
+	 * Tests that get_labels is filterable via wu_edit_admin_page_labels.
 	 */
 	public function test_get_labels_is_filterable(): void {
 
@@ -382,7 +382,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels default edit_label is 'Edit Object'.
+	 * Tests that get_labels default edit_label is 'Edit Object'.
 	 */
 	public function test_get_labels_default_edit_label(): void {
 
@@ -392,7 +392,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels default save_button_label is 'Save'.
+	 * Tests that get_labels default save_button_label is 'Save'.
 	 */
 	public function test_get_labels_default_save_button_label(): void {
 
@@ -402,7 +402,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels default delete_button_label is 'Delete'.
+	 * Tests that get_labels default delete_button_label is 'Delete'.
 	 */
 	public function test_get_labels_default_delete_button_label(): void {
 
@@ -416,7 +416,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * has_title returns false by default.
+	 * Tests that has_title returns false by default.
 	 */
 	public function test_has_title_returns_false(): void {
 
@@ -424,7 +424,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * has_editor returns false by default.
+	 * Tests that has_editor returns false by default.
 	 */
 	public function test_has_editor_returns_false(): void {
 
@@ -436,7 +436,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded sets edit to false when object does not exist.
+	 * Tests that page_loaded sets edit to false when object does not exist.
 	 */
 	public function test_page_loaded_sets_edit_false_for_new_object(): void {
 
@@ -447,7 +447,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded sets the object property.
+	 * Tests that page_loaded sets the object property.
 	 */
 	public function test_page_loaded_sets_object(): void {
 
@@ -458,7 +458,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded sets edit to true when object exists in the database.
+	 * Tests that page_loaded sets edit to true when object exists in the database.
 	 */
 	public function test_page_loaded_sets_edit_true_for_existing_object(): void {
 
@@ -483,7 +483,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded with delete submit_button calls process_delete (guard only).
+	 * Tests that page_loaded with delete submit_button calls process_delete (guard only).
 	 */
 	public function test_page_loaded_with_delete_submit_button(): void {
 
@@ -500,7 +500,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * process_save does nothing when the saving tag is absent from REQUEST.
+	 * Tests that process_save does nothing when the saving tag is absent from REQUEST.
 	 */
 	public function test_process_save_does_nothing_without_saving_tag(): void {
 
@@ -516,7 +516,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * process_delete does nothing when the deleting tag is absent from REQUEST.
+	 * Tests that process_delete does nothing when the deleting tag is absent from REQUEST.
 	 */
 	public function test_process_delete_does_nothing_without_deleting_tag(): void {
 
@@ -530,7 +530,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * remove_lock does nothing when remove-lock is absent from REQUEST.
+	 * Tests that remove_lock does nothing when remove-lock is absent from REQUEST.
 	 */
 	public function test_remove_lock_does_nothing_without_request_key(): void {
 
@@ -544,7 +544,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_save returns false when object->save() returns a WP_Error.
+	 * Tests that handle_save returns false when object->save() returns a WP_Error.
 	 */
 	public function test_handle_save_returns_false_on_wp_error(): void {
 
@@ -561,7 +561,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save with edit=false path returns false on WP_Error.
+	 * Tests that handle_save with edit=false path returns false on WP_Error.
 	 */
 	public function test_handle_save_new_object_wp_error(): void {
 
@@ -578,7 +578,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save adds error notice when save fails.
+	 * Tests that handle_save adds error notice when save fails.
 	 */
 	public function test_handle_save_adds_error_notice_on_failure(): void {
 
@@ -599,7 +599,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_delete returns early when object->delete() returns a WP_Error.
+	 * Tests that handle_delete returns early when object->delete() returns a WP_Error.
 	 */
 	public function test_handle_delete_returns_on_wp_error(): void {
 
@@ -615,7 +615,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_delete adds error notice when delete fails.
+	 * Tests that handle_delete adds error notice when delete fails.
 	 */
 	public function test_handle_delete_adds_error_notice_on_failure(): void {
 
@@ -635,7 +635,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_widgets does not throw when called with a valid screen.
+	 * Tests that register_widgets does not throw when called with a valid screen.
 	 */
 	public function test_register_widgets_does_not_throw(): void {
 
@@ -647,7 +647,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_widgets in edit mode adds delete widget.
+	 * Tests that register_widgets in edit mode adds delete widget.
 	 */
 	public function test_register_widgets_in_edit_mode(): void {
 
@@ -667,7 +667,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_fields_widget registers a meta box without throwing.
+	 * Tests that add_fields_widget registers a meta box without throwing.
 	 */
 	public function test_add_fields_widget_registers_meta_box(): void {
 
@@ -686,7 +686,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_fields_widget with data-wu-app adds loading field.
+	 * Tests that add_fields_widget with data-wu-app adds loading field.
 	 */
 	public function test_add_fields_widget_with_vue_app(): void {
 
@@ -708,7 +708,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_fields_widget meta box callback renders form without throwing.
+	 * Tests that add_fields_widget meta box callback renders form without throwing.
 	 */
 	public function test_add_fields_widget_callback_renders(): void {
 
@@ -758,7 +758,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_save_widget registers without throwing.
+	 * Tests that add_save_widget registers without throwing.
 	 */
 	public function test_add_save_widget_registers(): void {
 
@@ -770,7 +770,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_save_widget shows locked state when object is locked and in edit mode.
+	 * Tests that add_save_widget shows locked state when object is locked and in edit mode.
 	 */
 	public function test_add_save_widget_locked_object(): void {
 
@@ -789,7 +789,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_save_widget with vue app attribute registers without throwing.
+	 * Tests that add_save_widget with vue app attribute registers without throwing.
 	 */
 	public function test_add_save_widget_with_vue_app(): void {
 
@@ -812,7 +812,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_delete_widget registers without throwing.
+	 * Tests that add_delete_widget registers without throwing.
 	 */
 	public function test_add_delete_widget_registers(): void {
 
@@ -824,7 +824,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_delete_widget merges custom field settings.
+	 * Tests that add_delete_widget merges custom field settings.
 	 */
 	public function test_add_delete_widget_with_custom_fields(): void {
 
@@ -849,7 +849,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_widget registers a generic meta box without throwing.
+	 * Tests that add_widget registers a generic meta box without throwing.
 	 */
 	public function test_add_widget_registers(): void {
 
@@ -871,7 +871,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_info_widget registers without throwing for a new object.
+	 * Tests that add_info_widget registers without throwing for a new object.
 	 */
 	public function test_add_info_widget_new_object(): void {
 
@@ -889,7 +889,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_info_widget in edit mode includes date_modified field.
+	 * Tests that add_info_widget in edit mode includes date_modified field.
 	 */
 	public function test_add_info_widget_edit_mode(): void {
 
@@ -909,7 +909,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_info_widget uses date_registered key when object has get_date_registered.
+	 * Tests that add_info_widget uses date_registered key when object has get_date_registered.
 	 */
 	public function test_add_info_widget_uses_date_registered_when_available(): void {
 
@@ -932,7 +932,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_info_widget with modified=false skips date_modified field.
+	 * Tests that add_info_widget with modified=false skips date_modified field.
 	 */
 	public function test_add_info_widget_skip_modified(): void {
 
@@ -957,7 +957,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_tabs_widget registers without throwing.
+	 * Tests that add_tabs_widget registers without throwing.
 	 */
 	public function test_add_tabs_widget_registers(): void {
 
@@ -982,7 +982,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_tabs_widget with multiple sections registers without throwing.
+	 * Tests that add_tabs_widget with multiple sections registers without throwing.
 	 */
 	public function test_add_tabs_widget_multiple_sections(): void {
 
@@ -1012,7 +1012,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_tabs_widget meta box callback renders without throwing.
+	 * Tests that add_tabs_widget meta box callback renders without throwing.
 	 */
 	public function test_add_tabs_widget_callback_renders(): void {
 
@@ -1069,7 +1069,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_list_table_widget registers a meta box without throwing.
+	 * Tests that add_list_table_widget registers a meta box without throwing.
 	 */
 	public function test_add_list_table_widget_registers(): void {
 
@@ -1089,7 +1089,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_list_table_widget with query_filter callable registers filter.
+	 * Tests that add_list_table_widget with query_filter callable registers filter.
 	 */
 	public function test_add_list_table_widget_with_query_filter(): void {
 
@@ -1112,7 +1112,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_list_table_widget meta box callback renders without throwing.
+	 * Tests that add_list_table_widget meta box callback renders without throwing.
 	 */
 	public function test_add_list_table_widget_callback_renders(): void {
 
@@ -1156,7 +1156,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output() method exists and is callable.
+	 * Tests that output() method exists and is callable.
 	 *
 	 * The full output() execution requires wu_wrap_use_container() which is
 	 * only available when the full plugin template system is loaded. We verify
@@ -1173,7 +1173,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * hooks() registers the removable_query_args filter.
+	 * Tests that hooks() registers the removable_query_args filter.
 	 */
 	public function test_hooks_registers_removable_query_args_filter(): void {
 
@@ -1190,7 +1190,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * edit property defaults to false.
+	 * Tests that edit property defaults to false.
 	 */
 	public function test_edit_defaults_to_false(): void {
 
@@ -1198,7 +1198,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * edit property can be set to true.
+	 * Tests that edit property can be set to true.
 	 */
 	public function test_edit_can_be_set_to_true(): void {
 
@@ -1212,7 +1212,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * object_id is set correctly.
+	 * Tests that object_id is set correctly.
 	 */
 	public function test_object_id_is_set(): void {
 
@@ -1224,7 +1224,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_object returns a Discount_Code instance.
+	 * Tests that get_object returns a Discount_Code instance.
 	 */
 	public function test_get_object_returns_discount_code(): void {
 
@@ -1234,7 +1234,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_object returns the same instance on repeated calls.
+	 * Tests that get_object returns the same instance on repeated calls.
 	 */
 	public function test_get_object_returns_same_instance(): void {
 
@@ -1249,7 +1249,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_lock_notices does not add a notice when object is not locked.
+	 * Tests that add_lock_notices does not add a notice when object is not locked.
 	 */
 	public function test_add_lock_notices_no_notice_when_unlocked(): void {
 
@@ -1263,7 +1263,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_lock_notices does not add a notice when not in edit mode.
+	 * Tests that add_lock_notices does not add a notice when not in edit mode.
 	 */
 	public function test_add_lock_notices_no_notice_when_not_edit(): void {
 
@@ -1276,7 +1276,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_lock_notices adds a warning notice when object is locked and in edit mode.
+	 * Tests that add_lock_notices adds a warning notice when object is locked and in edit mode.
 	 */
 	public function test_add_lock_notices_adds_warning_when_locked_and_edit(): void {
 
@@ -1296,7 +1296,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_lock_notices notice includes unlock action link.
+	 * Tests that add_lock_notices notice includes unlock action link.
 	 */
 	public function test_add_lock_notices_includes_unlock_action(): void {
 
@@ -1320,7 +1320,7 @@ class Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts does not throw.
+	 * Tests that register_scripts does not throw.
 	 */
 	public function test_register_scripts_does_not_throw(): void {
 

@@ -524,7 +524,7 @@ class Site_Manager_Test extends \WP_UnitTestCase {
 
 		wu_save_setting('search_and_replace', []);
 
-		add_filter('wu_search_and_replace_on_duplication', function ($settings, $from, $to) {
+		add_filter('wu_search_and_replace_on_duplication', function ($settings, $from, $to) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$settings['filter-key'] = 'filter-value';
 			return $settings;
 		}, 10, 3);
@@ -2956,7 +2956,7 @@ class Site_Manager_Test extends \WP_UnitTestCase {
 
 		$filter_applied = false;
 
-		add_filter('get_blogs_of_user', function ($sites, $uid, $all) use (&$filter_applied) {
+		add_filter('get_blogs_of_user', function ($sites, $uid, $all) use (&$filter_applied) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$filter_applied = true;
 			return $sites;
 		}, 10, 3);
@@ -4162,7 +4162,7 @@ class Site_Manager_Test extends \WP_UnitTestCase {
 
 		$filter_applied = false;
 
-		add_filter('wu_demo_go_live_url', function ($url, $site) use (&$filter_applied) {
+		add_filter('wu_demo_go_live_url', function ($url, $site) use (&$filter_applied) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 			$filter_applied = true;
 			return $url;
 		}, 10, 2);

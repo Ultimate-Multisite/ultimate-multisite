@@ -1,4 +1,13 @@
 <?php
+/**
+ * License handler
+ *
+ * Compatibility stub kept so addons that still call the license API keep working.
+ *
+ * @package WP_Ultimo
+ * @subpackage License
+ * @since n.e.x.t
+ */
 
 namespace WP_Ultimo;
 

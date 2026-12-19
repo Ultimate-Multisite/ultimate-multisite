@@ -132,7 +132,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_id() returns the value of the $id property.
+	 * Tests that get_id() returns the value of the $id property.
 	 */
 	public function test_get_id_returns_id(): void {
 		$this->assertSame('test-page', $this->page->get_id());
@@ -143,14 +143,14 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title() returns the concrete class title.
+	 * Tests that get_title() returns the concrete class title.
 	 */
 	public function test_get_title_returns_title(): void {
 		$this->assertSame('Test Page Title', $this->page->get_title());
 	}
 
 	/**
-	 * get_menu_title() returns the concrete class menu title.
+	 * Tests that get_menu_title() returns the concrete class menu title.
 	 */
 	public function test_get_menu_title_returns_menu_title(): void {
 		$this->assertSame('Test Menu Title', $this->page->get_menu_title());
@@ -184,14 +184,14 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_badge() returns empty string when badge_count is 0.
+	 * Tests that get_badge() returns empty string when badge_count is 0.
 	 */
 	public function test_get_badge_returns_empty_when_count_is_zero(): void {
 		$this->assertSame('', $this->page->get_badge());
 	}
 
 	/**
-	 * get_badge() returns HTML span when badge_count >= 1.
+	 * Tests that get_badge() returns HTML span when badge_count >= 1.
 	 */
 	public function test_get_badge_returns_markup_when_count_is_positive(): void {
 		// Use reflection to set protected property.
@@ -207,7 +207,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_badge() returns empty string when badge_count is exactly 0.
+	 * Tests that get_badge() returns empty string when badge_count is exactly 0.
 	 */
 	public function test_get_badge_boundary_zero(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'badge_count');
@@ -218,7 +218,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_badge() returns markup when badge_count is exactly 1.
+	 * Tests that get_badge() returns markup when badge_count is exactly 1.
 	 */
 	public function test_get_badge_boundary_one(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'badge_count');
@@ -235,7 +235,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_label() returns menu title concatenated with badge.
+	 * Tests that get_menu_label() returns menu title concatenated with badge.
 	 */
 	public function test_get_menu_label_without_badge(): void {
 		$label = $this->page->get_menu_label();
@@ -244,7 +244,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_menu_label() includes badge HTML when badge_count > 0.
+	 * Tests that get_menu_label() includes badge HTML when badge_count > 0.
 	 */
 	public function test_get_menu_label_with_badge(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'badge_count');
@@ -262,7 +262,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_capability() returns network_admin_menu capability when in network admin.
+	 * Tests that get_capability() returns network_admin_menu capability when in network admin.
 	 */
 	public function test_get_capability_returns_network_admin_capability(): void {
 		// Simulate network admin context.
@@ -280,7 +280,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_capability() returns admin_menu capability when in regular admin.
+	 * Tests that get_capability() returns admin_menu capability when in regular admin.
 	 */
 	public function test_get_capability_returns_admin_capability(): void {
 		// Simulate regular admin (not network, not user admin).
@@ -298,7 +298,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * action_links() returns an empty array by default.
+	 * Tests that action_links() returns an empty array by default.
 	 */
 	public function test_action_links_returns_empty_array(): void {
 		$links = $this->page->action_links();
@@ -312,7 +312,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title_links() applies the wu_page_get_title_links filter.
+	 * Tests that get_title_links() applies the wu_page_get_title_links filter.
 	 */
 	public function test_get_title_links_applies_filter(): void {
 		$extra_link = [
@@ -346,7 +346,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_title_links() passes the page instance as second filter argument.
+	 * Tests that get_title_links() passes the page instance as second filter argument.
 	 */
 	public function test_get_title_links_passes_page_instance_to_filter(): void {
 		$captured_page = null;
@@ -373,7 +373,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * fix_menu_highlight() returns the file unchanged when highlight_menu_slug is not set.
+	 * Tests that fix_menu_highlight() returns the file unchanged when highlight_menu_slug is not set.
 	 */
 	public function test_fix_menu_highlight_returns_file_unchanged_when_no_slug(): void {
 		$result = $this->page->fix_menu_highlight('some-file.php');
@@ -382,7 +382,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * fix_menu_highlight() rewrites file and plugin_page when slug is set and page matches.
+	 * Tests that fix_menu_highlight() rewrites file and plugin_page when slug is set and page matches.
 	 */
 	public function test_fix_menu_highlight_rewrites_when_slug_set_and_page_matches(): void {
 		$page = $this->getMockBuilder(Concrete_Test_Admin_Page_With_Highlight::class)
@@ -400,7 +400,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * fix_menu_highlight() does not rewrite when page GET param does not match.
+	 * Tests that fix_menu_highlight() does not rewrite when page GET param does not match.
 	 */
 	public function test_fix_menu_highlight_does_not_rewrite_when_page_mismatch(): void {
 		$page = $this->getMockBuilder(Concrete_Test_Admin_Page_With_Highlight::class)
@@ -418,7 +418,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * fix_menu_highlight() does not rewrite when page GET param is absent.
+	 * Tests that fix_menu_highlight() does not rewrite when page GET param is absent.
 	 */
 	public function test_fix_menu_highlight_does_not_rewrite_when_no_page_param(): void {
 		$page = $this->getMockBuilder(Concrete_Test_Admin_Page_With_Highlight::class)
@@ -438,7 +438,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * fix_subdomain_name() renames the first submenu item when conditions are met.
+	 * Tests that fix_subdomain_name() renames the first submenu item when conditions are met.
 	 */
 	public function test_fix_subdomain_name_renames_first_submenu_item(): void {
 		global $submenu;
@@ -466,7 +466,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * fix_subdomain_name() does nothing when type is not 'menu'.
+	 * Tests that fix_subdomain_name() does nothing when type is not 'menu'.
 	 */
 	public function test_fix_subdomain_name_does_nothing_for_submenu_type(): void {
 		global $submenu;
@@ -490,7 +490,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * fix_subdomain_name() does nothing when submenu entry does not exist.
+	 * Tests that fix_subdomain_name() does nothing when submenu entry does not exist.
 	 */
 	public function test_fix_subdomain_name_does_nothing_when_no_submenu_entry(): void {
 		global $submenu;
@@ -554,7 +554,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_admin_body_classes() adds the page-specific class to admin_body_class.
+	 * Tests that add_admin_body_classes() adds the page-specific class to admin_body_class.
 	 */
 	public function test_add_admin_body_classes_adds_page_class(): void {
 		$classes = $this->get_body_classes_from_page($this->page);
@@ -564,7 +564,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_admin_body_classes() adds wu-hide-admin-notices when hide_admin_notices is true.
+	 * Tests that add_admin_body_classes() adds wu-hide-admin-notices when hide_admin_notices is true.
 	 */
 	public function test_add_admin_body_classes_adds_hide_notices_class(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'hide_admin_notices');
@@ -577,7 +577,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_admin_body_classes() adds 'folded' class when fold_menu is true.
+	 * Tests that add_admin_body_classes() adds 'folded' class when fold_menu is true.
 	 */
 	public function test_add_admin_body_classes_adds_folded_class(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'fold_menu');
@@ -590,7 +590,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_admin_body_classes() adds wu-remove-frame and folded when remove_frame is true.
+	 * Tests that add_admin_body_classes() adds wu-remove-frame and folded when remove_frame is true.
 	 */
 	public function test_add_admin_body_classes_adds_remove_frame_class(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'remove_frame');
@@ -604,7 +604,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_admin_body_classes() adds wu-network-admin class when in network admin.
+	 * Tests that add_admin_body_classes() adds wu-network-admin class when in network admin.
 	 */
 	public function test_add_admin_body_classes_adds_network_admin_class(): void {
 		$GLOBALS['current_screen'] = \WP_Screen::get('dashboard-network');
@@ -617,7 +617,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_admin_body_classes() does not add wu-hide-admin-notices when hide_admin_notices is false.
+	 * Tests that add_admin_body_classes() does not add wu-hide-admin-notices when hide_admin_notices is false.
 	 */
 	public function test_add_admin_body_classes_no_hide_notices_by_default(): void {
 		$classes = $this->get_body_classes_from_page($this->page);
@@ -630,7 +630,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * install_hooks() fires wu_page_load action.
+	 * Tests that install_hooks() fires wu_page_load action.
 	 */
 	public function test_install_hooks_fires_wu_page_load_action(): void {
 		$fired = false;
@@ -650,7 +650,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * install_hooks() fires the page-specific wu_page_{id}_load action.
+	 * Tests that install_hooks() fires the page-specific wu_page_{id}_load action.
 	 */
 	public function test_install_hooks_fires_page_specific_load_action(): void {
 		$fired = false;
@@ -670,7 +670,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * install_hooks() registers parent_file and submenu_file filters.
+	 * Tests that install_hooks() registers parent_file and submenu_file filters.
 	 */
 	public function test_install_hooks_registers_menu_highlight_filters(): void {
 		$this->page->install_hooks();
@@ -683,7 +683,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * install_hooks() populates action_links from action_links() method.
+	 * Tests that install_hooks() populates action_links from action_links() method.
 	 */
 	public function test_install_hooks_populates_action_links(): void {
 		// action_links() returns [] by default; just verify it runs without error.
@@ -697,7 +697,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * fire_register_widgets_hook() fires the wu_page_{id}_register_widgets action.
+	 * Tests that fire_register_widgets_hook() fires the wu_page_{id}_register_widgets action.
 	 */
 	public function test_fire_register_widgets_hook_fires_action(): void {
 		$fired_id        = null;
@@ -728,7 +728,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * enqueue_default_hooks() registers load-{page_hook} actions when page_hook is set.
+	 * Tests that enqueue_default_hooks() registers load-{page_hook} actions when page_hook is set.
 	 */
 	public function test_enqueue_default_hooks_registers_load_actions_when_hook_set(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'page_hook');
@@ -752,7 +752,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * enqueue_default_hooks() does nothing when page_hook is empty.
+	 * Tests that enqueue_default_hooks() does nothing when page_hook is empty.
 	 */
 	public function test_enqueue_default_hooks_does_nothing_when_no_hook(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'page_hook');
@@ -766,7 +766,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * enqueue_default_hooks() fires wu_enqueue_extra_hooks action when page_hook is set.
+	 * Tests that enqueue_default_hooks() fires wu_enqueue_extra_hooks action when page_hook is set.
 	 */
 	public function test_enqueue_default_hooks_fires_extra_hooks_action(): void {
 		$ref = new \ReflectionProperty(Base_Admin_Page::class, 'page_hook');
@@ -795,7 +795,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_branding() registers in_admin_header and in_admin_footer hooks when branding is not removed.
+	 * Tests that add_branding() registers in_admin_header and in_admin_footer hooks when branding is not removed.
 	 */
 	public function test_add_branding_registers_hooks_when_branding_enabled(): void {
 		// Ensure the filter returns false (branding not removed).
@@ -814,7 +814,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_branding() does not register hooks when branding is removed via filter.
+	 * Tests that add_branding() does not register hooks when branding is removed via filter.
 	 */
 	public function test_add_branding_skips_hooks_when_branding_removed(): void {
 		add_filter('wp_ultimo_remove_branding', '__return_true');
@@ -832,7 +832,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * display() fires wu_page_before_render action.
+	 * Tests that display() fires wu_page_before_render action.
 	 */
 	public function test_display_fires_before_render_action(): void {
 		$fired = false;
@@ -854,7 +854,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * display() fires the page-specific wu_page_{id}_before_render action.
+	 * Tests that display() fires the page-specific wu_page_{id}_before_render action.
 	 */
 	public function test_display_fires_page_specific_before_render_action(): void {
 		$fired = false;
@@ -876,7 +876,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * display() fires wu_page_after_render action.
+	 * Tests that display() fires wu_page_after_render action.
 	 */
 	public function test_display_fires_after_render_action(): void {
 		$fired = false;
@@ -898,7 +898,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * display() fires the page-specific wu_page_{id}_after_render action.
+	 * Tests that display() fires the page-specific wu_page_{id}_after_render action.
 	 */
 	public function test_display_fires_page_specific_after_render_action(): void {
 		$fired = false;
@@ -920,7 +920,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * display() calls output() which produces content.
+	 * Tests that display() calls output() which produces content.
 	 */
 	public function test_display_calls_output(): void {
 		ob_start();
@@ -931,7 +931,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * display() adds wp_ultimo_render_vars filter that injects page_title.
+	 * Tests that display() adds wp_ultimo_render_vars filter that injects page_title.
 	 */
 	public function test_display_adds_render_vars_filter(): void {
 		ob_start();
@@ -951,7 +951,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * start_init() fires wu_page_added action with page id.
+	 * Tests that start_init() fires wu_page_added action with page id.
 	 */
 	public function test_start_init_fires_wu_page_added_action(): void {
 		$fired_id = null;
@@ -971,7 +971,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * start_init() registers add_menu_page on each supported panel.
+	 * Tests that start_init() registers add_menu_page on each supported panel.
 	 */
 	public function test_start_init_registers_add_menu_page_on_panels(): void {
 		$this->page->start_init();
@@ -986,7 +986,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * start_init() registers fix_subdomain_name on each supported panel.
+	 * Tests that start_init() registers fix_subdomain_name on each supported panel.
 	 */
 	public function test_start_init_registers_fix_subdomain_name_on_panels(): void {
 		$this->page->start_init();
@@ -1003,7 +1003,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_menu_page() calls add_submenu_page() when type is 'submenu'.
+	 * Tests that add_menu_page() calls add_submenu_page() when type is 'submenu'.
 	 */
 	public function test_add_menu_page_calls_add_submenu_page_for_submenu_type(): void {
 		global $submenu;
@@ -1031,7 +1031,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_toplevel_menu_page() sets edit=true when 'id' is in the request.
+	 * Tests that add_toplevel_menu_page() sets edit=true when 'id' is in the request.
 	 */
 	public function test_add_toplevel_menu_page_sets_edit_when_id_in_request(): void {
 		$_REQUEST['id'] = 42;
@@ -1059,7 +1059,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_submenu_page() sets edit=true when 'id' is in the request.
+	 * Tests that add_submenu_page() sets edit=true when 'id' is in the request.
 	 */
 	public function test_add_submenu_page_sets_edit_when_id_in_request(): void {
 		$_REQUEST['id'] = 99;
@@ -1086,7 +1086,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * init() is callable and returns void without error.
+	 * Tests that init() is callable and returns void without error.
 	 */
 	public function test_init_is_callable(): void {
 		$this->page->init();
@@ -1094,7 +1094,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded() is callable and returns void without error.
+	 * Tests that page_loaded() is callable and returns void without error.
 	 */
 	public function test_page_loaded_is_callable(): void {
 		$this->page->page_loaded();
@@ -1102,7 +1102,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * hooks() is callable and returns void without error.
+	 * Tests that hooks() is callable and returns void without error.
 	 */
 	public function test_hooks_is_callable(): void {
 		$this->page->hooks();
@@ -1110,7 +1110,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * screen_options() is callable and returns void without error.
+	 * Tests that screen_options() is callable and returns void without error.
 	 */
 	public function test_screen_options_is_callable(): void {
 		$this->page->screen_options();
@@ -1118,7 +1118,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts() is callable and returns void without error.
+	 * Tests that register_scripts() is callable and returns void without error.
 	 */
 	public function test_register_scripts_is_callable(): void {
 		$this->page->register_scripts();
@@ -1126,7 +1126,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_widgets() is callable and returns void without error.
+	 * Tests that register_widgets() is callable and returns void without error.
 	 */
 	public function test_register_widgets_is_callable(): void {
 		$this->page->register_widgets();
@@ -1134,7 +1134,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_forms() is callable and returns void without error.
+	 * Tests that register_forms() is callable and returns void without error.
 	 */
 	public function test_register_forms_is_callable(): void {
 		$this->page->register_forms();
@@ -1262,7 +1262,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_capability() returns user_admin_menu capability when in user admin.
+	 * Tests that get_capability() returns user_admin_menu capability when in user admin.
 	 */
 	public function test_get_capability_returns_user_admin_capability(): void {
 		// Simulate user admin context by setting current_screen to user-admin.
@@ -1280,7 +1280,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * add_container_toggle() calls wu_get_template with correct arguments.
+	 * Tests that add_container_toggle() calls wu_get_template with correct arguments.
 	 */
 	public function test_add_container_toggle_calls_wu_get_template(): void {
 		$captured_template = null;
@@ -1312,7 +1312,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * brand_header() runs without error (covers wu_get_template call).
+	 * Tests that brand_header() runs without error (covers wu_get_template call).
 	 */
 	public function test_brand_header_runs_without_error(): void {
 		ob_start();
@@ -1323,7 +1323,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * brand_footer() runs without error (covers wu_get_template call).
+	 * Tests that brand_footer() runs without error (covers wu_get_template call).
 	 */
 	public function test_brand_footer_runs_without_error(): void {
 		ob_start();
@@ -1338,7 +1338,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title_links() adds a Documentation link when wu_get_documentation_url returns a URL.
+	 * Tests that get_title_links() adds a Documentation link when wu_get_documentation_url returns a URL.
 	 */
 	public function test_get_title_links_adds_documentation_link_when_url_exists(): void {
 		// Make wu_get_documentation_url return a URL for our page ID.
@@ -1379,7 +1379,7 @@ class Base_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_title_links() does not add Documentation link when no URL exists.
+	 * Tests that get_title_links() does not add Documentation link when no URL exists.
 	 */
 	public function test_get_title_links_no_documentation_link_when_no_url(): void {
 		// Ensure no documentation URL for our test page ID.

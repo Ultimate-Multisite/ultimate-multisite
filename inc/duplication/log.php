@@ -1,4 +1,14 @@
 <?php
+/**
+ * Duplication log
+ *
+ * Logging helpers used when duplicating sites.
+ *
+ * @package WP_Ultimo
+ * @subpackage Duplication
+ * @since n.e.x.t
+ */
+
 defined('ABSPATH') || exit;
 
 if ( ! class_exists('MUCD_Log') ) {
@@ -127,7 +137,7 @@ if ( ! class_exists('MUCD_Log') ) {
 		 */
 		private function init_file(): bool {
 			if (MUCD_Files::init_dir($this->log_dir_path) !== false) {
-				if ( ! $this->fp = @fopen($this->log_file_path, 'a') ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+				if ( ! $this->fp = @fopen($this->log_file_path, 'a') ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen, WordPress.PHP.NoSilencedErrors.Discouraged -- An unwritable log file must not print a warning.
 					return false;
 				}
 
@@ -147,7 +157,7 @@ if ( ! class_exists('MUCD_Log') ) {
 		 */
 		public function write_log($message): bool {
 			if (false !== $this->mod && $this->can_write() ) {
-				$time = @gmdate('[d/M/Y:H:i:s]');
+				$time = gmdate('[d/M/Y:H:i:s]');
 				fwrite($this->fp, "$time $message" . "\r\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
 				return true;
 			}
@@ -161,7 +171,9 @@ if ( ! class_exists('MUCD_Log') ) {
 		 * @since 0.2.0
 		 */
 		public function close_log(): void {
-			@fclose($this->fp); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			if (is_resource($this->fp)) {
+				fclose($this->fp); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			}
 		}
 	}
 }

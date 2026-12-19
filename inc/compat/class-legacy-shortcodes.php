@@ -292,7 +292,7 @@ class Legacy_Shortcodes {
 	 * @param string $content Shortcode content.
 	 * @return string
 	 */
-	public function pricing_table($atts, $content) {
+	public function pricing_table($atts, $content) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Shortcode callbacks always receive these arguments.
 
 		global $post;
 
@@ -472,7 +472,7 @@ class Legacy_Shortcodes {
 	 * @param string $content Shortcode content.
 	 * @return string
 	 */
-	public function templates_list($atts, $content) {
+	public function templates_list($atts, $content) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Shortcode callbacks always receive these arguments.
 
 		global $post;
 

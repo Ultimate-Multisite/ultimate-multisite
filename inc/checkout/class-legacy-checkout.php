@@ -264,7 +264,7 @@ class Legacy_Checkout {
 		wp_add_inline_style('legacy-signup', $this->get_legacy_dynamic_styles());
 
 		// Do not get the login if the first step
-		if ('plan' != $this->step) {
+		if ('plan' !== (string) $this->step) {
 			wp_enqueue_style('login');
 		}
 
@@ -694,7 +694,7 @@ class Legacy_Checkout {
 	 * @param bool $die If we should die when there's no transient set.
 	 * @return array The transient information
 	 */
-	public static function get_transient($die = true) {
+	public static function get_transient($die = true) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Kept for backward compatibility with existing callers.
 
 		if (self::is_customizer()) {
 			$transient = [
@@ -702,11 +702,6 @@ class Legacy_Checkout {
 			];
 		} else {
 			$transient = wu_get_session('signup')->get('form');
-		}
-
-		if ($die && empty($transient)) {
-
-			// wp_die(__('Try again', 'ultimate-multisite'));
 		}
 
 		if (is_null($transient)) {
@@ -758,7 +753,7 @@ class Legacy_Checkout {
 
 		?>
 
-		<?php if ('plan' == $step) { ?>
+		<?php if ('plan' === (string) $step) { ?>
 
 		<input type="hidden" name="wu_action" value="wu_new_user">
 		<input type="hidden" id="wu_plan_freq" name="plan_freq" value="<?php echo esc_attr($freq); ?>">

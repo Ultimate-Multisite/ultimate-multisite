@@ -77,7 +77,7 @@ defined('ABSPATH') || exit;
 			data-search-field="setting_id"
 			data-max-items="1"
 			selected type="text"
-			placeholder="Search Setting"
+			placeholder="<?php esc_attr_e('Search Setting', 'ultimate-multisite'); ?>"
 			class="wu-w-full"
 			>
 

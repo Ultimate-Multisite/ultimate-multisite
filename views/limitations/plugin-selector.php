@@ -1,5 +1,5 @@
 <?php
-/** global $plugins */
+/** Global $plugins */
 defined('ABSPATH') || exit;
 ?>
 

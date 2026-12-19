@@ -118,7 +118,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_preview_url returns a string.
+	 * Tests that get_preview_url returns a string.
 	 */
 	public function test_get_preview_url_returns_string(): void {
 
@@ -128,7 +128,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_preview_url returns non-empty string.
+	 * Tests that get_preview_url returns non-empty string.
 	 */
 	public function test_get_preview_url_non_empty(): void {
 
@@ -138,7 +138,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_preview_url returns site URL.
+	 * Tests that get_preview_url returns site URL.
 	 */
 	public function test_get_preview_url_returns_site_url(): void {
 
@@ -152,7 +152,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded registers display_preview_window action.
+	 * Tests that page_loaded registers display_preview_window action.
 	 */
 	public function test_page_loaded_registers_preview_action(): void {
 
@@ -169,7 +169,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded does not throw.
+	 * Tests that page_loaded does not throw.
 	 */
 	public function test_page_loaded_does_not_throw(): void {
 
@@ -185,7 +185,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * display_preview_window outputs HTML.
+	 * Tests that display_preview_window outputs HTML.
 	 */
 	public function test_display_preview_window_outputs_html(): void {
 
@@ -201,7 +201,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts does not throw.
+	 * Tests that register_scripts does not throw.
 	 */
 	public function test_register_scripts_does_not_throw(): void {
 
@@ -211,7 +211,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts enqueues wu-customizer script.
+	 * Tests that register_scripts enqueues wu-customizer script.
 	 */
 	public function test_register_scripts_enqueues_customizer(): void {
 
@@ -221,7 +221,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_scripts enqueues wp-color-picker.
+	 * Tests that register_scripts enqueues wp-color-picker.
 	 */
 	public function test_register_scripts_enqueues_color_picker(): void {
 
@@ -236,7 +236,7 @@ class Customizer_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * has_title returns false.
+	 * Tests that has_title returns false.
 	 */
 	public function test_has_title_returns_false(): void {
 

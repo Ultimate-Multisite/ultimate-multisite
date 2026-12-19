@@ -274,7 +274,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns 'Add new Customer' when not in edit mode.
+	 * Tests that get_title returns 'Add new Customer' when not in edit mode.
 	 */
 	public function test_get_title_add_new(): void {
 
@@ -290,7 +290,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_title returns 'Edit Customer' when in edit mode.
+	 * Tests that get_title returns 'Edit Customer' when in edit mode.
 	 */
 	public function test_get_title_edit(): void {
 
@@ -310,7 +310,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns 'Edit Customer'.
+	 * Tests that get_menu_title returns 'Edit Customer'.
 	 */
 	public function test_get_menu_title(): void {
 
@@ -325,7 +325,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * action_links returns an empty array.
+	 * Tests that action_links returns an empty array.
 	 */
 	public function test_action_links(): void {
 
@@ -340,7 +340,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_labels returns an array with all required keys.
+	 * Tests that get_labels returns an array with all required keys.
 	 */
 	public function test_get_labels_returns_required_keys(): void {
 
@@ -359,7 +359,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels returns correct string values.
+	 * Tests that get_labels returns correct string values.
 	 */
 	public function test_get_labels_values(): void {
 
@@ -372,7 +372,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_labels updated_message is non-empty.
+	 * Tests that get_labels updated_message is non-empty.
 	 */
 	public function test_get_labels_updated_message_non_empty(): void {
 
@@ -386,7 +386,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * has_title returns false.
+	 * Tests that has_title returns false.
 	 */
 	public function test_has_title_returns_false(): void {
 
@@ -398,7 +398,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * hooks() registers handle_send_verification_notice action.
+	 * Tests that hooks() registers handle_send_verification_notice action.
 	 */
 	public function test_hooks_registers_verification_notice_action(): void {
 
@@ -411,7 +411,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * hooks() registers remove_query_args filter.
+	 * Tests that hooks() registers remove_query_args filter.
 	 */
 	public function test_hooks_registers_remove_query_args_filter(): void {
 
@@ -428,7 +428,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * remove_query_args appends notice_verification_sent to the list.
+	 * Tests that remove_query_args appends notice_verification_sent to the list.
 	 */
 	public function test_remove_query_args_appends_notice_verification_sent(): void {
 
@@ -439,7 +439,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * remove_query_args appends delete_meta_key to the list.
+	 * Tests that remove_query_args appends delete_meta_key to the list.
 	 */
 	public function test_remove_query_args_appends_delete_meta_key(): void {
 
@@ -449,7 +449,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * remove_query_args appends _wpnonce to the list.
+	 * Tests that remove_query_args appends _wpnonce to the list.
 	 */
 	public function test_remove_query_args_appends_wpnonce(): void {
 
@@ -459,7 +459,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * remove_query_args returns non-array input unchanged.
+	 * Tests that remove_query_args returns non-array input unchanged.
 	 */
 	public function test_remove_query_args_returns_non_array_unchanged(): void {
 
@@ -469,7 +469,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * remove_query_args with empty array returns three args.
+	 * Tests that remove_query_args with empty array returns three args.
 	 */
 	public function test_remove_query_args_with_empty_array(): void {
 
@@ -479,7 +479,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * remove_query_args preserves existing entries.
+	 * Tests that remove_query_args preserves existing entries.
 	 */
 	public function test_remove_query_args_preserves_existing(): void {
 
@@ -495,7 +495,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_send_verification_notice outputs notice when query arg is present.
+	 * Tests that handle_send_verification_notice outputs notice when query arg is present.
 	 */
 	public function test_handle_send_verification_notice_outputs_when_arg_present(): void {
 
@@ -509,7 +509,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_send_verification_notice outputs nothing when query arg is absent.
+	 * Tests that handle_send_verification_notice outputs nothing when query arg is absent.
 	 */
 	public function test_handle_send_verification_notice_silent_when_arg_absent(): void {
 
@@ -525,7 +525,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * memberships_query_filter adds customer_id to args.
+	 * Tests that memberships_query_filter adds customer_id to args.
 	 */
 	public function test_memberships_query_filter_adds_customer_id(): void {
 
@@ -537,7 +537,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * memberships_query_filter preserves existing args.
+	 * Tests that memberships_query_filter preserves existing args.
 	 */
 	public function test_memberships_query_filter_preserves_existing_args(): void {
 
@@ -549,7 +549,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * memberships_query_filter works with empty args.
+	 * Tests that memberships_query_filter works with empty args.
 	 */
 	public function test_memberships_query_filter_with_empty_args(): void {
 
@@ -564,7 +564,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * sites_query_filter adds meta_query with customer_id.
+	 * Tests that sites_query_filter adds meta_query with customer_id.
 	 */
 	public function test_sites_query_filter_adds_meta_query(): void {
 
@@ -578,7 +578,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * sites_query_filter preserves existing args.
+	 * Tests that sites_query_filter preserves existing args.
 	 */
 	public function test_sites_query_filter_preserves_existing_args(): void {
 
@@ -594,7 +594,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * events_query_filter adds object_type and object_id.
+	 * Tests that events_query_filter adds object_type and object_id.
 	 */
 	public function test_events_query_filter_adds_object_type_and_id(): void {
 
@@ -608,7 +608,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * events_query_filter preserves existing args.
+	 * Tests that events_query_filter preserves existing args.
 	 */
 	public function test_events_query_filter_preserves_existing_args(): void {
 
@@ -620,7 +620,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * events_query_filter object_id is an integer.
+	 * Tests that events_query_filter object_id is an integer.
 	 */
 	public function test_events_query_filter_object_id_is_integer(): void {
 
@@ -634,7 +634,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * restricted_customer_meta_keys returns true for wu_verification_key.
+	 * Tests that restricted_customer_meta_keys returns true for wu_verification_key.
 	 */
 	public function test_restricted_meta_keys_wu_verification_key(): void {
 
@@ -642,7 +642,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * restricted_customer_meta_keys returns true for wu_billing_address.
+	 * Tests that restricted_customer_meta_keys returns true for wu_billing_address.
 	 */
 	public function test_restricted_meta_keys_wu_billing_address(): void {
 
@@ -650,7 +650,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * restricted_customer_meta_keys returns true for ip_state.
+	 * Tests that restricted_customer_meta_keys returns true for ip_state.
 	 */
 	public function test_restricted_meta_keys_ip_state(): void {
 
@@ -658,7 +658,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * restricted_customer_meta_keys returns true for ip_country.
+	 * Tests that restricted_customer_meta_keys returns true for ip_country.
 	 */
 	public function test_restricted_meta_keys_ip_country(): void {
 
@@ -666,7 +666,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * restricted_customer_meta_keys returns true for wu_has_trialed.
+	 * Tests that restricted_customer_meta_keys returns true for wu_has_trialed.
 	 */
 	public function test_restricted_meta_keys_wu_has_trialed(): void {
 
@@ -674,7 +674,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * restricted_customer_meta_keys returns true for wu_custom_meta_keys.
+	 * Tests that restricted_customer_meta_keys returns true for wu_custom_meta_keys.
 	 */
 	public function test_restricted_meta_keys_wu_custom_meta_keys(): void {
 
@@ -682,7 +682,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * restricted_customer_meta_keys returns false for arbitrary key.
+	 * Tests that restricted_customer_meta_keys returns false for arbitrary key.
 	 */
 	public function test_restricted_meta_keys_returns_false_for_arbitrary_key(): void {
 
@@ -690,7 +690,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * restricted_customer_meta_keys returns false for empty string.
+	 * Tests that restricted_customer_meta_keys returns false for empty string.
 	 */
 	public function test_restricted_meta_keys_returns_false_for_empty_string(): void {
 
@@ -698,7 +698,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * restricted_customer_meta_keys is case-sensitive.
+	 * Tests that restricted_customer_meta_keys is case-sensitive.
 	 */
 	public function test_restricted_meta_keys_is_case_sensitive(): void {
 
@@ -711,7 +711,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * customer_extra_delete_fields returns an array.
+	 * Tests that customer_extra_delete_fields returns an array.
 	 */
 	public function test_customer_extra_delete_fields_returns_array(): void {
 
@@ -726,7 +726,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * customer_extra_delete_fields merges custom fields before existing fields.
+	 * Tests that customer_extra_delete_fields merges custom fields before existing fields.
 	 */
 	public function test_customer_extra_delete_fields_merges_fields(): void {
 
@@ -740,7 +740,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * customer_extra_delete_fields without delete capability omits delete_all field.
+	 * Tests that customer_extra_delete_fields without delete capability omits delete_all field.
 	 *
 	 * Uses user ID 0 (logged-out state) which has no capabilities.
 	 */
@@ -755,7 +755,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * customer_extra_delete_fields without transfer capability omits re_assignment field.
+	 * Tests that customer_extra_delete_fields without transfer capability omits re_assignment field.
 	 *
 	 * Uses user ID 0 (logged-out state) which has no capabilities.
 	 */
@@ -773,7 +773,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * customer_extra_form_attributes adds delete_all_confirmed to state.
+	 * Tests that customer_extra_form_attributes adds delete_all_confirmed to state.
 	 */
 	public function test_customer_extra_form_attributes_adds_delete_all_confirmed(): void {
 
@@ -791,7 +791,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * customer_extra_form_attributes preserves existing state values.
+	 * Tests that customer_extra_form_attributes preserves existing state values.
 	 */
 	public function test_customer_extra_form_attributes_preserves_existing_state(): void {
 
@@ -813,7 +813,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * customer_extra_form_attributes returns array.
+	 * Tests that customer_extra_form_attributes returns array.
 	 */
 	public function test_customer_extra_form_attributes_returns_array(): void {
 
@@ -833,7 +833,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * customer_after_delete_actions with delete_all=false and no re-assignment does nothing.
+	 * Tests that customer_after_delete_actions with delete_all=false and no re-assignment does nothing.
 	 */
 	public function test_customer_after_delete_actions_no_delete_all_no_reassignment(): void {
 
@@ -849,7 +849,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * customer_after_delete_actions with delete_all enqueues async delete for memberships.
+	 * Tests that customer_after_delete_actions with delete_all enqueues async delete for memberships.
 	 */
 	public function test_customer_after_delete_actions_with_delete_all(): void {
 
@@ -878,7 +878,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_country returns a string.
+	 * Tests that render_country returns a string.
 	 */
 	public function test_render_country_returns_string(): void {
 
@@ -888,7 +888,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_country returns country name when country code is set.
+	 * Tests that render_country returns country name when country code is set.
 	 */
 	public function test_render_country_with_country_code(): void {
 
@@ -902,7 +902,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_country returns string when no country code is set.
+	 * Tests that render_country returns string when no country code is set.
 	 */
 	public function test_render_country_without_country_code(): void {
 
@@ -919,7 +919,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded without delete_meta_key calls parent and sets edit.
+	 * Tests that page_loaded without delete_meta_key calls parent and sets edit.
 	 */
 	public function test_page_loaded_without_delete_meta_key(): void {
 
@@ -932,7 +932,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded with delete_meta_key but invalid nonce calls wp_die (guard test).
+	 * Tests that page_loaded with delete_meta_key but invalid nonce calls wp_die (guard test).
 	 *
 	 * We verify the nonce check path is reached by confirming the method
 	 * does not proceed to delete when nonce is absent/invalid.
@@ -953,7 +953,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts does not throw.
+	 * Tests that register_scripts does not throw.
 	 */
 	public function test_register_scripts_does_not_throw(): void {
 
@@ -967,7 +967,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_forms does not throw.
+	 * Tests that register_forms does not throw.
 	 */
 	public function test_register_forms_does_not_throw(): void {
 
@@ -977,7 +977,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_forms registers the transfer_customer form.
+	 * Tests that register_forms registers the transfer_customer form.
 	 */
 	public function test_register_forms_registers_transfer_customer(): void {
 
@@ -991,7 +991,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_forms registers the delete modal form attributes filter.
+	 * Tests that register_forms registers the delete modal form attributes filter.
 	 */
 	public function test_register_forms_registers_delete_modal_attributes_filter(): void {
 
@@ -1004,7 +1004,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_forms registers the after delete action.
+	 * Tests that register_forms registers the after delete action.
 	 */
 	public function test_register_forms_registers_after_delete_action(): void {
 
@@ -1021,7 +1021,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_widgets does not throw when called with a valid screen.
+	 * Tests that register_widgets does not throw when called with a valid screen.
 	 */
 	public function test_register_widgets_does_not_throw(): void {
 
@@ -1037,7 +1037,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * generate_customer_meta_fields returns an array.
+	 * Tests that generate_customer_meta_fields returns an array.
 	 */
 	public function test_generate_customer_meta_fields_returns_array(): void {
 
@@ -1047,7 +1047,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * generate_customer_meta_fields always includes display_new_meta_repeater toggle.
+	 * Tests that generate_customer_meta_fields always includes display_new_meta_repeater toggle.
 	 */
 	public function test_generate_customer_meta_fields_includes_new_meta_repeater_toggle(): void {
 
@@ -1058,7 +1058,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * generate_customer_meta_fields always includes new_meta_fields_wrapper group.
+	 * Tests that generate_customer_meta_fields always includes new_meta_fields_wrapper group.
 	 */
 	public function test_generate_customer_meta_fields_includes_new_meta_fields_wrapper(): void {
 
@@ -1069,7 +1069,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * generate_customer_meta_fields returns non-empty array.
+	 * Tests that generate_customer_meta_fields returns non-empty array.
 	 */
 	public function test_generate_customer_meta_fields_non_empty(): void {
 
@@ -1085,7 +1085,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_save returns false when billing address validation fails.
+	 * Tests that handle_save returns false when billing address validation fails.
 	 */
 	public function test_handle_save_returns_false_on_billing_validation_error(): void {
 
@@ -1109,7 +1109,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_save adds error notice when billing validation fails.
+	 * Tests that handle_save adds error notice when billing validation fails.
 	 */
 	public function test_handle_save_adds_error_notice_on_billing_failure(): void {
 
@@ -1168,7 +1168,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_transfer_customer_modal returns early when customer not found.
+	 * Tests that render_transfer_customer_modal returns early when customer not found.
 	 */
 	public function test_render_transfer_customer_modal_returns_early_when_no_customer(): void {
 
@@ -1182,7 +1182,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_transfer_customer_modal renders form when customer exists.
+	 * Tests that render_transfer_customer_modal renders form when customer exists.
 	 */
 	public function test_render_transfer_customer_modal_renders_when_customer_exists(): void {
 
@@ -1201,7 +1201,7 @@ class Customer_Edit_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_transfer_customer_modal sends JSON error when confirm is not set.
+	 * Tests that handle_transfer_customer_modal sends JSON error when confirm is not set.
 	 */
 	public function test_handle_transfer_customer_modal_error_when_not_confirmed(): void {
 

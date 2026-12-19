@@ -294,7 +294,7 @@ class Product_Test extends \WP_UnitTestCase {
 	/**
 	 * Test that to_array() populates lazy-loaded meta properties (issue #469).
 	 *
-	 * featured_image_id, tax_category, contact_us_label, contact_us_link,
+	 * The featured_image_id, tax_category, contact_us_label, contact_us_link,
 	 * feature_list, available_addons, legacy_options, and pwyw fields are only
 	 * loaded from meta when their getter is first called. Without the to_array()
 	 * override they remain null in REST API responses.
