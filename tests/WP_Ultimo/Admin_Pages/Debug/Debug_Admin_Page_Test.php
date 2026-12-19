@@ -113,7 +113,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns Registered Pages.
+	 * Tests that get_title returns Registered Pages.
 	 */
 	public function test_get_title(): void {
 
@@ -128,7 +128,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns Registered Pages.
+	 * Tests that get_menu_title returns Registered Pages.
 	 */
 	public function test_get_menu_title(): void {
 
@@ -143,7 +143,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_submenu_title returns Registered Pages.
+	 * Tests that get_submenu_title returns Registered Pages.
 	 */
 	public function test_get_submenu_title(): void {
 
@@ -158,7 +158,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_widgets adds meta box.
+	 * Tests that register_widgets adds meta box.
 	 */
 	public function test_register_widgets_adds_meta_box(): void {
 
@@ -177,7 +177,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register_widgets does not throw.
+	 * Tests that register_widgets does not throw.
 	 */
 	public function test_register_widgets_does_not_throw(): void {
 
@@ -193,7 +193,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * render_debug_pages outputs HTML.
+	 * Tests that render_debug_pages outputs HTML.
 	 */
 	public function test_render_debug_pages_outputs_html(): void {
 
@@ -205,7 +205,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_debug_pages outputs list.
+	 * Tests that render_debug_pages outputs list.
 	 */
 	public function test_render_debug_pages_outputs_list(): void {
 
@@ -218,7 +218,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * render_debug_pages outputs links.
+	 * Tests that render_debug_pages outputs links.
 	 */
 	public function test_render_debug_pages_outputs_links(): void {
 
@@ -236,7 +236,7 @@ class Debug_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output renders template.
+	 * Tests that output renders template.
 	 */
 	public function test_output_renders_template(): void {
 

@@ -62,7 +62,7 @@ class Disk_Space_Limits_Test extends \WP_UnitTestCase {
 
 		add_action(
 			'wu_disk_space_downgrade_exceeded',
-			function ($blog_id, $used_mb, $quota_mb, $membership_id) use (&$action_fired, &$fired_args) {
+			function ($blog_id, $used_mb, $quota_mb, $membership_id) use (&$action_fired, &$fired_args) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$action_fired = true;
 				$fired_args   = compact('blog_id', 'used_mb', 'quota_mb', 'membership_id');
 			},

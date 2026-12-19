@@ -131,7 +131,7 @@ endforeach;
 
 			<?php echo number_format($visits_count); ?>
 			/
-			<?php echo $visit_limitations->get_limit() == 0 ? esc_html__('Unlimited', 'ultimate-multisite') : esc_html(number_format((int) $visit_limitations->get_limit())); ?>
+			<?php echo 0 === (int) $visit_limitations->get_limit() ? esc_html__('Unlimited', 'ultimate-multisite') : esc_html(number_format((int) $visit_limitations->get_limit())); ?>
 
 			</div>
 

@@ -36,7 +36,7 @@ class Danger_Functions_Test extends WP_UnitTestCase {
 
 		add_filter(
 			'wu_drop_tables',
-			function ($tables) use (&$filter_called) {
+			function ($tables) use (&$filter_called) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				$filter_called = true;
 				// Return empty array to prevent actual table drops.
 				return [];
@@ -157,7 +157,7 @@ class Danger_Functions_Test extends WP_UnitTestCase {
 	/**
 	 * Test Sites_Table defensively blocks uninstall (DROP TABLE wp_blogs).
 	 *
-	 * wp_blogs is a WordPress core table. Even if a code path bypasses
+	 * The wp_blogs is a WordPress core table. Even if a code path bypasses
 	 * wu_drop_tables()'s $except guard, the table class itself must refuse.
 	 */
 	public function test_sites_table_uninstall_is_noop(): void {

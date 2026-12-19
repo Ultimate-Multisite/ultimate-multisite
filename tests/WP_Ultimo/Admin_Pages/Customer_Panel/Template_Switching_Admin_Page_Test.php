@@ -138,7 +138,7 @@ class Template_Switching_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns 'Switch Template'.
+	 * Tests that get_title returns 'Switch Template'.
 	 */
 	public function test_get_title(): void {
 
@@ -153,7 +153,7 @@ class Template_Switching_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns 'Switch Template'.
+	 * Tests that get_menu_title returns 'Switch Template'.
 	 */
 	public function test_get_menu_title(): void {
 
@@ -168,7 +168,7 @@ class Template_Switching_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts fires wu_template_switching_admin_page_scripts action.
+	 * Tests that register_scripts fires wu_template_switching_admin_page_scripts action.
 	 */
 	public function test_register_scripts_fires_action(): void {
 
@@ -191,7 +191,7 @@ class Template_Switching_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded fires wu_template_switching_admin_page action.
+	 * Tests that page_loaded fires wu_template_switching_admin_page action.
 	 */
 	public function test_page_loaded_fires_action(): void {
 
@@ -214,7 +214,7 @@ class Template_Switching_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output() renders without throwing.
+	 * Tests that output() renders without throwing.
 	 */
 	public function test_output_renders(): void {
 
@@ -232,7 +232,7 @@ class Template_Switching_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_widgets() does not throw when called with a valid screen.
+	 * Tests that register_widgets() does not throw when called with a valid screen.
 	 */
 	public function test_register_widgets_does_not_throw(): void {
 

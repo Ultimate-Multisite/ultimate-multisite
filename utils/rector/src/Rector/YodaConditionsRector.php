@@ -1,4 +1,13 @@
 <?php
+/**
+ * Yoda conditions Rector rule
+ *
+ * Custom Rector rule that rewrites comparisons to Yoda conditions.
+ *
+ * @package WP_Ultimo
+ * @subpackage Development
+ * @since n.e.x.t
+ */
 
 declare(strict_types=1);
 

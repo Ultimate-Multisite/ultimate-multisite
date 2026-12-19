@@ -335,7 +335,7 @@ class Manual_Gateway_Checkout_Process_Test extends \WP_UnitTestCase {
 		$this->assertFalse($reloaded->should_auto_renew());
 	}
 
-	public function tearDown(): void {
+	public function tearDown(): void { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Public visibility is declared explicitly for this lifecycle hook.
 
 		parent::tearDown();
 	}

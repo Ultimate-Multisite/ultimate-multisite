@@ -116,7 +116,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * highlight_menu_slug is 'wp-ultimo-settings'.
+	 * Tests that highlight_menu_slug is 'wp-ultimo-settings'.
 	 */
 	public function test_highlight_menu_slug(): void {
 
@@ -128,7 +128,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * badge_count is 0.
+	 * Tests that badge_count is 0.
 	 */
 	public function test_badge_count(): void {
 
@@ -140,7 +140,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * supported_panels requires manage_network.
+	 * Tests that supported_panels requires manage_network.
 	 */
 	public function test_supported_panels(): void {
 
@@ -158,7 +158,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title() returns a non-empty string.
+	 * Tests that get_title() returns a non-empty string.
 	 */
 	public function test_get_title_returns_string(): void {
 
@@ -169,7 +169,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_title() returns 'Integration Setup'.
+	 * Tests that get_title() returns 'Integration Setup'.
 	 */
 	public function test_get_title_value(): void {
 
@@ -177,7 +177,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_menu_title() returns a non-empty string.
+	 * Tests that get_menu_title() returns a non-empty string.
 	 */
 	public function test_get_menu_title_returns_string(): void {
 
@@ -188,7 +188,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_menu_title() returns 'Host Provider Integration'.
+	 * Tests that get_menu_title() returns 'Host Provider Integration'.
 	 */
 	public function test_get_menu_title_value(): void {
 
@@ -200,7 +200,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_sections() returns an array.
+	 * Tests that get_sections() returns an array.
 	 */
 	public function test_get_sections_returns_array(): void {
 
@@ -210,7 +210,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() always includes 'activation'.
+	 * Tests that get_sections() always includes 'activation'.
 	 */
 	public function test_get_sections_includes_activation(): void {
 
@@ -220,7 +220,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() always includes 'testing'.
+	 * Tests that get_sections() always includes 'testing'.
 	 */
 	public function test_get_sections_includes_testing(): void {
 
@@ -230,7 +230,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() always includes 'done'.
+	 * Tests that get_sections() always includes 'done'.
 	 */
 	public function test_get_sections_includes_done(): void {
 
@@ -240,7 +240,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() includes 'instructions' when integration supports it.
+	 * Tests that get_sections() includes 'instructions' when integration supports it.
 	 */
 	public function test_get_sections_includes_instructions_when_supported(): void {
 
@@ -256,7 +256,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() removes 'instructions' when integration supports 'no-instructions'.
+	 * Tests that get_sections() removes 'instructions' when integration supports 'no-instructions'.
 	 */
 	public function test_get_sections_removes_instructions_when_no_instructions_supported(): void {
 
@@ -291,7 +291,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() removes 'config' when integration supports 'no-config'.
+	 * Tests that get_sections() removes 'config' when integration supports 'no-config'.
 	 */
 	public function test_get_sections_removes_config_when_no_config_supported(): void {
 
@@ -308,7 +308,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() includes 'config' when integration does not support 'no-config'.
+	 * Tests that get_sections() includes 'config' when integration does not support 'no-config'.
 	 */
 	public function test_get_sections_includes_config_by_default(): void {
 
@@ -371,7 +371,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() activation section has view and handler callbacks.
+	 * Tests that get_sections() activation section has view and handler callbacks.
 	 */
 	public function test_get_sections_activation_has_view_and_handler(): void {
 
@@ -384,7 +384,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() config section has view and handler callbacks.
+	 * Tests that get_sections() config section has view and handler callbacks.
 	 */
 	public function test_get_sections_config_has_view_and_handler(): void {
 
@@ -397,7 +397,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() applies the wu_hosting_integration_wizard_sections filter.
+	 * Tests that get_sections() applies the wu_hosting_integration_wizard_sections filter.
 	 */
 	public function test_get_sections_applies_filter(): void {
 
@@ -422,7 +422,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections() passes integration and page to the filter.
+	 * Tests that get_sections() passes integration and page to the filter.
 	 */
 	public function test_get_sections_filter_receives_integration_and_page(): void {
 
@@ -453,7 +453,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * section_activation() runs without fatal error.
+	 * Tests that section_activation() runs without fatal error.
 	 */
 	public function test_section_activation_runs_without_error(): void {
 
@@ -465,7 +465,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * section_activation() is callable.
+	 * Tests that section_activation() is callable.
 	 */
 	public function test_section_activation_is_callable(): void {
 
@@ -477,7 +477,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * section_instructions() runs without fatal error when integration has no get_instructions().
+	 * Tests that section_instructions() runs without fatal error when integration has no get_instructions().
 	 */
 	public function test_section_instructions_runs_without_error(): void {
 
@@ -489,7 +489,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * section_instructions() calls get_instructions() when method exists on integration.
+	 * Tests that section_instructions() calls get_instructions() when method exists on integration.
 	 */
 	public function test_section_instructions_calls_get_instructions_when_available(): void {
 
@@ -523,7 +523,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * section_configuration() runs without fatal error.
+	 * Tests that section_configuration() runs without fatal error.
 	 */
 	public function test_section_configuration_runs_without_error(): void {
 
@@ -544,7 +544,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * section_configuration() is callable.
+	 * Tests that section_configuration() is callable.
 	 */
 	public function test_section_configuration_is_callable(): void {
 
@@ -556,7 +556,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * section_ready() runs without fatal error.
+	 * Tests that section_ready() runs without fatal error.
 	 */
 	public function test_section_ready_runs_without_error(): void {
 
@@ -568,7 +568,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * section_ready() is callable.
+	 * Tests that section_ready() is callable.
 	 */
 	public function test_section_ready_is_callable(): void {
 
@@ -580,7 +580,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * section_test() runs without fatal error.
+	 * Tests that section_test() runs without fatal error.
 	 */
 	public function test_section_test_runs_without_error(): void {
 
@@ -592,7 +592,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * section_test() is callable.
+	 * Tests that section_test() is callable.
 	 */
 	public function test_section_test_is_callable(): void {
 
@@ -604,7 +604,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_activation() disables integration when it is currently enabled.
+	 * Tests that handle_activation() disables integration when it is currently enabled.
 	 */
 	public function test_handle_activation_disables_when_enabled(): void {
 
@@ -619,7 +619,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_activation() enables integration and redirects when it is currently disabled.
+	 * Tests that handle_activation() enables integration and redirects when it is currently disabled.
 	 */
 	public function test_handle_activation_enables_and_redirects_when_disabled(): void {
 
@@ -648,7 +648,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_activation() is callable.
+	 * Tests that handle_activation() is callable.
 	 */
 	public function test_handle_activation_is_callable(): void {
 
@@ -660,7 +660,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * handle_configuration() dies on invalid nonce.
+	 * Tests that handle_configuration() dies on invalid nonce.
 	 */
 	public function test_handle_configuration_dies_on_invalid_nonce(): void {
 
@@ -671,7 +671,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_configuration() is callable.
+	 * Tests that handle_configuration() is callable.
 	 */
 	public function test_handle_configuration_is_callable(): void {
 
@@ -679,7 +679,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * handle_configuration() with valid nonce saves credentials and redirects.
+	 * Tests that handle_configuration() with valid nonce saves credentials and redirects.
 	 */
 	public function test_handle_configuration_with_valid_nonce_saves_and_redirects(): void {
 
@@ -742,7 +742,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded() redirects when no integration GET param is set.
+	 * Tests that page_loaded() redirects when no integration GET param is set.
 	 */
 	public function test_page_loaded_redirects_when_no_integration_param(): void {
 
@@ -774,7 +774,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded() redirects when integration GET param resolves to nothing.
+	 * Tests that page_loaded() redirects when integration GET param resolves to nothing.
 	 */
 	public function test_page_loaded_redirects_when_integration_not_found(): void {
 
@@ -784,7 +784,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 		// Intercept wp_safe_redirect() before it calls header() (which fails after output).
 		add_filter(
 			'wp_redirect',
-			function ($location) {
+			function ($location) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				return false; // Prevent actual header() call.
 			}
 		);
@@ -799,7 +799,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * page_loaded() succeeds when integration is pre-injected and step is set.
+	 * Tests that page_loaded() succeeds when integration is pre-injected and step is set.
 	 */
 	public function test_page_loaded_succeeds_with_injected_integration(): void {
 
@@ -852,7 +852,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded() resolves integration from registry when GET param matches a registered integration.
+	 * Tests that page_loaded() resolves integration from registry when GET param matches a registered integration.
 	 */
 	public function test_page_loaded_resolves_integration_from_registry(): void {
 
@@ -868,8 +868,7 @@ class Hosting_Integration_Wizard_Admin_Page_Test extends WP_UnitTestCase {
 
 		try {
 			$page->page_loaded();
-		} catch (\WPDieException $e) {
-			// Redirect from process_save() is acceptable.
+		} catch (\WPDieException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Redirect from process_save() is acceptable.
 		}
 
 		$ref = new \ReflectionProperty(Hosting_Integration_Wizard_Admin_Page::class, 'integration');

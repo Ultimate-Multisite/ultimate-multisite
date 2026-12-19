@@ -2144,8 +2144,7 @@ class PayPal_REST_Gateway_Test extends WP_UnitTestCase {
 
 		try {
 			$method->invoke($gateway, $fixtures['payment'], $fixtures['membership'], $fixtures['customer'], $cart, 'new');
-		} catch (\RuntimeException $e) {
-			// Expected — thrown by the filter to abort before wp_redirect().
+		} catch (\RuntimeException $e) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- Expected — thrown by the filter to abort before wp_redirect().
 		}
 
 		remove_all_filters('wu_paypal_rest_order_data');

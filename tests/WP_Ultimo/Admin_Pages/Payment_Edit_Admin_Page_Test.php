@@ -763,7 +763,7 @@ class Payment_Edit_Admin_Page_Test extends WP_UnitTestCase {
 		]);
 		$this->assertNotWPError($product);
 		// Keep the day low so adding one month cannot overflow a short month.
-		$expiration = gmdate('Y-m-09 23:59:59', strtotime('+1 year'));
+		$expiration      = gmdate('Y-m-09 23:59:59', strtotime('+1 year'));
 		$membership_args = [
 			'customer_id'     => $customer->get_id(),
 			'plan_id'         => $product->get_id(),
@@ -837,7 +837,7 @@ class Payment_Edit_Admin_Page_Test extends WP_UnitTestCase {
 		$_REQUEST['status']             = Payment_Status::COMPLETED;
 		$expected_expiration            = $renews ? gmdate('Y-m-d H:i:s', strtotime('+1 month', strtotime($expiration))) : $expiration;
 		// An add-on payment is not a billing cycle of the plan.
-		$expected_billed                = $addon ? $times_billed : $times_billed + 1;
+		$expected_billed = $addon ? $times_billed : $times_billed + 1;
 
 		try {
 			if ($fail_first) {

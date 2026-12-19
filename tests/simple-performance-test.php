@@ -8,7 +8,7 @@
  */
 
 // Mock WordPress functions
-function get_plugin_data($plugin_file) {
+function get_plugin_data($plugin_file) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 	return ['Version' => '2.4.7'];
 }
 

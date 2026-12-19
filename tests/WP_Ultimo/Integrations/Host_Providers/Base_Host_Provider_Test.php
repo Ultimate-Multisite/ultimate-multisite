@@ -179,7 +179,7 @@ class Base_Host_Provider_Test extends WP_UnitTestCase {
 	/**
 	 * Tear down.
 	 */
-	public function tear_down(): void {
+	public function tear_down(): void { // phpcs:ignore Generic.CodeAnalysis.UselessOverridingMethod.Found -- Public visibility is declared explicitly for this lifecycle hook.
 
 		parent::tear_down();
 	}

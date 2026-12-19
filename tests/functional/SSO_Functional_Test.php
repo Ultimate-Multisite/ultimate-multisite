@@ -37,7 +37,7 @@ class SSO_Functional_Test extends \WP_UnitTestCase {
 	public function test_custom_url_path_filter_applies(): void {
 		add_filter(
 			'wu_sso_get_url_path',
-			function ($default, $action) {
+			function ($default, $action) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Callback signature must match the arguments the caller passes.
 				// Always return a custom base; SSO appends the action suffix.
 				return 'custom';
 			},

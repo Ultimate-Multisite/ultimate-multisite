@@ -114,7 +114,7 @@ class Shortcodes_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns Available Shortcodes.
+	 * Tests that get_title returns Available Shortcodes.
 	 */
 	public function test_get_title(): void {
 
@@ -129,7 +129,7 @@ class Shortcodes_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns Available Shortcodes.
+	 * Tests that get_menu_title returns Available Shortcodes.
 	 */
 	public function test_get_menu_title(): void {
 
@@ -144,7 +144,7 @@ class Shortcodes_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_submenu_title returns Dashboard.
+	 * Tests that get_submenu_title returns Dashboard.
 	 */
 	public function test_get_submenu_title(): void {
 
@@ -159,7 +159,7 @@ class Shortcodes_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_data returns an array.
+	 * Tests that get_data returns an array.
 	 */
 	public function test_get_data_returns_array(): void {
 
@@ -169,7 +169,7 @@ class Shortcodes_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_data array items have required keys.
+	 * Tests that get_data array items have required keys.
 	 */
 	public function test_get_data_items_have_required_keys(): void {
 
@@ -189,7 +189,7 @@ class Shortcodes_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_data params is an array.
+	 * Tests that get_data params is an array.
 	 */
 	public function test_get_data_params_is_array(): void {
 
@@ -209,7 +209,7 @@ class Shortcodes_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output renders template.
+	 * Tests that output renders template.
 	 */
 	public function test_output_renders_template(): void {
 

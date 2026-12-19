@@ -126,7 +126,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_title returns 'Checkout'.
+	 * Tests that get_title returns 'Checkout'.
 	 */
 	public function test_get_title(): void {
 
@@ -141,7 +141,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_menu_title returns 'Checkout'.
+	 * Tests that get_menu_title returns 'Checkout'.
 	 */
 	public function test_get_menu_title(): void {
 
@@ -156,7 +156,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_scripts fires wu_checkout_scripts action.
+	 * Tests that register_scripts fires wu_checkout_scripts action.
 	 */
 	public function test_register_scripts_fires_action(): void {
 
@@ -179,7 +179,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * page_loaded fires wu_setup_checkout action.
+	 * Tests that page_loaded fires wu_setup_checkout action.
 	 */
 	public function test_page_loaded_fires_action(): void {
 
@@ -202,7 +202,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * get_sections returns an array.
+	 * Tests that get_sections returns an array.
 	 */
 	public function test_get_sections_returns_array(): void {
 
@@ -212,7 +212,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections contains plan section.
+	 * Tests that get_sections contains plan section.
 	 */
 	public function test_get_sections_contains_plan(): void {
 
@@ -224,7 +224,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * get_sections plan title is correct.
+	 * Tests that get_sections plan title is correct.
 	 */
 	public function test_get_sections_plan_title(): void {
 
@@ -238,7 +238,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * output() renders without throwing.
+	 * Tests that output() renders without throwing.
 	 */
 	public function test_output_renders(): void {
 
@@ -256,7 +256,7 @@ class Checkout_Admin_Page_Test extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * register_widgets() does not throw when called with a valid screen.
+	 * Tests that register_widgets() does not throw when called with a valid screen.
 	 */
 	public function test_register_widgets_does_not_throw(): void {
 

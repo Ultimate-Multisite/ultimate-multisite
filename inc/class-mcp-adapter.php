@@ -395,13 +395,13 @@ class MCP_Adapter implements \WP_Ultimo\Interfaces\Singleton {
 			$this->current_request = $request;
 		}
 		if (! $this->current_request) {
-			return new \WP_Error('no_request_object', 'Request Object lost', ['status' => 500]);
+			return new \WP_Error('no_request_object', __('Request Object lost', 'ultimate-multisite'), ['status' => 500]);
 		}
 
 		$result = API::get_instance()->check_authorization($this->current_request);
 
 		if ( ! $result) {
-			return new \WP_Error('invalid_api_key', 'Invalid API key', ['status' => 403]);
+			return new \WP_Error('invalid_api_key', __('Invalid API key', 'ultimate-multisite'), ['status' => 403]);
 		}
 
 		return $result;

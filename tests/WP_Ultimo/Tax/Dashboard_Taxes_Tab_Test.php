@@ -6,10 +6,6 @@ use WP_UnitTestCase;
 
 class Dashboard_Taxes_Tab_Test extends WP_UnitTestCase {
 
-	protected function setUp(): void {
-		parent::setUp();
-	}
-
 	protected function tearDown(): void {
 		remove_all_filters('pre_site_transient_wu_tax_monthly_stats');
 		parent::tearDown();

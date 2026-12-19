@@ -1581,7 +1581,7 @@ class Payment_Test extends WP_UnitTestCase {
 	/**
 	 * Test that to_array() populates lazy-loaded meta properties (issue #469).
 	 *
-	 * line_items and invoice_number are only loaded from meta when their
+	 * The line_items and invoice_number are only loaded from meta when their
 	 * getter is first called. Without the to_array() override they remain null.
 	 */
 	public function test_to_array_includes_lazy_loaded_meta_properties(): void {

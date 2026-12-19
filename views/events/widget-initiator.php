@@ -14,7 +14,7 @@ defined('ABSPATH') || exit;
 
 		<h3 class="wu-mt-0 wu-mb-2 wu-text-2xs wu-uppercase"><?php esc_html_e('Initiator', 'ultimate-multisite'); ?></h3>
 
-		<?php if ($object->get_initiator() == 'manual') : ?>
+		<?php if ('manual' === $object->get_initiator()) : ?>
 
 		<a href='<?php echo esc_url(wu_network_admin_url('wp-ultimo-edit-customer', ['id' => $object->get_author_id()])); ?>' class='wu-table-card wu-text-gray-700 wu-p-2 wu-flex wu-flex-grow wu-rounded wu-items-center wu-border wu-border-solid wu-border-gray-300 wu-no-underline'>
 
