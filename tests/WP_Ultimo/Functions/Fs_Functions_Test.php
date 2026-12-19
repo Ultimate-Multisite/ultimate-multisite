@@ -52,6 +52,23 @@ class Fs_Functions_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test wu_maybe_create_folder upgrades Apache access protection.
+	 */
+	public function test_maybe_create_folder_updates_htaccess(): void {
+
+		$folder   = wu_maybe_create_folder('wu-test-folder');
+		$htaccess = $folder . '.htaccess';
+
+		file_put_contents($htaccess, 'deny from all'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		wu_maybe_create_folder('wu-test-folder');
+
+		$contents = file_get_contents($htaccess); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		$this->assertStringContainsString('Require all denied', $contents);
+		$this->assertStringContainsString('Deny from all', $contents);
+	}
+
+	/**
 	 * Test wu_maybe_create_folder with subpath.
 	 */
 	public function test_maybe_create_folder_with_subpath(): void {
