@@ -1,7 +1,9 @@
 const page_name = "wp-ultimo-setup";
 
+// Setup runs in beforeEach (not before) so a Cypress retry restarts from the
+// welcome step instead of asserting on an empty about:blank page.
 describe("Wizard", () => {
-  before(() => {
+  beforeEach(() => {
     cy.loginByApi(Cypress.env("admin").username, Cypress.env("admin").password);
 
     // Clear setup-finished flag so the wizard is accessible
@@ -72,9 +74,16 @@ describe("Wizard", () => {
 
     /**
      * Steps: Recommended Plugins
-     * May download plugins from wordpress.org via AJAX; allow extra time.
+     * Untick every plugin so the step does not download from wordpress.org:
+     * a failed download (e.g. "Bad Gateway") keeps the wizard on this step.
      */
     cy.url({ timeout: 120000 }).should("include", "step=recommended-plugins");
+    cy.get('table[data-id="recommended-plugins"]').then(($table) => {
+      const $checked = $table.find("input[type=checkbox]:checked");
+      if ($checked.length) {
+        cy.wrap($checked).uncheck();
+      }
+    });
     cy.get('button[data-testid="button-primary"]')
       .should("not.be.disabled")
       .click();
