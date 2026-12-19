@@ -6,6 +6,10 @@
  */
 defined('ABSPATH') || exit;
 
+// Values may be translated, so match both the English and the localized strings.
+$wu_positive_values = array_unique(['Yes', 'Enabled', __('Yes', 'ultimate-multisite'), __('Enabled', 'ultimate-multisite')]);
+$wu_negative_values = array_unique(['No', 'Disabled', __('No', 'ultimate-multisite'), __('Disabled', 'ultimate-multisite')]);
+
 ?>
 <table class='wu-table-auto striped wu-w-full'>
 
@@ -31,13 +35,13 @@ defined('ABSPATH') || exit;
 
 				</td>
 
-				<?php if ('Yes' === $value['value'] || 'Enabled' === $value['value']) : ?>
+				<?php if (in_array($value['value'], $wu_positive_values, true)) : ?>
 
 					<td class='wu-px-4 wu-py-2'>
 						<span class="dashicons dashicons-yes wu-text-green-400"></span>
 					</td>
 
-				<?php elseif ('No' === $value['value'] || 'Disabled' === $value['value']) : ?>
+				<?php elseif (in_array($value['value'], $wu_negative_values, true)) : ?>
 
 					<td class='wu-px-4 wu-py-2'>
 						<span class="dashicons dashicons-no-alt wu-text-red-600"></span>
