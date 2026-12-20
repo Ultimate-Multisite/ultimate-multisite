@@ -426,17 +426,76 @@ class Stripe_Checkout_Gateway extends Base_Stripe_Gateway {
 			];
 		}
 
+		$current_mode        = $this->test_mode ? 'test' : 'live';
+		$existing_session_id = (string) $this->payment->get_meta('stripe_session_id');
+
+		if ('' !== $existing_session_id) {
+			try {
+				$existing_session = $this->get_stripe_client()->checkout->sessions->retrieve($existing_session_id);
+
+				if ('open' === $existing_session->status) {
+					$existing_payment_id = absint($existing_session->metadata->payment_id ?? 0);
+
+					if ($existing_payment_id === $this->payment->get_id() && ! empty($existing_session->url)) {
+						$this->payment->update_meta('stripe_mode', $current_mode);
+
+						return [
+							'stripe_session_id'   => sanitize_text_field($existing_session->id),
+							'stripe_checkout_url' => esc_url_raw($existing_session->url),
+						];
+					}
+
+					$this->get_stripe_client()->checkout->sessions->expire($existing_session_id);
+				} elseif ('complete' === $existing_session->status) {
+					$existing_intent_id = is_object($existing_session->payment_intent ?? null) ? ($existing_session->payment_intent->id ?? '') : ($existing_session->payment_intent ?? '');
+					$existing_intent    = '' !== $existing_intent_id ? $this->get_stripe_client()->paymentIntents->retrieve($existing_intent_id) : null;
+
+					if (
+						'paid' === ($existing_session->payment_status ?? '')
+						|| ! $existing_intent
+						|| ! in_array($existing_intent->status, ['requires_payment_method', 'canceled'], true)
+					) {
+						return new \WP_Error(
+							'wu_stripe_checkout_session_already_completed',
+							__('The previous Stripe Checkout attempt is still being processed or has completed.', 'ultimate-multisite')
+						);
+					}
+				}
+			} catch (\Stripe\Exception\InvalidRequestException $e) {
+				$recorded_mode = (string) $this->payment->get_meta('stripe_mode');
+
+				if ('resource_missing' !== $e->getStripeCode() || $recorded_mode !== $current_mode) {
+					return $this->get_stripe_error($e);
+				}
+			}
+		}
+
 		$session = $this->get_stripe_client()->checkout->sessions->create(apply_filters('wu_stripe_checkout_subscription_data', $subscription_data, $this));
 
 		/*
 		 * Persist the remote object on the payment so a restarted checkout can
 		 * expire the abandoned session before creating another one.
 		 */
-		$this->payment->update_meta('stripe_session_id', sanitize_text_field($session->id));
+		$session_id = sanitize_text_field($session->id);
+		$mode_saved = $this->payment->update_meta('stripe_mode', $current_mode);
+		$id_saved   = $this->payment->update_meta('stripe_session_id', $session_id);
+
+		if ((! $mode_saved && $current_mode !== $this->payment->get_meta('stripe_mode')) || ! $id_saved) {
+			try {
+				$this->get_stripe_client()->checkout->sessions->expire($session_id);
+			} catch (\Throwable $e) {
+				wu_log_add('stripe', sprintf('Failed to expire unrecorded Stripe Checkout Session %s: %s', $session_id, $e->getMessage()), \Psr\Log\LogLevel::ERROR);
+			}
+
+			return new \WP_Error(
+				'wu_stripe_checkout_session_not_recorded',
+				__('The Stripe Checkout attempt could not be recorded. Please try again.', 'ultimate-multisite')
+			);
+		}
 
 		// Return the session URL for direct redirect (preferred) and the session ID as fallback.
 		return [
-			'stripe_session_id'   => sanitize_text_field($session->id),
+			'stripe_session_id'   => $session_id,
 			'stripe_checkout_url' => esc_url_raw($session->url),
 		];
 	}

@@ -563,6 +563,7 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 		 * in cases a retry is needed.
 		 */
 		$this->payment->update_meta('stripe_payment_intent_id', sanitize_text_field($intent->id));
+		$this->payment->update_meta('stripe_mode', $this->test_mode ? 'test' : 'live');
 
 		/*
 		 * Anything returned in this array

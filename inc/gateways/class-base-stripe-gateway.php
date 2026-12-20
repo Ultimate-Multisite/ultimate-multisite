@@ -2952,6 +2952,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		$session_id         = (string) $payment->get_meta('stripe_session_id');
 		$payment_intent_id  = (string) $payment->get_meta('stripe_payment_intent_id');
 		$gateway_payment_id = (string) $payment->get_gateway_payment_id();
+		$recorded_mode      = (string) $payment->get_meta('stripe_mode');
 
 		if ('' === $session_id && '' === $payment_intent_id && ! str_starts_with($gateway_payment_id, 'in_')) {
 			return true;
@@ -2964,17 +2965,30 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		try {
 			$this->setup_api_keys();
+			$current_mode = $this->test_mode ? 'test' : 'live';
+			$same_mode    = $recorded_mode === $current_mode;
 
 			if ('' !== $session_id) {
-				$session = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->checkout->sessions->retrieve($session_id));
+				$session = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->checkout->sessions->retrieve($session_id), $same_mode);
 
 				/*
-				 * A complete session has been paid (or is settling, or started a
-				 * subscription). Its webhook will complete this payment, so it
-				 * must not be cancelled locally and replaced.
+				 * A complete paid or settling session must not be replaced. A failed
+				 * delayed-method attempt can be retried after its intent settles into
+				 * a terminal failure state.
 				 */
 				if ($session && 'complete' === $session->status) {
-					return $already_paid;
+					$session_intent_id = is_object($session->payment_intent ?? null) ? ($session->payment_intent->id ?? '') : ($session->payment_intent ?? '');
+					$session_intent    = '' !== $session_intent_id
+						? $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->paymentIntents->retrieve($session_intent_id), $same_mode)
+						: null;
+
+					if (
+						'paid' === ($session->payment_status ?? '')
+						|| ! $session_intent
+						|| ! in_array($session_intent->status, ['requires_payment_method', 'canceled'], true)
+					) {
+						return $already_paid;
+					}
 				}
 
 				if ($session && 'open' === $session->status) {
@@ -2983,13 +2997,13 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			}
 
 			if (str_starts_with($payment_intent_id, 'seti_')) {
-				$setup_intent = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->setupIntents->retrieve($payment_intent_id));
+				$setup_intent = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->setupIntents->retrieve($payment_intent_id), $same_mode);
 
 				if ($setup_intent && ! in_array($setup_intent->status, ['canceled', 'succeeded'], true)) {
 					$this->get_stripe_client()->setupIntents->cancel($payment_intent_id);
 				}
 			} elseif (str_starts_with($payment_intent_id, 'pi_')) {
-				$intent = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->paymentIntents->retrieve($payment_intent_id));
+				$intent = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->paymentIntents->retrieve($payment_intent_id), $same_mode);
 
 				if ($intent && 'succeeded' === $intent->status) {
 					return $already_paid;
@@ -3001,7 +3015,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			}
 
 			if (str_starts_with($gateway_payment_id, 'in_')) {
-				$invoice = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->invoices->retrieve($gateway_payment_id));
+				$invoice = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->invoices->retrieve($gateway_payment_id), $same_mode);
 
 				if ($invoice && 'paid' === $invoice->status) {
 					return $already_paid;
@@ -3042,21 +3056,22 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	/**
 	 * Retrieves a Stripe object, returning null when Stripe no longer has it.
 	 *
-	 * A deleted (or never-existing in this mode) object cannot be paid, so the
-	 * caller can treat it as already cancelled and retries stay possible.
+	 * A deleted object recorded in the active mode cannot be paid, so the caller
+	 * can treat it as already cancelled and retries stay possible.
 	 *
 	 * @since n.e.x.t
 	 *
-	 * @param callable $retrieve Callback performing the retrieve call.
+	 * @param callable $retrieve     Callback performing the retrieve call.
+	 * @param bool     $allow_missing Whether a missing object was recorded in the active mode.
 	 * @return \Stripe\StripeObject|null
 	 * @throws \Stripe\Exception\InvalidRequestException When the request fails for another reason.
 	 */
-	private function retrieve_stripe_object_if_exists(callable $retrieve) {
+	private function retrieve_stripe_object_if_exists(callable $retrieve, $allow_missing = false) {
 
 		try {
 			return $retrieve();
 		} catch (\Stripe\Exception\InvalidRequestException $e) {
-			if ('resource_missing' === $e->getStripeCode()) {
+			if ('resource_missing' === $e->getStripeCode() && $allow_missing) {
 				return null;
 			}
 
@@ -3177,7 +3192,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		 * Initial subscription invoices carry the subscription metadata set at
 		 * Checkout (Basil: parent.subscription_details, earlier: subscription_details).
 		 */
-		if ( ! $metadata_payment_id && 'invoice' === ($payment_event->object ?? '')) {
+		if (
+			! $metadata_payment_id
+			&& 'invoice' === ($payment_event->object ?? '')
+			&& 'subscription_create' === ($payment_event->billing_reason ?? '')
+		) {
 			$metadata_payment_id = absint(
 				$payment_event->parent->subscription_details->metadata->payment_id
 				?? $payment_event->subscription_details->metadata->payment_id
@@ -3382,14 +3401,25 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		 * checkout.session.completed records the new subscription ID. It carries
 		 * the subscription metadata set at Checkout.
 		 */
-		if (empty($membership) && ! empty($invoice)) {
+		if (empty($membership) && ! empty($invoice) && 'subscription_create' === ($invoice->billing_reason ?? '')) {
 			$invoice_membership_id = absint(
 				$invoice->parent->subscription_details->metadata->membership_id
 				?? $invoice->subscription_details->metadata->membership_id
 				?? 0
 			);
+			$invoice_payment_id    = absint(
+				$invoice->parent->subscription_details->metadata->payment_id
+				?? $invoice->subscription_details->metadata->payment_id
+				?? 0
+			);
+			$invoice_payment       = $invoice_payment_id ? wu_get_payment($invoice_payment_id) : false;
 
-			if ($invoice_membership_id) {
+			if (
+				$invoice_membership_id
+				&& $invoice_payment
+				&& $invoice_payment->get_membership_id() === $invoice_membership_id
+				&& Payment_Status::PENDING === $invoice_payment->get_status()
+			) {
 				$membership = wu_get_membership($invoice_membership_id);
 			}
 		}
@@ -3421,6 +3451,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			 * If we don't have a membership, we can't do anything
 			 * and this is not an error.
 			 */
+			return;
+		}
+
+		if (
+			! empty($invoice)
+			&& $this->is_subscription_renewal_invoice($invoice)
+			&& (string) $invoice_subscription_id !== (string) $membership->get_gateway_subscription_id()
+		) {
 			return;
 		}
 
@@ -3463,6 +3501,22 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		 * On Stripe Checkout, we rely entirely on
 		 * the webhook call to change the status of things.
 		 */
+		if ('checkout.session.async_payment_failed' === $event->type) {
+			$session_payment_id = absint($payment_event->metadata->payment_id ?? 0);
+			$session_payment    = $session_payment_id ? wu_get_payment($session_payment_id) : false;
+
+			if (
+				$session_payment
+				&& $session_payment->get_membership_id() === $membership->get_id()
+				&& Payment_Status::PENDING === $session_payment->get_status()
+			) {
+				$session_payment->set_status(Payment_Status::FAILED);
+				$session_payment->save();
+			}
+
+			return;
+		}
+
 		if ('checkout.session.completed' === $event->type) {
 			$session_payment_id = absint($payment_event->metadata->payment_id ?? 0);
 

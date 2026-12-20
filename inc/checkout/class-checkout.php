@@ -1965,12 +1965,31 @@ class Checkout {
 		$payment = $this->order->get_payment();
 
 		if ($payment) {
-			/**
-			 *  Set the gateway in existing payment
-			 */
+			$needs_save = false;
+
+			if (Payment_Status::FAILED === $payment->get_status()) {
+				$payment->set_status(Payment_Status::PENDING);
+				$needs_save = true;
+			}
+
 			if ($payment->get_gateway() !== $this->gateway_id) {
 				$payment->set_gateway($this->gateway_id);
-				$payment->save();
+				$needs_save = true;
+			}
+
+			if ($needs_save) {
+				$saved = $payment->save();
+
+				if (is_wp_error($saved)) {
+					return $saved;
+				}
+
+				if (false === $saved) {
+					return new \WP_Error(
+						'payment-retry-save-failed',
+						__('The payment retry could not be started. Please try again.', 'ultimate-multisite')
+					);
+				}
 			}
 
 			return $this->order->get_payment();
@@ -2030,11 +2049,25 @@ class Checkout {
 			}
 
 			foreach ($pending_payments as $pending_payment) {
-				$pending_payment->set_status(Payment_Status::CANCELLED);
-				$saved = $pending_payment->save();
+				global $wpdb;
 
-				if (is_wp_error($saved)) {
-					return $saved;
+				$saved = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- conditional write prevents a webhook-completion race.
+					$wpdb->prepare(
+						"UPDATE {$wpdb->base_prefix}wu_payments SET status = %s, date_modified = %s WHERE id = %d AND status = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table prefix is controlled by WordPress.
+						Payment_Status::CANCELLED,
+						current_time('mysql', true),
+						$pending_payment->get_id(),
+						Payment_Status::PENDING
+					)
+				);
+
+				wp_cache_delete($pending_payment->get_id(), 'wu-payments');
+
+				if (1 !== $saved) {
+					return new \WP_Error(
+						'pending-payment-status-changed',
+						__('The previous payment changed while it was being cancelled. Please refresh and try again.', 'ultimate-multisite')
+					);
 				}
 			}
 		}
