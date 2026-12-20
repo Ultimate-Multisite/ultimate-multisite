@@ -35,16 +35,18 @@ $wu_negative_values = array_unique(['No', 'Disabled', __('No', 'ultimate-multisi
 
 				</td>
 
-				<?php if (in_array($value['value'], $wu_positive_values, true)) : ?>
+				<?php if ( ! empty($value['is_status']) && in_array($value['value'], $wu_positive_values, true)) : ?>
 
 					<td class='wu-px-4 wu-py-2'>
-						<span class="dashicons dashicons-yes wu-text-green-400"></span>
+						<span class="dashicons dashicons-yes wu-text-green-400" aria-hidden="true"></span>
+						<span class="screen-reader-text"><?php echo esc_html($value['value']); ?></span>
 					</td>
 
-				<?php elseif (in_array($value['value'], $wu_negative_values, true)) : ?>
+				<?php elseif ( ! empty($value['is_status']) && in_array($value['value'], $wu_negative_values, true)) : ?>
 
 					<td class='wu-px-4 wu-py-2'>
-						<span class="dashicons dashicons-no-alt wu-text-red-600"></span>
+						<span class="dashicons dashicons-no-alt wu-text-red-600" aria-hidden="true"></span>
+						<span class="screen-reader-text"><?php echo esc_html($value['value']); ?></span>
 					</td>
 
 				<?php else : ?>
