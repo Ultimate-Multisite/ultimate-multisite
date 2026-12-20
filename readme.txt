@@ -261,6 +261,7 @@ Version [n.e.x.t] - Released on 2026-XX-XX
 - Improved: Expired and cancelled memberships show Renew and Resubscribe actions on the Account page; Cancel Membership stays while a gateway subscription can still charge.
 - Fix: A logged-in customer opening another customer's network subdomain site is no longer signed in to it by single sign-on, which looped on sites that only admit their own members (private previews). Network admins and the site's members are unaffected; the wu_sso_allow_cookie_less_token filter can restore the old behaviour.
 - Fix: An unfinished upgrade or downgrade no longer locks the membership change form behind a "pending payment" notice that linked back to itself. Customers can choose their plan again, and the new checkout replaces the unfinished change.
+- Fix: Add-on products no longer weaken the plan's limits. A plan's forced plugins and themes stay active, and its finite limits (for example pages) stay in place, when an add-on (such as a domain product) stores "default" plugin behaviours, a disabled module or an empty/0 number. Note: an add-on can no longer lift a plan limit to unlimited by leaving the number empty or 0; use the membership's own limit override or a different plan instead.
 
 = 2.21.0 =
 Version [2.21.0] - Released on 2026-12-08
