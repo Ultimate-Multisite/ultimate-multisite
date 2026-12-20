@@ -303,20 +303,22 @@ class Limitations implements \JsonSerializable {
 		$current_id = $this->current_merge_id;
 		$a2_enabled = array_key_exists('enabled', $array2) ? $array2['enabled'] : 'not-set';
 
-		/*
-		 * Disabled additive modules contribute no restrictions. In particular,
-		 * product editors can persist null here for modules hidden from the form.
-		 */
-		if ($should_sum && (false === $a2_enabled || null === $a2_enabled)) {
-			return;
-		}
-
 		$force_enabled_list = [
 			'plugins',
 			'themes',
 		];
 
 		$force_enabled = in_array($current_id, $force_enabled_list, true);
+
+		/*
+		 * Disabled additive modules contribute no restrictions. In particular,
+		 * product editors can persist null here for modules hidden from the form.
+		 * Plugins and themes are always force-enabled below, because per-item
+		 * behaviours apply even when the module flag is off.
+		 */
+		if ($should_sum && ! $force_enabled && (false === $a2_enabled || null === $a2_enabled)) {
+			return;
+		}
 
 		if ($force_enabled && (! wu_get_isset($array1, 'enabled', true) || ! wu_get_isset($array2, 'enabled', true))) {
 			$array1['enabled'] = true;
