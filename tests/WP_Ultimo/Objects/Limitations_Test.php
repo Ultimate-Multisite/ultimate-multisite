@@ -967,6 +967,77 @@ class Limitations_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Neutral add-on defaults must not weaken or expand plan limitations.
+	 */
+	public function test_merge_neutral_addon_preserves_plan_limitations(): void {
+
+		$plan_data = [
+			'plugins'    => [
+				'enabled' => true,
+				'limit'   => [
+					'example/example.php' => [
+						'behavior'   => 'force_active_locked',
+						'visibility' => 'visible',
+					],
+				],
+			],
+			'themes'     => [
+				'enabled' => true,
+				'limit'   => [
+					'twentytwentyfour' => [
+						'behavior'   => 'force_active',
+						'visibility' => 'visible',
+					],
+				],
+			],
+			'post_types' => [
+				'enabled' => true,
+				'limit'   => [
+					'page' => [
+						'number' => 26,
+					],
+				],
+			],
+			'users'      => [
+				'enabled' => true,
+				'limit'   => 5,
+			],
+		];
+
+		$addon_data = [
+			'plugins'    => [
+				'enabled' => true,
+				'limit'   => [
+					'example/example.php' => ['behavior' => 'default'],
+					'extra/extra.php'     => ['behavior' => 'default'],
+				],
+			],
+			'themes'     => [
+				'enabled' => null,
+				'limit'   => [
+					'twentytwentyfour' => ['behavior' => 'default'],
+				],
+			],
+			'post_types' => [
+				'enabled' => true,
+				'limit'   => [
+					'page' => [
+						'number' => '',
+					],
+				],
+			],
+			'users'      => [
+				'enabled' => false,
+				'limit'   => 0,
+			],
+		];
+
+		$merged = (new Limitations($plan_data))->merge(new Limitations($addon_data));
+
+		$this->assertSame($plan_data, $merged->to_array());
+	}
+
+	/**
 	 * Test that null limit from addon product does not overwrite plan template list during additive merge.
 	 *
 	 * Regression test: when a plan with configured site templates was merged with an addon product

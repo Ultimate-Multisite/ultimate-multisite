@@ -3072,9 +3072,7 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 
 		$limitations_to_merge = [];
 
-		$product_ids = [$this->get_plan_id()];
-
-		$product_ids = array_merge($this->get_addon_ids(), $product_ids);
+		$product_ids = array_merge([$this->get_plan_id()], $this->get_addon_ids());
 
 		foreach ($product_ids as $product_id) {
 			$amount = 1;
