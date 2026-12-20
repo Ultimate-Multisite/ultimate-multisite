@@ -73,7 +73,7 @@
 
 				const message = wu_setup_settings.failed_plugins_message.replace('%s', failures.join(', '));
 				const $notice = $('<div>', {
-					class: 'notice notice-warning inline wu-setup-install-failures',
+					class: 'notice notice-warning inline wu-admin-notice wu-setup-install-failures',
 				});
 
 				$('<p>').text(message).appendTo($notice);
