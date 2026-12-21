@@ -43,6 +43,14 @@ class Logger extends AbstractLogger {
 	private const RECENT_ERROR_TTL = DAY_IN_SECONDS;
 
 	/**
+	 * Maximum portable filename length in bytes.
+	 *
+	 * @since n.e.x.t
+	 * @var int
+	 */
+	private const MAX_FILENAME_LENGTH = 255;
+
+	/**
 	 * Whether legacy logs were migrated during this request.
 	 *
 	 * @since n.e.x.t
@@ -94,10 +102,10 @@ class Logger extends AbstractLogger {
 			}
 
 			$protected_handle = sanitize_file_name($handle);
-			$log_file         = self::find_protected_log_file($logs_folder, $protected_handle);
+			$log_file         = $logs_folder . self::get_protected_log_filename($protected_handle, self::get_handle_hash($protected_handle));
 
-			if ( ! $log_file) {
-				$log_file = $logs_folder . $protected_handle . '-' . self::get_handle_hash($protected_handle) . '.log';
+			if ( ! file_exists($log_file)) {
+				$log_file = self::find_protected_log_file($logs_folder, $protected_handle) ?: $log_file;
 			}
 
 			self::migrate_log_file($legacy_log_file, $log_file);
@@ -111,19 +119,19 @@ class Logger extends AbstractLogger {
 	 *
 	 * @param string $legacy_log_file Predictable legacy path.
 	 * @param string $log_file Protected destination path.
-	 * @return void
+	 * @return bool Whether the legacy file is absent after migration.
 	 */
-	private static function migrate_log_file(string $legacy_log_file, string $log_file): void {
+	private static function migrate_log_file(string $legacy_log_file, string $log_file): bool {
 
 		if ( ! file_exists($legacy_log_file)) {
-			return;
+			return true;
 		}
 
 		$source = @fopen($legacy_log_file, 'r'); // phpcs:ignore
 
 		if ( ! $source || ! flock($source, LOCK_EX)) {
 			$source && fclose($source); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-			return;
+			return ! file_exists($legacy_log_file);
 		}
 
 		// A concurrent request may have migrated the file while we waited for the lock.
@@ -134,16 +142,26 @@ class Logger extends AbstractLogger {
 		if ( ! $source_stat || ! $path_stat || $source_stat['ino'] !== $path_stat['ino'] || $source_stat['dev'] !== $path_stat['dev']) {
 			flock($source, LOCK_UN);
 			fclose($source); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-			return;
+			return ! file_exists($legacy_log_file);
 		}
 
+		$destination_created = ! file_exists($log_file);
 		$destination = @fopen($log_file, 'c+'); // phpcs:ignore
 
 		if ( ! $destination || ! flock($destination, LOCK_EX) || 0 !== fseek($destination, 0, SEEK_END)) {
 			$destination && fclose($destination); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			flock($source, LOCK_UN);
 			fclose($source); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-			return;
+			return false;
+		}
+
+		if ($destination_created && ! @chmod($log_file, $source_stat['mode'] & 0777)) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+			flock($destination, LOCK_UN);
+			fclose($destination); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			wp_delete_file($log_file);
+			flock($source, LOCK_UN);
+			fclose($source); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+			return false;
 		}
 
 		$original_size = ftell($destination);
@@ -186,6 +204,8 @@ class Logger extends AbstractLogger {
 		fclose($destination); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 		flock($source, LOCK_UN);
 		fclose($source); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+
+		return ! file_exists($legacy_log_file);
 	}
 
 	/**
@@ -202,17 +222,39 @@ class Logger extends AbstractLogger {
 	 */
 	private static function find_protected_log_file(string $logs_folder, string $handle) {
 
-		$matches = glob($logs_folder . $handle . '-*.log') ?: []; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_glob
+		$placeholder_hash = str_repeat('0', 32);
+		$filename         = self::get_protected_log_filename($handle, $placeholder_hash);
+		$protected_handle = substr($filename, 0, -37);
+		$matches          = glob($logs_folder . $protected_handle . '-*.log') ?: []; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_glob
 
 		sort($matches, SORT_STRING);
 
 		foreach ($matches as $log_file) {
-			if (preg_match('/^' . preg_quote($handle, '/') . '-[a-f0-9]{32}\.log$/', basename($log_file))) {
+			if (preg_match('/^' . preg_quote($protected_handle, '/') . '-[a-f0-9]{32}\.log$/', basename($log_file))) {
 				return $log_file;
 			}
 		}
 
 		return false;
+	}
+
+	/**
+	 * Returns a protected filename bounded for common filesystems.
+	 *
+	 * The suffix is derived from the full sanitized handle before the visible
+	 * handle portion is shortened.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $handle Sanitized log handle.
+	 * @param string $hash Unguessable suffix derived from the full handle.
+	 * @return string
+	 */
+	private static function get_protected_log_filename(string $handle, string $hash): string {
+
+		$max_handle_length = self::MAX_FILENAME_LENGTH - strlen($hash) - strlen('-.log');
+
+		return substr($handle, 0, $max_handle_length) . '-' . $hash . '.log';
 	}
 
 	/**
@@ -245,21 +287,26 @@ class Logger extends AbstractLogger {
 	 * @since n.e.x.t
 	 *
 	 * @param string $handle Name of the log file.
+	 * @param bool   $for_writing Whether the path will receive a new log entry.
 	 * @return string
 	 */
-	public static function get_log_file($handle) {
+	public static function get_log_file($handle, $for_writing = false) {
 
 		$handle          = sanitize_file_name((string) $handle);
 		$logs_folder     = self::get_logs_folder();
 		$legacy_log_file = $logs_folder . $handle . '.log';
-		$log_file        = $logs_folder . $handle . '-' . self::get_handle_hash($handle) . '.log';
+		$log_file        = $logs_folder . self::get_protected_log_filename($handle, self::get_handle_hash($handle));
 		$existing_file   = self::find_protected_log_file($logs_folder, $handle);
 
 		if ( ! file_exists($log_file) && $existing_file) {
 			$log_file = $existing_file;
 		}
 
-		self::migrate_log_file($legacy_log_file, $log_file);
+		$migrated = self::migrate_log_file($legacy_log_file, $log_file);
+
+		if ( ! $migrated && ! $for_writing && file_exists($legacy_log_file)) {
+			return $legacy_log_file;
+		}
 
 		return $log_file;
 	}
@@ -321,7 +368,7 @@ class Logger extends AbstractLogger {
 
 		$instance = self::get_instance();
 
-		$instance->set_log_file(self::get_log_file($handle));
+		$instance->set_log_file(self::get_log_file($handle, true));
 
 		if (is_wp_error($message)) {
 			$message = $message->get_error_message();
@@ -356,7 +403,7 @@ class Logger extends AbstractLogger {
 			self::RECENT_ERROR_OPTION,
 			[
 				'handle'    => sanitize_file_name($handle),
-				'file'      => basename(self::get_log_file($handle)),
+				'file'      => basename(self::get_log_file($handle, true)),
 				'message'   => substr($message, 0, 300),
 				'level'     => $log_level,
 				'timestamp' => time(),

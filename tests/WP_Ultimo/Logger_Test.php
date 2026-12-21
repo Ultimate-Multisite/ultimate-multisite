@@ -86,6 +86,66 @@ class Logger_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test folder migration prefers the current hash when multiple protected files exist.
+	 */
+	public function test_get_logs_folder_prefers_current_hash_destination(): void {
+
+		$folder        = Logger::get_logs_folder();
+		$handle        = 'test_hash_precedence_' . uniqid();
+		$legacy_file   = $folder . $handle . '.log';
+		$current_file  = $folder . $handle . '-' . wp_hash($handle) . '.log';
+		$fallback_file = $folder . $handle . '-' . str_repeat('a', 32) . '.log';
+
+		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents($current_file, "Current entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents($fallback_file, "Fallback entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$reflection = new \ReflectionClass(Logger::class);
+		$property   = $reflection->getProperty('legacy_logs_migrated');
+		$property->setValue(null, false);
+
+		Logger::get_logs_folder();
+
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertSame("Current entry\nLegacy entry\n", file_get_contents($current_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertSame("Fallback entry\n", file_get_contents($fallback_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		wp_delete_file($current_file);
+		wp_delete_file($fallback_file);
+	}
+
+	/**
+	 * Test migration preserves restrictive legacy file permissions.
+	 */
+	public function test_get_log_file_preserves_legacy_permissions(): void {
+
+		$handle      = 'test_permissions_' . uniqid();
+		$legacy_file = Logger::get_logs_folder() . $handle . '.log';
+
+		file_put_contents($legacy_file, 'Restricted entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		chmod($legacy_file, 0600); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+
+		$log_file = Logger::get_log_file($handle);
+
+		clearstatcache(true, $log_file);
+		$this->assertSame(0600, fileperms($log_file) & 0777);
+
+		Logger::clear($handle);
+	}
+
+	/**
+	 * Test protected filenames remain within the common filesystem limit.
+	 */
+	public function test_get_log_file_bounds_long_handles(): void {
+
+		$handle   = str_repeat('a', 219);
+		$log_file = Logger::get_log_file($handle);
+
+		$this->assertLessThanOrEqual(255, strlen(basename($log_file)));
+		$this->assertStringEndsWith('-' . wp_hash($handle) . '.log', $log_file);
+	}
+
+	/**
 	 * Test migration preserves both files when the protected path exists.
 	 */
 	public function test_get_log_file_merges_legacy_file_into_existing_destination(): void {
