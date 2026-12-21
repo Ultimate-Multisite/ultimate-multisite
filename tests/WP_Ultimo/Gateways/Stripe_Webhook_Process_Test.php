@@ -338,6 +338,24 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 		$this->assertSame($times_billed, wu_get_membership($this->membership->get_id())->get_times_billed());
 	}
 
+	/**
+	 * Subscription schedule IDs (sub_sched_*) contain "sub_" but are not
+	 * subscriptions; looking them up threw "No such subscription" and made
+	 * Stripe retry the event for days.
+	 */
+	public function test_subscription_schedule_event_is_not_retrieved_as_subscription(): void {
+		$this->subscriptions_mock->expects($this->never())->method('retrieve');
+
+		$this->dispatch_webhook($this->make_stripe_event('subscription_schedule.updated', [
+			'id'           => 'sub_sched_test123',
+			'object'       => 'subscription_schedule',
+			'customer'     => 'cus_test123',
+			'subscription' => 'sub_test123',
+		]));
+
+		$this->assertSame(Membership_Status::ACTIVE, wu_get_membership($this->membership->get_id())->get_status());
+	}
+
 	// -------------------------------------------------------------------------
 	// Helpers
 	// -------------------------------------------------------------------------
