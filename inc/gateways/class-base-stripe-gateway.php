@@ -3135,9 +3135,12 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		/*
 		 * We can also get the subscription by the
-		 * object ID in some circumstances.
+		 * object ID when the event object is a subscription.
+		 * Match on the object type, not the ID prefix: subscription
+		 * schedule IDs (sub_sched_*) also contain "sub_" but are not
+		 * retrievable as subscriptions.
 		 */
-		if (empty($subscription) && str_contains((string) $payment_event->id, 'sub_')) {
+		if (empty($subscription) && 'subscription' === ($payment_event->object ?? null)) {
 			$subscription = $this->get_stripe_client()->subscriptions->retrieve($payment_event->id);
 		}
 
