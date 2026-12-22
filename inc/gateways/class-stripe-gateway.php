@@ -724,11 +724,19 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 				$membership->set_gateway($this->get_id());
 				$membership->set_gateway_customer_id($s_customer->id);
 				$membership->set_gateway_subscription_id('');
-				$membership->add_to_times_billed(1);
 
-				if ( 'reactivation' === $type ) {
+				if ('addon' === $type) {
+					/*
+					 * Only the add-on was paid for, so the plan period is not
+					 * extended and the billing count does not change. The swap
+					 * above already added the products to the membership.
+					 */
+					$membership->save();
+				} elseif ('reactivation' === $type) {
+					$membership->add_to_times_billed(1);
 					$membership->reactivate(false);
 				} else {
+					$membership->add_to_times_billed(1);
 					$membership->renew(false, $membership_status);
 				}
 			}
@@ -740,9 +748,15 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 			$membership->set_gateway($this->get_id());
 			$membership->set_gateway_customer_id($s_customer->id);
 			$membership->set_gateway_subscription_id($subscription->id);
-			$membership->add_to_times_billed(1);
 
-			if ('downgrade' !== $type) {
+			if ('addon' !== $type) {
+				$membership->add_to_times_billed(1);
+			}
+
+			if ('addon' === $type) {
+				// Only the add-on was paid for: keep the plan expiration as it is.
+				$membership->save();
+			} elseif ('downgrade' !== $type) {
 				$membership_status = $cart->has_trial() ? Membership_Status::TRIALING : Membership_Status::ACTIVE;
 
 				$renewal_date = new \DateTime();
