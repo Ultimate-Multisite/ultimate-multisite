@@ -754,7 +754,8 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 			}
 
 			if ('addon' === $type) {
-				// Only the add-on was paid for: keep the plan expiration as it is.
+				// Only the add-on was paid for: keep the plan expiration as it is, but record the new subscription as auto-renewing.
+				$membership->set_auto_renew(true);
 				$membership->save();
 			} elseif ('downgrade' !== $type) {
 				$membership_status = $cart->has_trial() ? Membership_Status::TRIALING : Membership_Status::ACTIVE;

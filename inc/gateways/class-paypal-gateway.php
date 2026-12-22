@@ -1424,8 +1424,10 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 
 						$membership->renew(true);
 					} elseif ('addon' === $cart->get_cart_type()) {
-						// Only the add-on was paid for: keep the plan expiration as it is.
+						// Only the add-on was paid for: keep the plan expiration as it is, but record the new profile as auto-renewing.
 						$membership->swap($cart);
+
+						$membership->set_auto_renew(true);
 
 						$membership->save();
 					} elseif ('downgrade' === $cart->get_cart_type()) {
