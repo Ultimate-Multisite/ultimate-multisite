@@ -173,6 +173,9 @@ class Unique_Site extends Rule {
 			return false;
 		}
 
+		// Core stores signup paths with a trailing slash; subdirectory paths come in as "/slug".
+		$path = trailingslashit($path);
+
 		$signup = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->signups} WHERE domain = %s AND path = %s", $domain, $path)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 		if ( ! $signup || ! empty($signup->active)) {
