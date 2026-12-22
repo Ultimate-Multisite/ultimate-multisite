@@ -1408,7 +1408,10 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 				$membership->set_gateway('paypal');
 
 				if (Payment_Status::COMPLETED === $payment_status) {
-					$membership->add_to_times_billed(1);
+					// An add-on payment does not renew the plan, so it is not a billing cycle.
+					if ('addon' !== $cart->get_cart_type()) {
+						$membership->add_to_times_billed(1);
+					}
 
 					/*
 					 * Lets deal with upgrades, downgrades and addons
@@ -1416,10 +1419,15 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 					 * Here, we just need to make sure we process
 					 * a membership swap.
 					 */
-					if ('upgrade' === $cart->get_cart_type() || 'addon' === $cart->get_cart_type()) {
+					if ('upgrade' === $cart->get_cart_type()) {
 						$membership->swap($cart);
 
 						$membership->renew(true);
+					} elseif ('addon' === $cart->get_cart_type()) {
+						// Only the add-on was paid for: keep the plan expiration as it is.
+						$membership->swap($cart);
+
+						$membership->save();
 					} elseif ('downgrade' === $cart->get_cart_type()) {
 						$membership->set_auto_renew(true);
 
@@ -1567,7 +1575,8 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 
 				$membership = $payment->get_membership();
 
-				if ($cart->get_total() > 0) {
+				// An add-on payment does not renew the plan, so it is not a billing cycle.
+				if ($cart->get_total() > 0 && 'addon' !== $cart->get_cart_type()) {
 					$membership->add_to_times_billed(1);
 				}
 
@@ -1579,10 +1588,15 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 				* Here, we just need to make sure we process
 				* a membership swap.
 				*/
-				if ('upgrade' === $cart->get_cart_type() || 'addon' === $cart->get_cart_type()) {
+				if ('upgrade' === $cart->get_cart_type()) {
 					$membership->swap($cart);
 
 					$membership->renew(false);
+				} elseif ('addon' === $cart->get_cart_type()) {
+					// Only the add-on was paid for: keep the plan expiration as it is.
+					$membership->swap($cart);
+
+					$membership->save();
 				} elseif ('downgrade' === $cart->get_cart_type()) {
 					$membership->schedule_swap($cart);
 
