@@ -55,7 +55,7 @@ class Unique_Site extends Rule {
 
 		if (false === $site_domain) {
 			if ($results['errors']->has_errors()) {
-				$this->message = $results['errors']->get_error_message();
+				$this->message = $this->first_message($results['errors']);
 
 				return false;
 			}
@@ -72,7 +72,7 @@ class Unique_Site extends Rule {
 		$errors = $this->without_availability_errors($results['errors']);
 
 		if ($errors->has_errors()) {
-			$this->message = $errors->get_error_message();
+			$this->message = $this->first_message($errors);
 
 			return false;
 		}
@@ -125,6 +125,25 @@ class Unique_Site extends Rule {
 		}
 
 		return $domain;
+	}
+
+	/**
+	 * Returns the first error message of a WP_Error.
+	 *
+	 * WP_Error::get_error_message() reads index 0 of a code's messages, which is
+	 * missing when a filter (see Site_Manager::allow_hyphens_in_site_name()) has
+	 * unset an earlier message without reindexing.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Error $errors The errors.
+	 * @return string
+	 */
+	protected function first_message($errors) {
+
+		$messages = $errors->get_error_messages();
+
+		return (string) reset($messages);
 	}
 
 	/**
