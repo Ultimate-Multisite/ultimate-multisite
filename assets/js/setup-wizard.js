@@ -22,6 +22,7 @@
 			const install_id = $form.find('table[data-id]').data('id');
 
 			$form.find('[name=next]').attr('disabled', 'disabled');
+			$form.find('.wu-setup-install-failures').remove();
 
 			let queue = $form.find('tr[data-content]');
 
@@ -46,7 +47,46 @@
 
 			let index = 0;
 
+			const failures = [];
+
 			process_queue_item(queue.eq(index));
+
+			/**
+			 * Submit the form without restarting the installer queue.
+			 */
+			function submit_form() {
+
+				window.onbeforeunload = null;
+				_wu_block_ui_polyfill($('#poststuff .inside'));
+				setTimeout(() => {
+
+					$form.get(0).submit();
+
+				}, 100);
+
+			} // end submit_form;
+
+			/**
+			 * Let the admin continue after optional recommended plugins fail.
+			 */
+			function show_failure_notice() {
+
+				const message = wu_setup_settings.failed_plugins_message.replace('%s', failures.join(', '));
+				const $notice = $('<div>', {
+					class: 'notice notice-warning inline wu-admin-notice wu-setup-install-failures',
+					role: 'alert',
+				});
+
+				$('<p>').text(message).appendTo($notice);
+				$('<button>', {
+					type: 'button',
+					class: 'button button-primary',
+					text: wu_setup_settings.continue_anyway,
+				}).on('click', submit_form).appendTo($('<p>').appendTo($notice));
+
+				$form.find('table[data-id]').after($notice);
+
+			} // end show_failure_notice;
 
 			/**
 			 * Process the queue items one by one recursively.
@@ -65,15 +105,12 @@
 
 					if (queue.length === successes || install_id === 'migration') {
 
+						submit_form();
+
+					} else if (install_id === 'recommended-plugins' && failures.length) {
+
 						window.onbeforeunload = null;
-
-						_wu_block_ui_polyfill($('#poststuff .inside'));
-
-						setTimeout(() => {
-
-							$form.get(0).submit();
-
-						}, 100);
+						show_failure_notice();
 
 					} // end if;
 
@@ -113,6 +150,8 @@
 				 * @param {string} errorMessage The message to display.
 				 */
 				function show_error(errorMessage) {
+
+					failures.push($item.find('td:not(.status) label').first().text().trim() || content);
 
 					$item.find('td.status')
 						.attr('class', '')
