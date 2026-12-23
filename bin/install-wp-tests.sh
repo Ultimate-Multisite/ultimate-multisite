@@ -96,6 +96,30 @@ install_wp() {
 	download https://raw.githubusercontent.com/markoheijnen/wp-mysqli/master/db.php "$WP_CORE_DIR/wp-content/db.php"
 }
 
+# Name of WP_TESTS_TAG on the WordPress/wordpress-develop GitHub mirror.
+github_ref() {
+	local ref="${WP_TESTS_TAG#tags/}"
+	echo "${ref#branches/}"
+	return 0
+}
+
+export_tests_from_svn() {
+	local base="https://develop.svn.wordpress.org/${WP_TESTS_TAG}/tests/phpunit"
+	svn export --quiet --ignore-externals "$base/includes/" "$WP_TESTS_DIR/includes" || return 1
+	svn export --quiet --ignore-externals "$base/data/" "$WP_TESTS_DIR/data" || return 1
+	return 0
+}
+
+export_tests_from_github() {
+	local archive="$TMPDIR/wordpress-develop.tar.gz"
+	# A failed SVN export can leave a partial directory behind.
+	rm -rf "$WP_TESTS_DIR"/{includes,data}
+	curl -fsSL --retry 3 "https://codeload.github.com/WordPress/wordpress-develop/tar.gz/$(github_ref)" -o "$archive"
+	tar --strip-components=3 -xzf "$archive" -C "$WP_TESTS_DIR" --wildcards '*/tests/phpunit/includes' '*/tests/phpunit/data'
+	rm -f "$archive"
+	return 0
+}
+
 install_test_suite() {
 	# portable in-place argument for both GNU sed and Mac OSX sed
 	if [[ $(uname -s) == 'Darwin' ]]; then
@@ -109,12 +133,17 @@ install_test_suite() {
 		# set up testing suite
 		mkdir -p "$WP_TESTS_DIR"
 		rm -rf "$WP_TESTS_DIR"/{includes,data}
-		svn export --quiet --ignore-externals "https://develop.svn.wordpress.org/${WP_TESTS_TAG}/tests/phpunit/includes/" "$WP_TESTS_DIR/includes"
-		svn export --quiet --ignore-externals "https://develop.svn.wordpress.org/${WP_TESTS_TAG}/tests/phpunit/data/" "$WP_TESTS_DIR/data"
+		if ! export_tests_from_svn; then
+			echo "develop.svn.wordpress.org failed; using the GitHub mirror."
+			export_tests_from_github
+		fi
 	fi
 
 	if [ ! -f wp-tests-config.php ]; then
-		download "https://develop.svn.wordpress.org/${WP_TESTS_TAG}/wp-tests-config-sample.php" "$WP_TESTS_DIR/wp-tests-config.php"
+		# curl --fail: an error page must not be saved as the config file.
+		if ! curl -fsS "https://develop.svn.wordpress.org/${WP_TESTS_TAG}/wp-tests-config-sample.php" -o "$WP_TESTS_DIR/wp-tests-config.php"; then
+			curl -fsS --retry 3 "https://raw.githubusercontent.com/WordPress/wordpress-develop/$(github_ref)/wp-tests-config-sample.php" -o "$WP_TESTS_DIR/wp-tests-config.php"
+		fi
 		# remove all forward slashes in the end
 		# shellcheck disable=SC2001  # sed needed for + quantifier (strip one-or-more trailing slashes)
 		WP_CORE_DIR=$(echo "$WP_CORE_DIR" | sed "s:/\+$::")
