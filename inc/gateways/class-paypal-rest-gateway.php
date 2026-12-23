@@ -32,7 +32,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	 * Payment meta set once the return-URL confirmation has applied the
 	 * payment's membership transition, so reloads don't apply it again.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var string
 	 */
 	const CONFIRMED_PERIOD_META = 'wu_paypal_confirmed_period';
@@ -40,7 +40,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	/**
 	 * Prefix used for payment-scoped checkout transition locks.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var string
 	 */
 	const CHECKOUT_LOCK_PREFIX = 'wu_paypal_checkout';
@@ -49,7 +49,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	 * Payment meta holding the membership state from before its checkout
 	 * transition, so a retry can tell an applied transition from an unfinished one.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var string
 	 */
 	const CHECKOUT_TRANSITION_META = 'wu_paypal_checkout_transition';
@@ -1273,7 +1273,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	 * payment must activate the membership without extending that period.
 	 * Mirrored in PayPal_Webhook_Handler::is_initial_membership_payment().
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Membership $membership The membership.
 	 * @return bool
@@ -1292,7 +1292,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	/**
 	 * Activate, reactivate or renew a membership after a subscription payment.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Membership $membership         The membership.
 	 * @param bool                         $is_initial_payment Whether this is the checkout's first payment.
@@ -1329,7 +1329,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	/**
 	 * Acquire the named database lock for a checkout payment transition.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param int $payment_id The checkout payment ID.
 	 * @return string|\WP_Error Lock name on success, or an error on timeout.
@@ -1349,7 +1349,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 		/**
 		 * Filters how long PayPal checkout transition requests wait for the payment lock.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 *
 		 * @param int $timeout    Lock timeout in seconds.
 		 * @param int $payment_id Checkout payment ID.
@@ -1369,7 +1369,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	/**
 	 * Release a checkout payment transition lock.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param string $lock_name Lock name returned by acquire_checkout_payment_lock().
 	 * @return void
@@ -1391,7 +1391,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	 * Using fixed groups here would leave stale objects cached on secondary
 	 * networks, whose BerlinDB prefix includes the network ID.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param int $payment_id    Checkout payment ID.
 	 * @param int $membership_id Membership ID.
@@ -1419,7 +1419,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	 * transition was already applied. Must be called with the checkout lock held
 	 * and before the membership is changed.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Payment    $payment    The checkout payment.
 	 * @param \WP_Ultimo\Models\Membership $membership The membership, as currently stored.
@@ -1446,7 +1446,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	/**
 	 * Whether a checkout payment's membership transition was already applied.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Payment    $payment    The checkout payment.
 	 * @param \WP_Ultimo\Models\Membership $membership The membership, as currently stored.
@@ -1478,7 +1478,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	 * Membership::renew() and reactivate() return true even when their save
 	 * fails, so read the membership back before completing the payment.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param int $payment_id    Checkout payment ID.
 	 * @param int $membership_id Membership ID.
@@ -1497,7 +1497,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	/**
 	 * Whether a checkout payment was already added to the membership's billing count.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Payment    $payment    The checkout payment.
 	 * @param \WP_Ultimo\Models\Membership $membership The membership, as currently stored.
@@ -2450,7 +2450,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	 * the subscription's checkout payment, applies the membership transition if
 	 * nothing did yet, and counts the payment once.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Payment    $payment             The payment.
 	 * @param \WP_Ultimo\Models\Membership $membership          Its membership.
@@ -2831,7 +2831,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	/**
 	 * Check whether a PayPal API error is WEBHOOK_URL_ALREADY_EXISTS.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Error $error The API error.
 	 * @return bool
@@ -2848,7 +2848,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	/**
 	 * Find the ID of the webhook registered in PayPal for a given URL.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param string $webhook_url The webhook listener URL.
 	 * @return string The webhook ID, or an empty string when not found.

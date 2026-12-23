@@ -843,7 +843,7 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 	 * Overrides take precedence over the plan, so they must be cleared when
 	 * the plan changes. The change is persisted on save().
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return void
 	 */
 	public function clear_limitation_overrides() {

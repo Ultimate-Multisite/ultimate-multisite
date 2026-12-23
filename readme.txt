@@ -5,7 +5,7 @@ Tags: multisite, domain mapping, wordpress multisite, multisite saas, waas
 Requires at least: 5.3
 Requires PHP: 8.2
 Tested up to: 7.2
-Stable tag: 2.21.0
+Stable tag: 2.22.0
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -252,17 +252,40 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 == Changelog ==
 
-= n.e.x.t =
-Version [n.e.x.t] - Released on 2026-XX-XX
-- New: wu_checkout_step_validated and wu_checkout_step_validation_failed actions fire when a non-final checkout step is submitted, so analytics addons can see where and why visitors get stuck.
-- Improved: Paused dashboards (Block Backend Access) explain why: site owners get a message with a Renew button that preselects their previous plan; other site users are pointed to the site owner.
+= 2.22.0 =
+Version [2.22.0] - Released on 2026-12-23
 - New: Choose where site owners go when their dashboard is paused (the Account page or a page on the main site) and customize the message with placeholders.
 - New: Blocked Site block and [wu_blocked_site] shortcode for the Site Blocked and Dashboard Blocked pages, with a renew link for the site owner and a login link for visitors.
+- New: Developers and hosts can register an adapter (wu_duplicate_media_adapters filter) that copies a template's offloaded media into the new site's own storage, with optional background copying for large media libraries.
+- New: The mailer-errors log records the recipient, sender, subject and transport of emails that could not be sent. The wu_mailer_failure_log_context filter can remove personal data.
+- New: wu_checkout_step_validated and wu_checkout_step_validation_failed actions fire when a non-final checkout step is submitted, so analytics addons can see where and why visitors get stuck.
+- Improved: Paused dashboards (Block Backend Access) explain why: site owners get a message with a Renew button that preselects their previous plan; other site users are pointed to the site owner.
 - Improved: Expired and cancelled memberships show Renew and Resubscribe actions on the Account page; Cancel Membership stays while a gateway subscription can still charge.
-- Fix: A logged-in customer opening another customer's network subdomain site is no longer signed in to it by single sign-on, which looped on sites that only admit their own members (private previews). Network admins and the site's members are unaffected; the wu_sso_allow_cookie_less_token filter can restore the old behaviour.
-- Fix: An unfinished upgrade or downgrade no longer locks the membership change form behind a "pending payment" notice that linked back to itself. Customers can choose their plan again, and the new checkout replaces the unfinished change.
-- Fix: Add-on products no longer weaken the plan's limits. A plan's forced plugins and themes stay active, and its finite limits (for example pages) stay in place, when an add-on (such as a domain product) stores "default" plugin behaviours, a disabled module or an empty/0 number. Note: an add-on can no longer lift a plan limit to unlimited by leaving the number empty or 0; use the membership's own limit override or a different plan instead.
+- Improved: The setup wizard names recommended plugins that could not be installed and lets you continue without them.
+- Improved: System Info shows the correct name and value for debug constants, and more labels can be translated.
+- Improved: More admin and checkout text can be translated, and site name messages appear in the visitor's language.
+- Improved: Tested up to WordPress 7.2.
+- Fix: Settings no longer disappear or collect extra backslashes when a text field contains HTML or quotes, such as the custom credits text.
+- Fix: PayPal: The first payment of a subscription no longer adds an extra billing period.
+- Fix: PayPal: A payment confirmed by the customer's return, a webhook and polling at the same time is applied and counted only once, and interrupted or failed updates are retried.
+- Fix: PayPal: If another request is still processing the payment, the customer gets a Try again link.
+- Fix: PayPal: Connecting an account whose webhook already exists now reuses that webhook instead of failing.
+- Fix: Buying an add-on through Stripe or PayPal no longer renews the plan early. With Stripe, it also no longer cancels the plan's subscription, and recurring add-ons are billed on it.
 - Fix: Stripe subscription schedule events (for example a plan change or cancellation scheduled in the Stripe Dashboard) no longer fail with "No such subscription: 'sub_sched_…'", which logged an error, emailed the network admin and made Stripe retry the event for days.
+- Fix: Customers who have already paid are no longer sent back to the payment form.
+- Fix: An unfinished upgrade or downgrade no longer locks the membership change form behind a "pending payment" notice that linked back to itself. Customers can choose their plan again, and the new checkout replaces the unfinished change.
+- Fix: The Block Sites option for downgrades is now enforced.
+- Fix: Add-on products no longer weaken the plan's limits. A plan's forced plugins and themes stay active, and its finite limits (for example pages) stay in place, when an add-on (such as a domain product) stores "default" plugin behaviours, a disabled module or an empty/0 number. Note: an add-on can no longer lift a plan limit to unlimited by leaving the number empty or 0; use the membership's own limit override or a different plan instead.
+- Fix: Custom membership limits for user roles and post types keep the plan's other limits and stay correct after a plan change.
+- Fix: A logged-in customer opening another customer's network subdomain site is no longer signed in to it by single sign-on, which looped on sites that only admit their own members (private previews). Network admins and the site's members are unaffected; the wu_sso_allow_cookie_less_token filter can restore the old behaviour.
+- Fix: Users who cannot manage a membership keep the WordPress My Sites link, and customers who own a site can manage their membership again.
+- Fix: Product types registered by add-ons, such as domains, appear in the product editor again.
+- Fix: New sites keep the title entered at checkout when a plugin such as Polylang is active.
+- Fix: Automatic site names are checked on the domain selected at checkout.
+- Fix: Opening a settings or setup wizard section that does not exist shows the first available section.
+- Fix: Checkout starts are recorded for analytics again.
+- Improved: The psr/log 2 and 3 libraries are allowed, so sites managed with Composer can install current security updates of related packages.
+- Fix: PHP warnings for checkout text fields without a placeholder or tooltip, and an error on sites where the site duplication exclusion setting is not defined.
 
 = 2.21.0 =
 Version [2.21.0] - Released on 2026-12-08

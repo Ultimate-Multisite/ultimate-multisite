@@ -617,7 +617,7 @@ class Site_Manager extends Base_Manager {
 	 * The site owner (the customer of the site membership) gets renewal links.
 	 * Other users of the site are pointed to the site owner instead.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Site              $site The locked site.
 	 * @param array{locked: bool, reason: string} $lock The lock evaluation.
@@ -689,7 +689,7 @@ class Site_Manager extends Base_Manager {
 		/**
 		 * Filters what the backend lock screens show.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 *
 		 * @param array                               $context The lock context.
 		 * @param \WP_Ultimo\Models\Site              $site    The locked site.
@@ -701,7 +701,7 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Returns where site owners are sent when they open a locked dashboard.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param array $context The lock context, see get_backend_lock_context().
 	 * @return string
@@ -723,7 +723,7 @@ class Site_Manager extends Base_Manager {
 		 *
 		 * Return an empty string to show the dashboard paused page instead.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 *
 		 * @param string $url     The redirect URL.
 		 * @param array  $context The lock context.
@@ -897,7 +897,7 @@ class Site_Manager extends Base_Manager {
 		 * The message is printed through wp_kses_post(), and stripped of tags
 		 * for AJAX and REST responses.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 *
 		 * @param string $message The message HTML.
 		 * @param string $reason  The lock reason: membership_inactive, downgrade_over_quota, or (on the
@@ -910,7 +910,7 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Returns the custom site owner message from the "Backend Block Message" setting.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param array $context The lock context.
 	 * @return string The message with its placeholders replaced, or an empty string.
@@ -2593,7 +2593,7 @@ class Site_Manager extends Base_Manager {
 	/**
 	 * Async handler for one pass of a clone's background media copy.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param int $from_site_id Template site ID.
 	 * @param int $to_site_id   Clone site ID.

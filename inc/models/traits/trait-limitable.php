@@ -226,7 +226,7 @@ trait Limitable {
 	 * The edit form renders every subtype with its defaults, so unchanged
 	 * submissions would otherwise look like overrides.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param array $baseline Baseline limitations as array.
 	 * @param array $submitted Submitted modules.
