@@ -14,6 +14,7 @@ namespace WP_Ultimo\Managers;
 use WP_Ultimo\Helpers\Screenshot;
 use WP_Ultimo\Database\Sites\Site_Type;
 use WP_Ultimo\Database\Memberships\Membership_Status;
+use WP_Ultimo\Limits\Site_Limits;
 use WP_Ultimo\Models\Site;
 
 // Exit if accessed directly
@@ -89,7 +90,7 @@ class Site_Manager extends Base_Manager {
 
 		add_action('admin_notices', [$this, 'backend_lock_notice']);
 
-		add_action('wu_async_after_membership_update_products', [$this, 'handle_site_quota_downgrade']);
+		Site_Limits::get_instance();
 
 		add_action('admin_init', [$this, 'add_no_index_warning']);
 
@@ -499,7 +500,7 @@ class Site_Manager extends Base_Manager {
 	 * @since 2.21.0
 	 * @var string
 	 */
-	const OVER_QUOTA_META = 'wu_over_site_quota';
+	const OVER_QUOTA_META = Site_Limits::OVER_QUOTA_META;
 
 	/**
 	 * Checks if a site was flagged as being above the membership site quota.
@@ -511,7 +512,7 @@ class Site_Manager extends Base_Manager {
 	 */
 	public function is_site_over_quota($site) {
 
-		return (bool) $site->get_meta(self::OVER_QUOTA_META, false);
+		return Site_Limits::get_instance()->is_site_over_quota($site);
 	}
 
 	/**
@@ -529,43 +530,7 @@ class Site_Manager extends Base_Manager {
 	 */
 	public function handle_site_quota_downgrade($membership_id): void {
 
-		$membership = wu_get_membership($membership_id);
-
-		if ( ! $membership) {
-			return;
-		}
-
-		$sites_limit = $membership->get_limitations()->sites;
-		$quota       = $sites_limit->is_enabled() && wu_get_setting('enable_multiple_sites', false) ? (int) $sites_limit->get_limit() : 0;
-
-		$sites = $membership->get_sites(false);
-
-		usort($sites, fn($a, $b) => $a->get_id() <=> $b->get_id());
-
-		foreach ($sites as $index => $site) {
-			$over_quota = $quota > 0 && $index >= $quota;
-
-			if ($over_quota === $this->is_site_over_quota($site)) {
-				continue;
-			}
-
-			if ($over_quota) {
-				$site->update_meta(self::OVER_QUOTA_META, 1);
-			} else {
-				$site->delete_meta(self::OVER_QUOTA_META);
-			}
-
-			/**
-			 * Fires after a site is flagged, or un-flagged, as above the site quota.
-			 *
-			 * @since 2.21.0
-			 *
-			 * @param \WP_Ultimo\Models\Site       $site       The site.
-			 * @param bool                         $over_quota Whether the site is now above the quota.
-			 * @param \WP_Ultimo\Models\Membership $membership The membership.
-			 */
-			do_action('wu_site_over_quota_changed', $site, $over_quota, $membership);
-		}
+		Site_Limits::get_instance()->handle_downgrade($membership_id);
 	}
 
 	/**
