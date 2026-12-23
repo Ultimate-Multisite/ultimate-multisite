@@ -602,7 +602,7 @@ class Checkout {
 				 * Fires when a non-final checkout step fails validation.
 				 * Final-step failures fire wu_checkout_transaction_rolled_back instead.
 				 *
-				 * @since n.e.x.t
+				 * @since 2.22.0
 				 * @param \WP_Error $validation The validation errors.
 				 * @param Checkout  $checkout   The checkout instance.
 				 */
@@ -622,7 +622,7 @@ class Checkout {
 			/**
 			 * Fires when a non-final checkout step passes validation.
 			 *
-			 * @since n.e.x.t
+			 * @since 2.22.0
 			 * @param Checkout $checkout The checkout instance.
 			 */
 			try {
@@ -3449,7 +3449,7 @@ class Checkout {
 	 * completed: the customer has paid, so they must not be sent back to the
 	 * payment form. The failure itself is already in the checkout log.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Payment $payment The payment the error was raised for.
 	 * @return string|false The redirect URL, or false when the payment is not completed.

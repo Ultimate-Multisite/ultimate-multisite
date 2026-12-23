@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Limits
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 namespace WP_Ultimo\Limits;
@@ -17,7 +17,7 @@ defined('ABSPATH') || exit;
 /**
  * Keeps membership sites in sync with their current plan quota.
  *
- * @since n.e.x.t
+ * @since 2.22.0
  */
 class Site_Limits {
 
@@ -26,7 +26,7 @@ class Site_Limits {
 	/**
 	 * Site meta key flagging a site that is above its membership site quota.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var string
 	 */
 	const OVER_QUOTA_META = 'wu_over_site_quota';
@@ -34,7 +34,7 @@ class Site_Limits {
 	/**
 	 * Registers site-limit reconciliation hooks.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return void
 	 */
 	public function init(): void {
@@ -50,7 +50,7 @@ class Site_Limits {
 	 * A saved blocking mode remains effective even when creating multiple sites
 	 * has subsequently been disabled at the network level.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param int $membership_id Membership to reconcile.
 	 * @return void
@@ -122,7 +122,7 @@ class Site_Limits {
 			/**
 			 * Fires after a site is flagged, or unflagged, as above its site quota.
 			 *
-			 * @since n.e.x.t
+			 * @since 2.22.0
 			 *
 			 * @param \WP_Ultimo\Models\Site       $site       The site.
 			 * @param bool                          $over_quota Whether the site is now above the quota.
@@ -135,7 +135,7 @@ class Site_Limits {
 	/**
 	 * Reconciles every membership during the recurring membership check.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return void
 	 */
 	public function re_evaluate_memberships(): void {
@@ -148,7 +148,7 @@ class Site_Limits {
 	/**
 	 * Checks whether a site is currently above its membership quota.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Site $site Site to inspect.
 	 * @return bool

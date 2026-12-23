@@ -477,7 +477,7 @@ class Current implements \WP_Ultimo\Interfaces\Singleton {
 	 * the first membership so customers with only pending, cancelled or expired
 	 * memberships still get one.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Membership[] $memberships The customer memberships.
 	 * @return \WP_Ultimo\Models\Membership|false

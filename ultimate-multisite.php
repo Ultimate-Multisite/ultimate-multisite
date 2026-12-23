@@ -3,7 +3,7 @@
  * Plugin Name: Ultimate Multisite
  * Plugin URI:  https://ultimatemultisite.com
  * Description: Ultimate Multisite is a WordPress Multisite plugin that turns your network into a complete Website-as-a-Service (WaaS) platform with subscriptions, site provisioning, domain mapping, and customer management. Formerly WP Ultimo.
- * Version:     2.21.0
+ * Version:     2.22.0
  * Author:      Ultimate Multisite Community
  * Author URI:  https://ultimatemultisite.com
  * License:     GPLv2 or later
@@ -29,7 +29,7 @@
  * @author   Arindo Duque, NextPress, WPMUDEV, and the Ultimate Multisite Community
  * @category Core
  * @package  Ultimate_Multisite
- * @version 2.6.3
+ * @version 2.22.0
  */
 
 // Exit if accessed directly
@@ -65,7 +65,7 @@ if ( ! defined('WP_ULTIMO_PLUGIN_FILE')) {
 	define('WP_ULTIMO_PLUGIN_FILE', __FILE__);
 }
 if ( ! defined('WP_ULTIMO_VERSION')) {
-	define('WP_ULTIMO_VERSION', '2.21.0');
+	define('WP_ULTIMO_VERSION', '2.22.0');
 }
 if ( ! defined('MULTISITE_ULTIMATE_UPDATE_URL')) {
 	define('MULTISITE_ULTIMATE_UPDATE_URL', 'https://ultimatemultisite.com/');

@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Duplication
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 namespace WP_Ultimo\Duplication;
@@ -43,14 +43,14 @@ defined('ABSPATH') || exit;
  * Meta used (written by Advanced Media Offloader): `advmo_offloaded`,
  * `advmo_path` (the object directory of the attachment) and `advmo_bucket`.
  *
- * @since n.e.x.t
+ * @since 2.22.0
  */
 class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 
 	/**
 	 * Claims attachments Advanced Media Offloader offloaded, whose path is set.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $attachment_id Attachment ID in the destination site.
 	 * @return bool
 	 */
@@ -70,7 +70,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	 * `sites/12/2026/12`, so their URLs read `.../2026/12file.webp`. Fixing it first
 	 * gives the copier a well formed URL to work out the moved prefix from.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $attachment_id Attachment ID in the destination site.
 	 * @return void
 	 */
@@ -89,7 +89,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	 * The meta is rewritten only once every object was copied, so a failure
 	 * leaves the clone exactly as it was and a later run retries it.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog         Template blog ID.
 	 * @param int $to_blog           Destination blog ID (the current blog).
 	 * @param int $source_attachment Attachment ID in the template site.
@@ -116,7 +116,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	 * An attachment's meta is rewritten only once every one of its objects was
 	 * copied; a failed object fails only the attachments it belongs to.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int   $from_blog      Template blog ID.
 	 * @param int   $to_blog        Destination blog ID (the current blog).
 	 * @param int[] $attachment_ids Attachment IDs in the destination site (identical in the template).
@@ -176,7 +176,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	/**
 	 * Work out the objects one attachment needs copied and where they go.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog      Template blog ID.
 	 * @param int $to_blog        Destination blog ID.
 	 * @param int $new_attachment Attachment ID in the destination site.
@@ -198,7 +198,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 		 * The default swaps the `sites/<id>/` path segment for `sites/<new site id>/`.
 		 * Return the unchanged source path to refuse the copy.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 * @param string $destination_path Destination object directory, no surrounding slashes.
 		 * @param string $source_path      Source object directory, no surrounding slashes.
 		 * @param int    $from_blog        Template blog ID.
@@ -237,7 +237,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	 * Pairs are grouped per bucket into calls in which every source key has one
 	 * destination; identical pairs of different attachments are sent once.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param array $plans     Attachment ID => plan from plan_copy().
 	 * @param int   $from_blog Template blog ID.
 	 * @param int   $to_blog   Destination blog ID.
@@ -284,7 +284,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 					 * registered: each attachment's objects then go through
 					 * `wu_duplicate_media_copy_object`. Never put secrets (keys, tokens) in an error.
 					 *
-					 * @since n.e.x.t
+					 * @since 2.22.0
 					 * @param true|\WP_Error|array|null $result  Copy result.
 					 * @param array<string,string>      $pairs   Source key => destination key.
 					 * @param array                     $context bucket, from_blog, to_blog and attachment_ids.
@@ -312,7 +312,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	/**
 	 * Copy one attachment's objects through the per-object filter, stopping at the first failure.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param array $plan          Plan from plan_copy().
 	 * @param int   $attachment_id Attachment ID in the destination site.
 	 * @param int   $from_blog     Template blog ID.
@@ -336,7 +336,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 				 * Must only read the source key. Return true on success or a WP_Error;
 				 * null means no handler is registered. Never put secrets (keys, tokens) in the error.
 				 *
-				 * @since n.e.x.t
+				 * @since 2.22.0
 				 * @param true|\WP_Error|null $result          Copy result.
 				 * @param string              $source_key      Source object key.
 				 * @param string              $destination_key Destination object key.
@@ -362,7 +362,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	/**
 	 * Error for an object that was not reported as copied.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return \WP_Error
 	 */
 	protected static function copy_failed_error(): \WP_Error {
@@ -376,7 +376,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	 * Any site ID is swapped, not only the template's, so a template whose own
 	 * media came from another site still gets a location of its own.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string $source_path Source object directory.
 	 * @param int    $from_blog   Template blog ID.
 	 * @param int    $to_blog     Destination blog ID.
@@ -390,7 +390,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	/**
 	 * Whether an object directory sits under a site's `sites/<id>/` segment.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string $path    Object directory.
 	 * @param int    $blog_id Blog ID.
 	 * @return bool
@@ -403,7 +403,7 @@ class Advanced_Media_Offloader_Adapter implements Media_Offload_Adapter {
 	/**
 	 * List the file names of every object of the attachment: original, scaled and all sizes.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $attachment_id Attachment ID.
 	 * @return string[] File names relative to the attachment's object directory.
 	 */

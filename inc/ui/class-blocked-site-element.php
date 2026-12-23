@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage UI
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 namespace WP_Ultimo\UI;
@@ -19,7 +19,7 @@ defined('ABSPATH') || exit;
  * `wu_blocked_site` query argument. The site owner gets a renew link, logged
  * out visitors get a login link, and everyone else gets a short notice.
  *
- * @since n.e.x.t
+ * @since 2.22.0
  */
 class Blocked_Site_Element extends Base_Element {
 
@@ -28,7 +28,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * The id of the element.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var string
 	 */
 	public $id = 'blocked-site';
@@ -36,7 +36,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * Controls if this is a public element to be used in pages/shortcodes by user.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var boolean
 	 */
 	protected $public = true;
@@ -44,7 +44,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * The icon of the UI element.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string $context One of the values: block, elementor or bb.
 	 * @return string
 	 */
@@ -60,7 +60,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * The title of the UI element.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return string
 	 */
 	public function get_title() {
@@ -71,7 +71,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * The description of the UI element.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return string
 	 */
 	public function get_description() {
@@ -82,7 +82,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * The list of fields to be added to Gutenberg.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return array
 	 */
 	public function fields() {
@@ -128,7 +128,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * Registers scripts and styles necessary to render this.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return void
 	 */
 	public function register_scripts() {
@@ -141,7 +141,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * The list of keywords for this element.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return array
 	 */
 	public function keywords() {
@@ -159,7 +159,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * List of default parameters for the element.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return array
 	 */
 	public function defaults() {
@@ -174,7 +174,7 @@ class Blocked_Site_Element extends Base_Element {
 	/**
 	 * The content to be output on the screen.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param array       $atts Parameters of the block/shortcode.
 	 * @param string|null $content The content inside the shortcode.

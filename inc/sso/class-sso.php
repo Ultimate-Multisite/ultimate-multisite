@@ -1422,7 +1422,7 @@ class SSO {
 	 * Users are signed in to that site without being members of it, by design,
 	 * so the membership rule for customer sites does not apply to it.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param int $site_id Site ID.
 	 * @return bool

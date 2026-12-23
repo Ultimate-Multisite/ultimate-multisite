@@ -31,7 +31,7 @@ final class WP_Ultimo {
 	 * @since 2.1.0
 	 * @var string
 	 */
-	const VERSION = '2.21.0';
+	const VERSION = '2.22.0';
 
 	/**
 	 * Core log handle for Ultimate Multisite.
@@ -1141,7 +1141,7 @@ final class WP_Ultimo {
 		 * By default the capability is granted when the customer has manage_options
 		 * on the current site or owns it. Only called for users with a customer record.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 *
 		 * @param bool                       $grant    Whether to grant the capability.
 		 * @param \WP_User                   $user     The user being checked.

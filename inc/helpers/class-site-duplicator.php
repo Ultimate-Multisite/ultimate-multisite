@@ -229,7 +229,7 @@ class Site_Duplicator {
 	 * A failure is logged and never fails the duplication: the clone stays
 	 * usable and the copier can be run again for the same site.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_site_id Template blog ID.
 	 * @param int $site_id      Destination blog ID.
 	 * @return void
@@ -681,7 +681,7 @@ class Site_Duplicator {
 	 * and written directly when it still differs.
 	 *
 	 * @since 2.21.0
-	 * @since n.e.x.t Verifies the stored row and writes it directly when a filtered read skipped the update.
+	 * @since 2.22.0 Verifies the stored row and writes it directly when a filtered read skipped the update.
 	 *
 	 * @param int    $to_site_id Destination blog ID.
 	 * @param string $title      Requested destination title.
@@ -999,7 +999,7 @@ class Site_Duplicator {
 			* template's raw values, which would bring back the template's media
 			* URLs after the rewrite.
 			*
-			* @since n.e.x.t
+			* @since 2.22.0
 			*/
 			$profile_stage = microtime(true);
 			self::copy_offloaded_media($template_site_id, (int) $args->to_site_id);

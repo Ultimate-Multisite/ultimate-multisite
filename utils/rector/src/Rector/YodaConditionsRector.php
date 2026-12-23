@@ -6,7 +6,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Development
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 declare(strict_types=1);
