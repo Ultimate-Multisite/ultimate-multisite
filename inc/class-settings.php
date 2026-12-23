@@ -1435,7 +1435,7 @@ class Settings implements \WP_Ultimo\Interfaces\Singleton {
 			'block_sites_on_downgrade',
 			[
 				'title'   => __('Block Sites on Downgrade', 'ultimate-multisite'),
-				'desc'    => __('Choose how Ultimate Multisite should handle client sites above their plan quota on downgrade. The oldest sites stay available up to the new quota; the newest sites above it are blocked. They are unblocked automatically when the quota allows them again.', 'ultimate-multisite'),
+				'desc'    => __('Choose how Ultimate Multisite should handle client sites above their plan quota on downgrade. The primary site stays available first, followed by the oldest sites up to the new quota; newer sites above it are blocked. A saved blocking mode remains enforced if multiple-site creation is later disabled, and sites are unblocked automatically when the quota allows them again.', 'ultimate-multisite'),
 				'type'    => 'select',
 				'default' => 'none',
 				'options' => [
