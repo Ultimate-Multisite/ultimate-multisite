@@ -1965,23 +1965,35 @@ class Checkout {
 		$payment = $this->order->get_payment();
 
 		if ($payment) {
-			/**
-			 *  Set the gateway in existing payment
-			 */
+			$needs_save = false;
+
+			if (Payment_Status::FAILED === $payment->get_status()) {
+				$payment->set_status(Payment_Status::PENDING);
+				$needs_save = true;
+			}
+
 			if ($payment->get_gateway() !== $this->gateway_id) {
 				$payment->set_gateway($this->gateway_id);
-				$payment->save();
+				$needs_save = true;
+			}
+
+			if ($needs_save) {
+				$saved = $payment->save();
+
+				if (is_wp_error($saved)) {
+					return $saved;
+				}
+
+				if (false === $saved) {
+					return new \WP_Error(
+						'payment-retry-save-failed',
+						__('The payment retry could not be started. Please try again.', 'ultimate-multisite')
+					);
+				}
 			}
 
 			return $this->order->get_payment();
 		}
-
-		/*
-		 * The membership might have a previous payment.
-		 * We'll go ahead and cancel that one out in cases
-		 * of a upgrade/downgrade or add-on.
-		 */
-		$previous_payment = $this->membership->get_last_pending_payment();
 
 		$cancel_types = [
 			'upgrade',
@@ -1989,15 +2001,75 @@ class Checkout {
 			'addon',
 		];
 
-		if ($previous_payment && in_array($this->type, $cancel_types, true)) {
-			$previous_payment->set_status(Payment_Status::CANCELLED);
+		if (in_array($this->type, $cancel_types, true)) {
+			$pending_payments = $this->membership->get_payments(
+				[
+					'status'  => Payment_Status::PENDING,
+					'orderby' => 'id',
+					'order'   => 'DESC',
+					'number'  => 0,
+				]
+			);
 
 			/*
-			 * This can actually return a wp_error,
-			 * but to be honest, we don't really care if we
-			 * were able to cancel the previous payment or not.
+			 * Cancel every remote payment before changing local state. If a
+			 * gateway cancellation fails, keeping the old payment pending avoids
+			 * creating a second payable object for the same membership change.
 			 */
-			$previous_payment->save();
+			foreach ($pending_payments as $pending_payment) {
+				// Payments without a gateway (e.g. admin invoices) have no remote object.
+				if ('' === (string) $pending_payment->get_gateway()) {
+					continue;
+				}
+
+				$gateway = wu_get_gateway($pending_payment->get_gateway());
+
+				/*
+				 * An unregistered gateway (e.g. a deactivated add-on) cannot cancel
+				 * or complete its remote object, so it must not block the restart.
+				 */
+				if ( ! $gateway) {
+					wu_log_add('checkout', sprintf('Pending payment %d uses unavailable gateway "%s"; cancelling it locally only.', $pending_payment->get_id(), $pending_payment->get_gateway()));
+
+					continue;
+				}
+
+				$cancelled = $gateway->cancel_pending_payment($pending_payment);
+
+				if (is_wp_error($cancelled)) {
+					return $cancelled;
+				}
+
+				if (false === $cancelled) {
+					return new \WP_Error(
+						'pending-payment-cancellation-failed',
+						__('The previous pending payment could not be cancelled. Please try again.', 'ultimate-multisite')
+					);
+				}
+			}
+
+			foreach ($pending_payments as $pending_payment) {
+				global $wpdb;
+
+				$saved = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- conditional write prevents a webhook-completion race.
+					$wpdb->prepare(
+						"UPDATE {$wpdb->base_prefix}wu_payments SET status = %s, date_modified = %s WHERE id = %d AND status = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table prefix is controlled by WordPress.
+						Payment_Status::CANCELLED,
+						current_time('mysql', true),
+						$pending_payment->get_id(),
+						Payment_Status::PENDING
+					)
+				);
+
+				wp_cache_delete($pending_payment->get_id(), 'wu-payments');
+
+				if (1 !== $saved) {
+					return new \WP_Error(
+						'pending-payment-status-changed',
+						__('The previous payment changed while it was being cancelled. Please refresh and try again.', 'ultimate-multisite')
+					);
+				}
+			}
 		}
 
 		/*
