@@ -208,7 +208,7 @@ class Admin_Notices implements \WP_Ultimo\Interfaces\Singleton {
 		$level     = $error['level'] ?? '';
 		$stored    = basename((string) ($error['file'] ?? ''), '.log');
 
-		if ('' !== $stored && preg_match('/-[a-f0-9]{32}$/', $stored)) {
+		if (Logger::is_protected_log_name($stored)) {
 			// Already a protected filename; use as-is.
 			$log_file = $stored . '.log';
 		} else {

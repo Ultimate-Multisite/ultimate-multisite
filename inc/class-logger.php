@@ -97,7 +97,8 @@ class Logger extends AbstractLogger {
 
 		foreach ($log_files as $legacy_log_file) {
 			$handle = basename($legacy_log_file, '.log');
-			if (preg_match('/^.*-[a-f0-9]{32}$/', $handle)) {
+
+			if (self::is_protected_log_name($handle)) {
 				continue;
 			}
 
@@ -155,10 +156,15 @@ class Logger extends AbstractLogger {
 			return false;
 		}
 
-		if ($destination_created && ! @chmod($log_file, $source_stat['mode'] & 0777)) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+		// Never leave the merged log readable by more accounts than either file was.
+		$source_mode      = $source_stat['mode'] & 0777;
+		$destination_mode = fstat($destination)['mode'] & 0777;
+		$merged_mode      = $destination_created ? $source_mode : $source_mode & $destination_mode;
+
+		if ($merged_mode !== $destination_mode && ! @chmod($log_file, $merged_mode)) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			flock($destination, LOCK_UN);
 			fclose($destination); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
-			wp_delete_file($log_file);
+			$destination_created && wp_delete_file($log_file);
 			flock($source, LOCK_UN);
 			fclose($source); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
 			return false;
@@ -222,15 +228,13 @@ class Logger extends AbstractLogger {
 	 */
 	private static function find_protected_log_file(string $logs_folder, string $handle) {
 
-		$placeholder_hash = str_repeat('0', 32);
-		$filename         = self::get_protected_log_filename($handle, $placeholder_hash);
-		$protected_handle = substr($filename, 0, -37);
-		$matches          = glob($logs_folder . $protected_handle . '-*.log') ?: []; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_glob
+		$prefix  = substr(self::get_protected_log_filename($handle, str_repeat('0', 32)), 0, -36);
+		$matches = glob($logs_folder . $prefix . '*.log') ?: []; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_glob
 
 		sort($matches, SORT_STRING);
 
 		foreach ($matches as $log_file) {
-			if (preg_match('/^' . preg_quote($protected_handle, '/') . '-[a-f0-9]{32}\.log$/', basename($log_file))) {
+			if (preg_match('/^' . preg_quote($prefix, '/') . '[a-f0-9]{32}\.log$/', basename($log_file))) {
 				return $log_file;
 			}
 		}
@@ -239,10 +243,26 @@ class Logger extends AbstractLogger {
 	}
 
 	/**
+	 * Whether a log name, without its extension, already carries a protected suffix.
+	 *
+	 * Handles are sanitized, which collapses repeated dashes, so the double dash
+	 * tells our suffix apart from a legacy handle that ends in a hash.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $name Log file name without the .log extension.
+	 * @return bool
+	 */
+	public static function is_protected_log_name(string $name): bool {
+
+		return 1 === preg_match('/--[a-f0-9]{32}$/', $name);
+	}
+
+	/**
 	 * Returns a protected filename bounded for common filesystems.
 	 *
-	 * The suffix is derived from the full sanitized handle before the visible
-	 * handle portion is shortened.
+	 * A handle that has to be shortened keeps a digest of its full value, so
+	 * long handles with the same beginning never share a file.
 	 *
 	 * @since n.e.x.t
 	 *
@@ -252,9 +272,14 @@ class Logger extends AbstractLogger {
 	 */
 	private static function get_protected_log_filename(string $handle, string $hash): string {
 
-		$max_handle_length = self::MAX_FILENAME_LENGTH - strlen($hash) - strlen('-.log');
+		$max_handle_length = self::MAX_FILENAME_LENGTH - strlen($hash) - strlen('--.log');
 
-		return substr($handle, 0, $max_handle_length) . '-' . $hash . '.log';
+		if (strlen($handle) > $max_handle_length) {
+			$digest = '-' . md5($handle);
+			$handle = substr($handle, 0, $max_handle_length - strlen($digest)) . $digest;
+		}
+
+		return $handle . '--' . $hash . '.log';
 	}
 
 	/**
@@ -444,25 +469,41 @@ class Logger extends AbstractLogger {
 	 */
 	public static function read_lines($handle, $lines = 10) {
 
-		$file = self::get_log_file($handle);
+		$all_lines = [];
 
-		if ( ! file_exists($file)) {
-			return [];
-		}
+		foreach (self::get_readable_log_files($handle) as $file) {
+			// read file
+			$content = file_get_contents($file); // phpcs:ignore WordPress.WP.AlternativeFunctions
 
-		// read file
-		$content = file_get_contents($file); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			// split into lines
+			$arr_content = explode(PHP_EOL, $content);
 
-		// split into lines
-		$arr_content = explode(PHP_EOL, $content);
+			// remove last line if empty
+			if (empty(end($arr_content))) {
+				array_pop($arr_content);
+			}
 
-		// remove last line if empty
-		if (empty(end($arr_content))) {
-			array_pop($arr_content);
+			$all_lines = array_merge($all_lines, $arr_content);
 		}
 
 		// return last lines
-		return array_slice($arr_content, -$lines);
+		return array_slice($all_lines, -$lines);
+	}
+
+	/**
+	 * Returns the existing files holding a handle's entries, oldest first.
+	 *
+	 * There are two only while a legacy file cannot be migrated: the legacy
+	 * file, and the protected file that receives new entries.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $handle Name of the log file.
+	 * @return string[]
+	 */
+	private static function get_readable_log_files($handle): array {
+
+		return array_filter(array_unique([self::get_log_file($handle), self::get_log_file($handle, true)]), 'file_exists');
 	}
 
 	/**
@@ -472,10 +513,7 @@ class Logger extends AbstractLogger {
 	 */
 	public static function clear($handle): void {
 
-		$file = self::get_log_file($handle);
-
-		// Delete the file if it exists.
-		if (file_exists($file)) {
+		foreach (self::get_readable_log_files($handle) as $file) {
 			@unlink($file); // phpcs:ignore
 		}
 

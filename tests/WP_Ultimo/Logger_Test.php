@@ -69,7 +69,7 @@ class Logger_Test extends \WP_UnitTestCase {
 		$folder      = Logger::get_logs_folder();
 		$handle      = 'test_folder_migration_' . uniqid();
 		$legacy_file = $folder . $handle . '.log';
-		$log_file    = $folder . $handle . '-' . wp_hash($handle) . '.log';
+		$log_file    = $folder . $handle . '--' . wp_hash($handle) . '.log';
 
 		file_put_contents($legacy_file, 'Legacy folder entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 
@@ -93,8 +93,8 @@ class Logger_Test extends \WP_UnitTestCase {
 		$folder        = Logger::get_logs_folder();
 		$handle        = 'test_hash_precedence_' . uniqid();
 		$legacy_file   = $folder . $handle . '.log';
-		$current_file  = $folder . $handle . '-' . wp_hash($handle) . '.log';
-		$fallback_file = $folder . $handle . '-' . str_repeat('a', 32) . '.log';
+		$current_file  = $folder . $handle . '--' . wp_hash($handle) . '.log';
+		$fallback_file = $folder . $handle . '--' . str_repeat('a', 32) . '.log';
 
 		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		file_put_contents($current_file, "Current entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
@@ -146,6 +146,46 @@ class Logger_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test long handles with the same beginning never share a file.
+	 */
+	public function test_long_handles_do_not_share_a_file(): void {
+
+		$handle_a = str_repeat('b', 218);
+		$handle_b = $handle_a . 'c';
+		$file_a   = Logger::get_log_file($handle_a, true);
+
+		file_put_contents($file_a, "Entry A\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$this->assertNotSame($file_a, Logger::get_log_file($handle_b));
+
+		Logger::clear($handle_b);
+
+		$this->assertSame(['Entry A'], Logger::read_lines($handle_a));
+
+		Logger::clear($handle_a);
+	}
+
+	/**
+	 * Test a legacy handle that ends in a hash is still migrated.
+	 */
+	public function test_get_logs_folder_migrates_hash_shaped_legacy_handle(): void {
+
+		$handle      = 'test_report_' . uniqid() . '-' . str_repeat('a', 32);
+		$legacy_file = Logger::get_logs_folder() . $handle . '.log';
+
+		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		(new \ReflectionClass(Logger::class))->getProperty('legacy_logs_migrated')->setValue(null, false);
+
+		Logger::get_logs_folder();
+
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertSame(['Legacy entry'], Logger::read_lines($handle));
+
+		Logger::clear($handle);
+	}
+
+	/**
 	 * Test migration preserves both files when the protected path exists.
 	 */
 	public function test_get_log_file_merges_legacy_file_into_existing_destination(): void {
@@ -153,7 +193,7 @@ class Logger_Test extends \WP_UnitTestCase {
 		$folder      = Logger::get_logs_folder();
 		$handle      = 'test_migration_collision_' . uniqid();
 		$legacy_file = $folder . $handle . '.log';
-		$log_file    = $folder . $handle . '-' . wp_hash($handle) . '.log';
+		$log_file    = $folder . $handle . '--' . wp_hash($handle) . '.log';
 
 		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 		file_put_contents($log_file, "Protected entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
@@ -172,7 +212,7 @@ class Logger_Test extends \WP_UnitTestCase {
 
 		$folder        = Logger::get_logs_folder();
 		$handle        = 'test_existing_suffix_' . uniqid();
-		$existing_file = $folder . $handle . '-' . str_repeat('a', 32) . '.log';
+		$existing_file = $folder . $handle . '--' . str_repeat('a', 32) . '.log';
 
 		file_put_contents($existing_file, 'Historical entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 
