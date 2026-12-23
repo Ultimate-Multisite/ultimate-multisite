@@ -243,9 +243,10 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 
 		foreach ($array_constants_options as $constant) {
 			$array_constants[] = [
-				'tooltip' => '',
-				'title'   => $constant,
-				'value'   => defined($constant) ? (is_bool(constant($constant)) ? __('Enabled', 'ultimate-multisite') : constant($constant)) : __('Disabled', 'ultimate-multisite'),
+				'tooltip'   => '',
+				'title'     => $constant,
+				'value'     => defined($constant) ? (is_bool(constant($constant)) ? (constant($constant) ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite')) : constant($constant)) : __('Disabled', 'ultimate-multisite'),
+				'is_status' => ! defined($constant) || is_bool(constant($constant)),
 			];
 		}
 
@@ -320,17 +321,17 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'wordpress-version'      => [
 						'tooltip' => '',
-						'title'   => 'WordPress Version',
+						'title'   => __('WordPress Version', 'ultimate-multisite'),
 						'value'   => get_bloginfo('version'),
 					],
 					'php-version'            => [
 						'tooltip' => '',
-						'title'   => 'PHP Version',
+						'title'   => __('PHP Version', 'ultimate-multisite'),
 						'value'   => PHP_VERSION,
 					],
 					'mysql-version'          => [
 						'tooltip' => '',
-						'title'   => 'MySQL Version ',
+						'title'   => __('MySQL Version', 'ultimate-multisite'),
 						'value'   => $wpdb->db_version(),
 					],
 					'web-server'             => [
@@ -340,7 +341,7 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'wordpress-url'          => [
 						'tooltip' => '',
-						'title'   => 'WordPress URL',
+						'title'   => __('WordPress URL', 'ultimate-multisite'),
 						'value'   => get_bloginfo('wpurl'),
 					],
 					'home-url'               => [
@@ -374,28 +375,30 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 						'value'   => wp_upload_dir()['basedir'],
 					],
 					'cookie-domain'          => [
-						'tooltip' => '',
-						'title'   => __('Cookie Domain', 'ultimate-multisite'),
-						'value'   => defined('COOKIE_DOMAIN') ? COOKIE_DOMAIN ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => __('Cookie Domain', 'ultimate-multisite'),
+						'value'     => defined('COOKIE_DOMAIN') ? COOKIE_DOMAIN ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'is_status' => defined('COOKIE_DOMAIN') && ! COOKIE_DOMAIN,
 					],
 					'multisite-active'       => [
-						'tooltip' => '',
-						'title'   => 'Multi-Site Active',
-						'value'   => is_multisite() ? __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => __('Multi-Site Active', 'ultimate-multisite'),
+						'value'     => is_multisite() ? __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'is_status' => true,
 					],
 					'php-current-time-gmt'   => [
 						'tooltip' => '',
-						'title'   => 'PHP Current Time - GMT',
+						'title'   => __('PHP Current Time - GMT', 'ultimate-multisite'),
 						'value'   => wu_get_current_time('mysql', true),
 					],
 					'timezone'               => [
 						'tooltip' => '',
-						'title'   => 'Timezone',
+						'title'   => __('Timezone', 'ultimate-multisite'),
 						'value'   => wp_timezone_string(),
 					],
 					'php-current-time'       => [
 						'tooltip' => '',
-						'title'   => 'PHP Current Time - with Timezone',
+						'title'   => __('PHP Current Time - with Timezone', 'ultimate-multisite'),
 						'value'   => wu_get_current_time(),
 					],
 					'database-current-time'  => [
@@ -404,99 +407,107 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 						'value'   => gmdate('Y-m-d H:i:s', strtotime((string) $wpdb->get_row('SELECT NOW() as time;')->time)), // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 					],
 					'php-curl-support'       => [
-						'tooltip' => '',
-						'title'   => 'PHP cURL Support',
-						'value'   => function_exists('curl_init') ? __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => __('PHP cURL Support', 'ultimate-multisite'),
+						'value'     => function_exists('curl_init') ? __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'is_status' => true,
 					],
 					'php-gd-time'            => [
-						'tooltip' => '',
-						'title'   => 'PHP GD Support',
-						'value'   => function_exists('gd_info') ? __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => __('PHP GD Support', 'ultimate-multisite'),
+						'value'     => function_exists('gd_info') ? __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'is_status' => true,
 					],
 					'php-memory-limit'       => [
 						'tooltip' => '',
-						'title'   => 'PHP Memory Limit',
+						'title'   => __('PHP Memory Limit', 'ultimate-multisite'),
 						'value'   => $memory_limit . 'M',
 					],
 					'php-memory-usage'       => [
 						'tooltip' => '',
-						'title'   => 'PHP Memory Usage',
+						'title'   => __('PHP Memory Usage', 'ultimate-multisite'),
 						'value'   => $memory_usage . 'M (' . round($memory_usage / $memory_limit * $pad_spaces, 0) . '%)',
 					],
 					'php-post-max-size'      => [
 						'tooltip' => '',
-						'title'   => 'PHP Post Max Size',
+						'title'   => __('PHP Post Max Size', 'ultimate-multisite'),
 						'value'   => ini_get('post_max_size'),
 					],
 					'php-upload-max-size'    => [
 						'tooltip' => '',
-						'title'   => 'PHP Upload Max Size',
+						'title'   => __('PHP Upload Max Size', 'ultimate-multisite'),
 						'value'   => ini_get('upload_max_filesize'),
 					],
 					'php-max-execution-time' => [
 						'tooltip' => '',
-						'title'   => 'PHP Max Execution Time',
+						'title'   => __('PHP Max Execution Time', 'ultimate-multisite'),
 						'value'   => $max_execution_time,
 					],
 					'php-allow-url-fopen'    => [
 						'tooltip' => '',
-						'title'   => 'PHP Allow URL Fopen',
+						'title'   => __('PHP Allow URL Fopen', 'ultimate-multisite'),
 						'value'   => ini_get('allow_url_fopen'),
 					],
 					'php-max-file-uploads'   => [
 						'tooltip' => '',
-						'title'   => 'PHP Max File Uploads',
+						'title'   => __('PHP Max File Uploads', 'ultimate-multisite'),
 						'value'   => ini_get('max_file_uploads'),
 					],
 					'wp-options-count'       => [
 						'tooltip' => '',
-						'title'   => 'WP Options Count',
+						'title'   => __('WP Options Count', 'ultimate-multisite'),
 						'value'   => count($all_options),
 					],
 					'wp-options-size'        => [
 						'tooltip' => '',
-						'title'   => 'WP Options Size',
+						'title'   => __('WP Options Size', 'ultimate-multisite'),
 						'value'   => $all_options_bytes . 'kb',
 					],
 					'wp-options-transients'  => [
 						'tooltip' => '',
-						'title'   => 'WP Options Transients',
+						'title'   => __('WP Options Transients', 'ultimate-multisite'),
 						'value'   => count($all_options_transients),
 					],
 					'wp-debug'               => [
-						'tooltip' => '',
-						'title'   => 'WP Options Transients',
-						'value'   => defined('WP_DEBUG') ? WP_DEBUG ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => 'WP_DEBUG',
+						'value'     => defined('WP_DEBUG') ? WP_DEBUG ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'is_status' => defined('WP_DEBUG'),
 					],
 					'script-debug'           => [
-						'tooltip' => '',
-						'title'   => 'WP Options Transients',
-						'value'   => defined('SCRIPT_DEBUG') ? SCRIPT_DEBUG ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => 'SCRIPT_DEBUG',
+						'value'     => defined('SCRIPT_DEBUG') ? SCRIPT_DEBUG ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'is_status' => defined('SCRIPT_DEBUG'),
 					],
 					'save-queries'           => [
-						'tooltip' => '',
-						'title'   => 'WP Options Transients',
-						'value'   => defined('SAVEQUERIES') ? SAVEQUERIES ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => 'SAVEQUERIES',
+						'value'     => defined('SAVEQUERIES') ? SAVEQUERIES ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'is_status' => defined('SAVEQUERIES'),
 					],
 					'autosave-interval'      => [
-						'tooltip' => '',
-						'title'   => 'WP Options Transients',
-						'value'   => defined('AUTOSAVE_INTERVAL') ? AUTOSAVE_INTERVAL ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => 'AUTOSAVE_INTERVAL',
+						'value'     => defined('AUTOSAVE_INTERVAL') ? AUTOSAVE_INTERVAL ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'is_status' => defined('AUTOSAVE_INTERVAL') && ! AUTOSAVE_INTERVAL,
 					],
 					'wp_post_revisions'      => [
-						'tooltip' => '',
-						'title'   => 'WP Options Transients',
-						'value'   => defined('WP_POST_REVISIONS') ? constant('WP_POST_REVISIONS') ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => 'WP_POST_REVISIONS',
+						'value'     => defined('WP_POST_REVISIONS') ? constant('WP_POST_REVISIONS') ?: __('Disabled', 'ultimate-multisite') : __('Not set', 'ultimate-multisite'),
+						'is_status' => defined('WP_POST_REVISIONS') && ! constant('WP_POST_REVISIONS'),
 					],
 					'disable_wp_cron'        => [
-						'tooltip' => '',
-						'title'   => 'DISABLE_WP_CRON',
-						'value'   => defined('DISABLE_WP_CRON') ? DISABLE_WP_CRON ?: __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'tooltip'   => '',
+						'title'     => 'DISABLE_WP_CRON',
+						'value'     => defined('DISABLE_WP_CRON') && DISABLE_WP_CRON ? __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'is_status' => true,
 					],
 					'wp_lang'                => [
 						'tooltip' => '',
 						'title'   => 'WPLANG',
-						'value'   => defined('WPLANG') ? WPLANG ?: __('Yes', 'ultimate-multisite') : __('No', 'ultimate-multisite'),
+						'value'   => defined('WPLANG') && WPLANG ? WPLANG : __('Not set', 'ultimate-multisite'),
 					],
 					'wp_memory_limit'        => [
 						'tooltip' => '',
@@ -515,7 +526,7 @@ class System_Info_Admin_Page extends Base_Admin_Page {
 					],
 					'browser'                => [
 						'tooltip' => '',
-						'title'   => 'Browser',
+						'title'   => __('Browser', 'ultimate-multisite'),
 						'value'   => $browser['name'] . ' ' . $browser['version'],
 					],
 					'user-agent'             => [
