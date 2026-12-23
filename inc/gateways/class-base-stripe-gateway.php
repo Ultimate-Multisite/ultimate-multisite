@@ -1842,6 +1842,36 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Reserves the renewal that a payment pays for.
+	 *
+	 * The checkout request and the charge webhook can both complete one payment.
+	 * Whichever comes first renews the membership; the other must not.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Payment $payment The payment.
+	 * @return bool True when the caller must renew the membership.
+	 */
+	protected function claim_membership_renewal($payment): bool {
+
+		$lock = $this->acquire_invoice_lock('swap_' . $payment->get_id());
+
+		try {
+			wp_cache_delete($payment->get_id(), 'wu_payment_meta');
+
+			if ($payment->get_meta('stripe_membership_renewed')) {
+				return false;
+			}
+
+			$payment->update_meta('stripe_membership_renewed', true);
+
+			return true;
+		} finally {
+			$this->release_invoice_lock($lock);
+		}
+	}
+
+	/**
 	 * Checks if a payment only bought add-ons, without starting a subscription.
 	 *
 	 * Such a payment is not a billing cycle of the plan: it must not extend the
@@ -3291,6 +3321,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		 * the webhook call to change the status of things.
 		 */
 		if ('checkout.session.completed' === $event->type) {
+			$session_payment = wu_get_payment((int) ($payment_event->metadata->payment_id ?? 0));
+			$session_cart    = $session_payment ? $session_payment->get_meta('wu_original_cart') : null;
+
+			// Clearing the subscription ID would make save() cancel the plan's subscription.
+			if ($this->is_one_time_addon_payment($session_cart, $payment_event->subscription ?? null)) {
+				return;
+			}
+
 			$membership->set_gateway_customer_id($payment_event->customer);
 
 			$membership->set_gateway_subscription_id($payment_event->subscription);
@@ -3607,6 +3645,9 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				if ($this->is_one_time_addon_payment($cart, $subscription)) {
 					// The swap above already saved the add-on. The plan itself was not paid for.
 					wu_log_add('stripe', sprintf('Payment #%d only bought add-ons: membership #%d keeps its expiration and subscription.', $payment->get_id(), $membership->get_id()));
+				} elseif ( ! $this->claim_membership_renewal($payment)) {
+					// The checkout request already renewed it: continue with the stored membership.
+					$membership = wu_get_membership($membership->get_id()) ?: $membership;
 				} elseif (Membership_Status::CANCELLED === $membership->get_status() || Membership_Status::EXPIRED === $membership->get_status()) {
 					$membership->add_to_times_billed(1);
 					$membership->reactivate($membership->is_recurring(), $expiration);

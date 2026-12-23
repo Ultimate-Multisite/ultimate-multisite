@@ -694,10 +694,8 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 
 		$subscription = false;
 
-		$swap_applied = true;
-
 		if ($payment_completed) {
-			$swap_applied = $this->apply_membership_swap_after_payment($payment, $membership, $cart);
+			$this->apply_membership_swap_after_payment($payment, $membership, $cart);
 		}
 
 		if ($payment_completed && $should_auto_renew && $is_recurring) {
@@ -725,17 +723,24 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 			 * above already saved the products, the plan period and billing count
 			 * do not change, and the gateway fields still describe the
 			 * subscription that pays for the plan. Clearing them would make
-			 * Membership::save() cancel that subscription. When the webhook
-			 * applied the change first, it also renews the membership.
+			 * Membership::save() cancel that subscription.
 			 */
-			if ($swap_applied && ! $subscription && 'downgrade' !== $type && ! $this->is_one_time_addon_payment($cart, $subscription)) {
+			if ( ! $subscription && 'downgrade' !== $type && ! $this->is_one_time_addon_payment($cart, $subscription)) {
 				$membership_status = $cart->has_trial() ? Membership_Status::TRIALING : Membership_Status::ACTIVE;
+				$should_renew      = $this->claim_membership_renewal($payment);
+
+				if ( ! $should_renew) {
+					// The webhook renewed it: do not save the outdated copy over that.
+					$membership = wu_get_membership($membership->get_id()) ?: $membership;
+				}
 
 				$membership->set_gateway($this->get_id());
 				$membership->set_gateway_customer_id($s_customer->id);
 				$membership->set_gateway_subscription_id('');
 
-				if ('reactivation' === $type) {
+				if ( ! $should_renew) {
+					$membership->save();
+				} elseif ('reactivation' === $type) {
 					$membership->add_to_times_billed(1);
 					$membership->reactivate(false);
 				} else {

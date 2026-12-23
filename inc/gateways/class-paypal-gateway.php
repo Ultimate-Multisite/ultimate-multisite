@@ -1596,9 +1596,20 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 					$membership->renew(false);
 				} elseif ('addon' === $cart->get_cart_type()) {
 					// Only the add-on was paid for: keep the plan expiration as it is.
-					$membership->swap($cart);
+					$result = $membership->swap($cart);
 
-					$membership->save();
+					if ( ! is_wp_error($result)) {
+						$result = $membership->save();
+					}
+
+					if (is_wp_error($result)) {
+						// The payment was captured, so it stays completed; the log tells what to add by hand.
+						wu_log_add('paypal', sprintf('Payment %d is completed, but its add-on could not be added to membership %d: %s', $payment->get_id(), $membership->get_id(), $result->get_error_message()), LogLevel::ERROR);
+
+						$this->redirect_with_error(__('Your payment was received, but the add-on could not be activated. Please contact support.', 'ultimate-multisite'));
+
+						return;
+					}
 				} elseif ('downgrade' === $cart->get_cart_type()) {
 					$membership->schedule_swap($cart);
 

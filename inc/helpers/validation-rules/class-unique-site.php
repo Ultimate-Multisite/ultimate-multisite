@@ -77,6 +77,11 @@ class Unique_Site extends Rule {
 			return false;
 		}
 
+		// The checkout replaces this placeholder with a free name later.
+		if ('autogenerate' === $value) {
+			return true;
+		}
+
 		$d = wu_get_site_domain_and_path($value, $site_domain);
 
 		if (domain_exists($d->domain, $d->path, get_current_network_id())) {

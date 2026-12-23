@@ -306,6 +306,69 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * One payment renews the plan once, whichever request comes first (GH#2272).
+	 */
+	public function test_payment_renews_membership_only_once(): void {
+
+		$payment = wu_create_payment(
+			[
+				'customer_id'   => self::$customer->get_id(),
+				'membership_id' => $this->membership->get_id(),
+				'gateway'       => 'stripe',
+				'status'        => 'pending',
+				'subtotal'      => 10,
+				'total'         => 10,
+			]
+		);
+
+		$this->membership->set_date_expiration('2030-01-19 23:59:59');
+		$this->membership->set_times_billed(1);
+		$this->membership->save();
+
+		$method = new \ReflectionMethod($this->gateway, 'claim_membership_renewal');
+		$method->setAccessible(true);
+
+		// The checkout request claims it first.
+		$this->assertTrue($method->invoke($this->gateway, $payment));
+
+		$this->dispatch_addon_charge($payment);
+
+		$membership = wu_get_membership($this->membership->get_id());
+
+		$this->assertSame('completed', wu_get_payment($payment->get_id())->get_status());
+		$this->assertSame('2030-01-19 23:59:59', $membership->get_date_expiration());
+		$this->assertSame(1, (int) $membership->get_times_billed());
+		$this->assertFalse($method->invoke($this->gateway, wu_get_payment($payment->get_id())));
+	}
+
+	/**
+	 * A one-time add-on bought through Stripe Checkout keeps the plan's subscription.
+	 */
+	public function test_checkout_session_for_one_time_addon_keeps_subscription(): void {
+
+		[$payment, , $gateway_double] = $this->buy_one_time_addon();
+
+		$this->dispatch_webhook(
+			$this->make_stripe_event(
+				'checkout.session.completed',
+				[
+					'id'           => 'cs_addon',
+					'object'       => 'checkout.session',
+					'customer'     => 'cus_test123',
+					'subscription' => null,
+					'metadata'     => [
+						'membership_id' => $this->membership->get_id(),
+						'payment_id'    => $payment->get_id(),
+					],
+				]
+			)
+		);
+
+		$this->assertSame('sub_test123', wu_get_membership($this->membership->get_id())->get_gateway_subscription_id());
+		$this->assertSame(0, $gateway_double->cancellations);
+	}
+
+	/**
 	 * Dispatches the charge webhook for a payment.
 	 *
 	 * @param \WP_Ultimo\Models\Payment $payment The payment.
