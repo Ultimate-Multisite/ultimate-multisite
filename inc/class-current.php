@@ -9,6 +9,8 @@
 
 namespace WP_Ultimo;
 
+use WP_Ultimo\Database\Memberships\Membership_Status;
+
 // Exit if accessed directly
 defined('ABSPATH') || exit;
 
@@ -451,9 +453,7 @@ class Current implements \WP_Ultimo\Interfaces\Singleton {
 		}
 
 		if ($customer && ! $membership) {
-			$memberships = (array) $customer->get_memberships();
-
-			$membership = wu_get_isset($memberships, 0, false);
+			$membership = $this->get_default_membership((array) $customer->get_memberships());
 		}
 
 		if ($membership && ! $this->can_access_context($membership)) {
@@ -467,6 +467,30 @@ class Current implements \WP_Ultimo\Interfaces\Singleton {
 		$this->set_site($site);
 		$this->set_customer($customer);
 		$this->set_membership($membership);
+	}
+
+	/**
+	 * Picks the membership to use when nothing selects one.
+	 *
+	 * Prefers an active or trialing membership that has a plan, so a pending
+	 * add-on membership does not hide the customer's real plan. Falls back to
+	 * the first membership so customers with only pending, cancelled or expired
+	 * memberships still get one.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership[] $memberships The customer memberships.
+	 * @return \WP_Ultimo\Models\Membership|false
+	 */
+	protected function get_default_membership(array $memberships) {
+
+		foreach ($memberships as $candidate) {
+			if ($candidate->get_plan_id() && in_array($candidate->get_status(), [Membership_Status::ACTIVE, Membership_Status::TRIALING], true)) {
+				return $candidate;
+			}
+		}
+
+		return wu_get_isset($memberships, 0, false);
 	}
 
 	/**
