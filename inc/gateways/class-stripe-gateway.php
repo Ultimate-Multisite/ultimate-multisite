@@ -718,17 +718,33 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 			$payment->set_gateway_payment_id($payment_id);
 			$payment->save();
 
-			if ( ! $subscription && 'downgrade' !== $type ) {
+			/*
+			 * A one-time add-on payment leaves the membership alone: the swap
+			 * above already saved the products, the plan period and billing count
+			 * do not change, and the gateway fields still describe the
+			 * subscription that pays for the plan. Clearing them would make
+			 * Membership::save() cancel that subscription.
+			 */
+			if ( ! $subscription && 'downgrade' !== $type && ! $this->is_one_time_addon_payment($cart, $subscription)) {
 				$membership_status = $cart->has_trial() ? Membership_Status::TRIALING : Membership_Status::ACTIVE;
+				$should_renew      = $this->claim_membership_renewal($payment);
+
+				if ( ! $should_renew) {
+					// The webhook renewed it: do not save the outdated copy over that.
+					$membership = wu_get_membership($membership->get_id()) ?: $membership;
+				}
 
 				$membership->set_gateway($this->get_id());
 				$membership->set_gateway_customer_id($s_customer->id);
 				$membership->set_gateway_subscription_id('');
-				$membership->add_to_times_billed(1);
 
-				if ( 'reactivation' === $type ) {
+				if ( ! $should_renew) {
+					$membership->save();
+				} elseif ('reactivation' === $type) {
+					$membership->add_to_times_billed(1);
 					$membership->reactivate(false);
 				} else {
+					$membership->add_to_times_billed(1);
 					$membership->renew(false, $membership_status);
 				}
 			}
@@ -740,9 +756,16 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 			$membership->set_gateway($this->get_id());
 			$membership->set_gateway_customer_id($s_customer->id);
 			$membership->set_gateway_subscription_id($subscription->id);
-			$membership->add_to_times_billed(1);
 
-			if ('downgrade' !== $type) {
+			if ('addon' !== $type) {
+				$membership->add_to_times_billed(1);
+			}
+
+			if ('addon' === $type) {
+				// Only the add-on was paid for: keep the plan expiration as it is, but record the new subscription as auto-renewing.
+				$membership->set_auto_renew(true);
+				$membership->save();
+			} elseif ('downgrade' !== $type) {
 				$membership_status = $cart->has_trial() ? Membership_Status::TRIALING : Membership_Status::ACTIVE;
 
 				$renewal_date = new \DateTime();

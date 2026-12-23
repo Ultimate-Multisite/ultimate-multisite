@@ -589,4 +589,68 @@ class Current_Test extends \WP_UnitTestCase {
 			}
 		}
 	}
+
+	/**
+	 * Builds an unsaved membership for the default-membership tests.
+	 *
+	 * @param string $status  Membership status.
+	 * @param int    $plan_id Plan ID.
+	 * @return \WP_Ultimo\Models\Membership
+	 */
+	private function make_membership(string $status, int $plan_id): \WP_Ultimo\Models\Membership {
+
+		$membership = new \WP_Ultimo\Models\Membership();
+		$membership->set_status($status);
+		$membership->set_plan_id($plan_id);
+
+		return $membership;
+	}
+
+	/**
+	 * Calls the protected default-membership picker.
+	 *
+	 * @param array $memberships Memberships to choose from.
+	 * @return mixed
+	 */
+	private function pick_default_membership(array $memberships) {
+
+		$method = new \ReflectionMethod(Current::class, 'get_default_membership');
+		$method->setAccessible(true);
+
+		return $method->invoke($this->current, $memberships);
+	}
+
+	/**
+	 * A pending add-on membership must not hide the active plan membership (GH#2275).
+	 */
+	public function test_default_membership_prefers_active_plan_over_pending_addon(): void {
+
+		$pending = $this->make_membership('pending', 0);
+		$plan    = $this->make_membership('active', 7);
+
+		$this->assertSame($plan, $this->pick_default_membership([$pending, $plan]));
+	}
+
+	/**
+	 * A trialing membership with a plan is also preferred over a pending one.
+	 */
+	public function test_default_membership_accepts_trialing_plan(): void {
+
+		$pending  = $this->make_membership('pending', 3);
+		$trialing = $this->make_membership('trialing', 7);
+
+		$this->assertSame($trialing, $this->pick_default_membership([$pending, $trialing]));
+	}
+
+	/**
+	 * With no active plan membership, the first membership is still used.
+	 */
+	public function test_default_membership_falls_back_to_first(): void {
+
+		$pending   = $this->make_membership('pending', 0);
+		$cancelled = $this->make_membership('cancelled', 7);
+
+		$this->assertSame($pending, $this->pick_default_membership([$pending, $cancelled]));
+		$this->assertFalse($this->pick_default_membership([]));
+	}
 }
