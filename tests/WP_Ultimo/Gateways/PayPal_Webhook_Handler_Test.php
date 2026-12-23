@@ -591,6 +591,65 @@ class PayPal_Webhook_Handler_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A retry after a request stopped mid-transition grants the paid period exactly once.
+	 *
+	 * @dataProvider interrupted_transition_provider
+	 *
+	 * @param bool $was_applied Whether the membership was renewed before the request stopped.
+	 */
+	public function test_sale_after_interrupted_transition_renews_once(bool $was_applied): void {
+
+		$slug = $was_applied ? 'ppinterruptedafter' : 'ppinterruptedbefore';
+
+		[$membership, $payment, $expiration] = $this->create_checkout_membership($slug, Payment_Status::PENDING, Membership_Status::ACTIVE, 2);
+
+		$this->assertTrue(PayPal_REST_Gateway::begin_checkout_transition($payment, $membership, false));
+
+		if ($was_applied) {
+			$membership->add_to_times_billed(1);
+			$this->assertTrue($membership->renew(true));
+			$expiration = wu_get_membership($membership->get_id())->get_date_expiration();
+		}
+
+		(new \ReflectionClass($this->handler))->getMethod('handle_payment_completed')->invoke(
+			$this->handler,
+			[
+				'id'                   => "SALE-{$slug}",
+				'billing_agreement_id' => "I-{$slug}",
+				'custom'               => "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}",
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		$membership = wu_get_membership($membership->get_id());
+
+		if ($was_applied) {
+			$this->assertSame($expiration, $membership->get_date_expiration());
+		} else {
+			$this->assertGreaterThan(strtotime($expiration), strtotime($membership->get_date_expiration()));
+		}
+
+		$this->assertSame(3, (int) $membership->get_times_billed());
+		$this->assertSame(Payment_Status::COMPLETED, wu_get_payment($payment->get_id())->get_status());
+	}
+
+	/**
+	 * Points at which a checkout transition can be interrupted.
+	 *
+	 * @return array
+	 */
+	public function interrupted_transition_provider(): array {
+
+		return [
+			'before the renewal'                => [false],
+			'after the renewal, before marking' => [true],
+		];
+	}
+
+	/**
 	 * A webhook must not transition a checkout while the return request owns its payment lock.
 	 */
 	public function test_checkout_payment_lock_serializes_return_and_webhook_transitions(): void {

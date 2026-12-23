@@ -46,6 +46,15 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	const CHECKOUT_LOCK_PREFIX = 'wu_paypal_checkout';
 
 	/**
+	 * Payment meta holding the membership state from before its checkout
+	 * transition, so a retry can tell an applied transition from an unfinished one.
+	 *
+	 * @since n.e.x.t
+	 * @var string
+	 */
+	const CHECKOUT_TRANSITION_META = 'wu_paypal_checkout_transition';
+
+	/**
 	 * Holds the ID of this gateway.
 	 *
 	 * @since 2.0.0
@@ -1403,6 +1412,83 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	}
 
 	/**
+	 * Record the membership state before applying a checkout payment's transition.
+	 *
+	 * The membership and the confirmed-period marker are separate writes. If the
+	 * request stops between them, this snapshot lets a retry recognise that the
+	 * transition was already applied. Must be called with the checkout lock held
+	 * and before the membership is changed.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment    $payment    The checkout payment.
+	 * @param \WP_Ultimo\Models\Membership $membership The membership, as currently stored.
+	 * @param bool                         $is_initial Whether this is the membership's first payment.
+	 * @return bool False when the snapshot could not be stored.
+	 */
+	public static function begin_checkout_transition($payment, $membership, bool $is_initial): bool {
+
+		// An earlier attempt did not finish: its snapshot is still the right baseline.
+		if (is_array($payment->get_meta(self::CHECKOUT_TRANSITION_META))) {
+			return true;
+		}
+
+		return (bool) $payment->update_meta(
+			self::CHECKOUT_TRANSITION_META,
+			[
+				'is_initial'   => $is_initial,
+				'date_renewed' => (string) $membership->get_date_renewed(),
+				'times_billed' => (int) $membership->get_times_billed(),
+			]
+		);
+	}
+
+	/**
+	 * Whether a checkout payment's membership transition was already applied.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment    $payment    The checkout payment.
+	 * @param \WP_Ultimo\Models\Membership $membership The membership, as currently stored.
+	 * @return bool
+	 */
+	public static function is_checkout_transition_applied($payment, $membership): bool {
+
+		if ($payment->get_meta(self::CONFIRMED_PERIOD_META)) {
+			return true;
+		}
+
+		$snapshot = $payment->get_meta(self::CHECKOUT_TRANSITION_META);
+
+		if (! is_array($snapshot)) {
+			return false;
+		}
+
+		// The first payment only activates the membership; every other transition renews it.
+		if (! empty($snapshot['is_initial'])) {
+			return Membership_Status::ACTIVE === $membership->get_status();
+		}
+
+		return (string) $membership->get_date_renewed() !== (string) ($snapshot['date_renewed'] ?? '');
+	}
+
+	/**
+	 * Whether a checkout payment was already added to the membership's billing count.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment    $payment    The checkout payment.
+	 * @param \WP_Ultimo\Models\Membership $membership The membership, as currently stored.
+	 * @return bool
+	 */
+	public static function is_checkout_payment_counted($payment, $membership): bool {
+
+		$snapshot = $payment->get_meta(self::CHECKOUT_TRANSITION_META);
+
+		return is_array($snapshot) && (int) $membership->get_times_billed() > (int) ($snapshot['times_billed'] ?? 0);
+	}
+
+	/**
 	 * Confirm a subscription after PayPal approval.
 	 *
 	 * @since 2.0.0
@@ -1471,28 +1557,39 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 					 * (the customer reloaded the return URL), do not transition again.
 					 */
 					$period_granted = Payment_Status::COMPLETED === $payment->get_status()
-						|| (bool) $payment->get_meta(self::CONFIRMED_PERIOD_META);
+						|| self::is_checkout_transition_applied($payment, $membership);
+
+					// Also completes the marker when an earlier attempt stopped before writing it.
+					$should_mark_period = Payment_Status::COMPLETED !== $payment->get_status();
 
 					$is_initial_payment = ! $period_granted && $this->is_initial_membership_payment($membership);
 
-					if (Payment_Status::COMPLETED !== $payment->get_status()) {
-						if ('ACTIVE' === $subscription['status']) {
-							// Payment already processed
-							$payment->set_status(Payment_Status::COMPLETED);
-							$membership->add_to_times_billed(1);
-							$membership->delete_meta(PayPal_Webhook_Handler::INITIAL_ACTIVATION_META);
-						} else {
-							// First payment being processed — activate membership immediately so the
-							// site is created now. Payment will be confirmed via PAYMENT.SALE.COMPLETED webhook.
-							$payment->set_status(Payment_Status::PENDING);
+					if (! $period_granted && ! self::begin_checkout_transition($payment, $membership, $is_initial_payment)) {
+						$result = new \WP_Error('wu_paypal_checkout_transition', __('Membership transition failed.', 'ultimate-multisite'));
+					} else {
+						if (Payment_Status::COMPLETED !== $payment->get_status()) {
+							if ('ACTIVE' === $subscription['status']) {
+								// Payment already processed
+								$payment->set_status(Payment_Status::COMPLETED);
+
+								if (! self::is_checkout_payment_counted($payment, $membership)) {
+									$membership->add_to_times_billed(1);
+								}
+
+								$membership->delete_meta(PayPal_Webhook_Handler::INITIAL_ACTIVATION_META);
+							} else {
+								// First payment being processed — activate membership immediately so the
+								// site is created now. Payment will be confirmed via PAYMENT.SALE.COMPLETED webhook.
+								$payment->set_status(Payment_Status::PENDING);
+							}
 						}
+
+						$result = $period_granted
+							? $membership->save()
+							: $this->transition_membership_after_subscription_payment($membership, $is_initial_payment);
 					}
 
-					$result = $period_granted
-						? $membership->save()
-						: $this->transition_membership_after_subscription_payment($membership, $is_initial_payment);
-
-					if (true === $result && ! $period_granted) {
+					if (true === $result && $should_mark_period) {
 						$payment->update_meta(self::CONFIRMED_PERIOD_META, 1);
 					}
 
