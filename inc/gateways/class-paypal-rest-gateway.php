@@ -2444,26 +2444,28 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	}
 
 	/**
-	 * Complete a checkout payment found paid by polling.
+	 * Complete a subscription payment found paid by polling.
 	 *
-	 * Mirrors PayPal_Webhook_Handler::record_completed_sale(): holds the checkout
-	 * lock, applies the membership transition if nothing did yet, and counts the
-	 * payment once.
+	 * Mirrors PayPal_Webhook_Handler::record_completed_sale(): holds the lock of
+	 * the subscription's checkout payment, applies the membership transition if
+	 * nothing did yet, and counts the payment once.
 	 *
 	 * @since n.e.x.t
 	 *
-	 * @param \WP_Ultimo\Models\Payment    $payment            The payment.
-	 * @param \WP_Ultimo\Models\Membership $membership         Its membership.
-	 * @param string                       $gateway_payment_id The PayPal sale ID, if known.
-	 * @param string                       $payer_id           The PayPal payer ID, if known.
+	 * @param \WP_Ultimo\Models\Payment    $payment             The payment.
+	 * @param \WP_Ultimo\Models\Membership $membership          Its membership.
+	 * @param int                          $checkout_payment_id The payment that started the subscription.
+	 * @param string                       $gateway_payment_id  The PayPal sale ID, if known.
+	 * @param string                       $payer_id            The PayPal payer ID, if known.
 	 * @return true|\WP_Error
 	 */
-	private function complete_polled_checkout_payment($payment, $membership, string $gateway_payment_id, string $payer_id) {
+	private function complete_polled_payment($payment, $membership, int $checkout_payment_id, string $gateway_payment_id, string $payer_id) {
 
 		$payment_id    = (int) $payment->get_id();
 		$membership_id = (int) $membership->get_id();
 		$failure       = new \WP_Error('wu_paypal_checkout_transition', __('Membership transition failed.', 'ultimate-multisite'));
-		$lock          = self::acquire_checkout_payment_lock($payment_id);
+		// The sale webhook locks this payment for every sale of the subscription, renewals included.
+		$lock = self::acquire_checkout_payment_lock($checkout_payment_id);
 
 		if (is_wp_error($lock)) {
 			return $lock;
@@ -2482,6 +2484,14 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 
 			if (Payment_Status::COMPLETED === $payment->get_status()) {
 				return true;
+			}
+
+			/*
+			 * An ACTIVE subscription proves its checkout was paid, but says nothing
+			 * about a later renewal invoice: that needs a sale of its own.
+			 */
+			if ($payment_id !== $checkout_payment_id && ('' === $gateway_payment_id || wu_get_payment_by('gateway_payment_id', $gateway_payment_id))) {
+				return new \WP_Error('wu_paypal_renewal_not_paid', __('PayPal has not reported a payment for this renewal yet.', 'ultimate-multisite'));
 			}
 
 			$is_applied = self::is_checkout_transition_applied($payment, $membership);
@@ -2633,10 +2643,15 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 			$gateway_payment_id = $transactions['transactions'][0]['id'] ?? '';
 		}
 
-		$error = $this->complete_polled_checkout_payment($payment, $membership, (string) $gateway_payment_id, (string) ($subscription['subscriber']['payer_id'] ?? ''));
+		// custom_id is "payment_id|membership_id|customer_id" of the checkout that created the subscription.
+		$checkout_payment_id = absint(explode('|', (string) ($subscription['custom_id'] ?? ''))[0]) ?: (int) $payment->get_id();
+
+		$error = $this->complete_polled_payment($payment, $membership, $checkout_payment_id, (string) $gateway_payment_id, (string) ($subscription['subscriber']['payer_id'] ?? ''));
 
 		if (is_wp_error($error)) {
-			$this->log(sprintf('Payment %d could not be completed via polling: %s', $payment_id, $error->get_error_message()), LogLevel::ERROR);
+			$level = 'wu_paypal_renewal_not_paid' === $error->get_error_code() ? LogLevel::INFO : LogLevel::ERROR;
+
+			$this->log(sprintf('Payment %d was not completed via polling: %s', $payment_id, $error->get_error_message()), $level);
 
 			return [
 				'success' => false,
