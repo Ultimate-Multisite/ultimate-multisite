@@ -9,6 +9,7 @@
 
 namespace WP_Ultimo\Limits;
 
+use WP_Ultimo\Models\Site;
 use WP_Ultimo\Objects\Limitations;
 
 defined('ABSPATH') || exit;
@@ -76,9 +77,20 @@ class Site_Limits {
 
 		// An empty or zero limit means unlimited sites, so nothing is above it.
 		$should_block = $quota > 0 && 'none' !== wu_get_setting('block_sites_on_downgrade', 'none');
-		$sites        = $membership->get_sites(false);
-		$customer     = $membership->get_customer();
-		$primary_id   = $customer ? (int) $customer->get_primary_site_id() : 0;
+		// Membership::get_sites() stops at 100 sites.
+		$sites      = Site::query(
+			[
+				'number'     => 0,
+				'meta_query' => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					[
+						'key'   => 'wu_membership_id',
+						'value' => $membership->get_id(),
+					],
+				],
+			]
+		);
+		$customer   = $membership->get_customer();
+		$primary_id = $customer ? (int) $customer->get_primary_site_id() : 0;
 
 		usort(
 			$sites,
