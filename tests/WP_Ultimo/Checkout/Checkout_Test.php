@@ -7203,6 +7203,52 @@ class Checkout_Test extends WP_UnitTestCase {
 	// Teardown
 	// -------------------------------------------------------------------------
 
+	/**
+	 * A post-payment error must not send a paid customer back to the payment form (GH#2275).
+	 */
+	public function test_completed_payment_redirects_to_done_state(): void {
+
+		$membership = wu_create_membership(
+			[
+				'customer_id' => self::$customer->get_id(),
+				'plan_id'     => 0,
+				'status'      => Membership_Status::ACTIVE,
+			]
+		);
+
+		$this->assertNotWPError($membership);
+
+		$payment = wu_create_payment(
+			[
+				'customer_id'   => self::$customer->get_id(),
+				'membership_id' => $membership->get_id(),
+				'status'        => Payment_Status::COMPLETED,
+				'gateway'       => 'manual',
+				'total'         => 10,
+			]
+		);
+
+		$this->assertNotWPError($payment);
+
+		$method = new \ReflectionMethod(Checkout::class, 'get_completed_payment_redirect_url');
+		$method->setAccessible(true);
+
+		$url = $method->invoke(Checkout::get_instance(), $payment);
+
+		$this->assertIsString($url);
+		$this->assertStringContainsString('status=done', $url);
+		$this->assertStringContainsString($payment->get_hash(), $url);
+
+		// A payment that is not completed keeps the retry flow.
+		$payment->set_status(Payment_Status::PENDING);
+		$payment->save();
+
+		$this->assertFalse($method->invoke(Checkout::get_instance(), $payment));
+
+		$payment->delete();
+		$membership->delete();
+	}
+
 	public static function tear_down_after_class() {
 		self::$customer->delete();
 		parent::tear_down_after_class();
