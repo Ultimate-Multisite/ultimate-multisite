@@ -1473,6 +1473,28 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	}
 
 	/**
+	 * Whether a transition that reported success was really written to the database.
+	 *
+	 * Membership::renew() and reactivate() return true even when their save
+	 * fails, so read the membership back before completing the payment.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $payment_id    Checkout payment ID.
+	 * @param int $membership_id Membership ID.
+	 * @return bool
+	 */
+	public static function is_checkout_transition_stored($payment_id, $membership_id): bool {
+
+		self::clear_checkout_transition_cache($payment_id, $membership_id);
+
+		$payment    = wu_get_payment((int) $payment_id);
+		$membership = wu_get_membership((int) $membership_id);
+
+		return $payment && $membership && self::is_checkout_transition_applied($payment, $membership);
+	}
+
+	/**
 	 * Whether a checkout payment was already added to the membership's billing count.
 	 *
 	 * @since n.e.x.t
@@ -1587,6 +1609,10 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 						$result = $period_granted
 							? $membership->save()
 							: $this->transition_membership_after_subscription_payment($membership, $is_initial_payment);
+
+						if (true === $result && ! $period_granted && ! self::is_checkout_transition_stored($payment_id, $membership_id)) {
+							$result = new \WP_Error('wu_paypal_checkout_transition', __('Membership transition failed.', 'ultimate-multisite'));
+						}
 					}
 
 					if (true === $result && $should_mark_period) {
@@ -2410,6 +2436,106 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	}
 
 	/**
+	 * Complete a subscription payment found paid by polling.
+	 *
+	 * Mirrors PayPal_Webhook_Handler::record_completed_sale(): holds the lock of
+	 * the subscription's checkout payment, applies the membership transition if
+	 * nothing did yet, and counts the payment once.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment    $payment             The payment.
+	 * @param \WP_Ultimo\Models\Membership $membership          Its membership.
+	 * @param int                          $checkout_payment_id The payment that started the subscription.
+	 * @param string                       $gateway_payment_id  The PayPal sale ID, if known.
+	 * @param string                       $payer_id            The PayPal payer ID, if known.
+	 * @return true|\WP_Error
+	 */
+	private function complete_polled_payment($payment, $membership, int $checkout_payment_id, string $gateway_payment_id, string $payer_id) {
+
+		$payment_id    = (int) $payment->get_id();
+		$membership_id = (int) $membership->get_id();
+		$failure       = new \WP_Error('wu_paypal_checkout_transition', __('Membership transition failed.', 'ultimate-multisite'));
+		// The sale webhook locks this payment for every sale of the subscription, renewals included.
+		$lock = self::acquire_checkout_payment_lock($checkout_payment_id);
+
+		if (is_wp_error($lock)) {
+			return $lock;
+		}
+
+		try {
+			// The webhook or the return request may have completed it while polling asked PayPal.
+			self::clear_checkout_transition_cache($payment_id, $membership_id);
+
+			$payment    = wu_get_payment($payment_id);
+			$membership = wu_get_membership($membership_id);
+
+			if (! $payment || ! $membership) {
+				return new \WP_Error('wu_paypal_checkout_missing', __('Payment or membership not found', 'ultimate-multisite'));
+			}
+
+			if (Payment_Status::COMPLETED === $payment->get_status()) {
+				return true;
+			}
+
+			/*
+			 * An ACTIVE subscription proves its checkout was paid, but says nothing
+			 * about a later renewal invoice: that needs a sale of its own.
+			 */
+			if ($payment_id !== $checkout_payment_id && ('' === $gateway_payment_id || wu_get_payment_by('gateway_payment_id', $gateway_payment_id))) {
+				return new \WP_Error('wu_paypal_renewal_not_paid', __('PayPal has not reported a payment for this renewal yet.', 'ultimate-multisite'));
+			}
+
+			$is_applied = self::is_checkout_transition_applied($payment, $membership);
+			$is_initial = ! $is_applied && $this->is_initial_membership_payment($membership);
+
+			if (! $is_applied && ! self::begin_checkout_transition($payment, $membership, $is_initial)) {
+				return $failure;
+			}
+
+			if (! self::is_checkout_payment_counted($payment, $membership)) {
+				$membership->add_to_times_billed(1);
+			}
+
+			if (empty($membership->get_gateway_customer_id()) && '' !== $payer_id) {
+				$membership->set_gateway_customer_id($payer_id);
+			}
+
+			$result = $is_applied
+				? $membership->save()
+				: $this->transition_membership_after_subscription_payment($membership, $is_initial);
+
+			if (true !== $result) {
+				return is_wp_error($result) ? $result : $failure;
+			}
+
+			if (! $is_applied && ! self::is_checkout_transition_stored($payment_id, $membership_id)) {
+				return $failure;
+			}
+
+			$payment->update_meta(self::CONFIRMED_PERIOD_META, 1);
+
+			if ('' !== $gateway_payment_id) {
+				$payment->set_gateway_payment_id($gateway_payment_id);
+			}
+
+			$payment->set_status(Payment_Status::COMPLETED);
+
+			$saved = $payment->save();
+
+			if (true !== $saved) {
+				return is_wp_error($saved) ? $saved : $failure;
+			}
+
+			$membership->delete_meta(PayPal_Webhook_Handler::INITIAL_ACTIVATION_META);
+
+			return true;
+		} finally {
+			self::release_checkout_payment_lock($lock);
+		}
+	}
+
+	/**
 	 * Verify and complete a pending payment by polling PayPal directly.
 	 *
 	 * Fallback for environments where webhooks cannot reach the server (e.g. local dev).
@@ -2509,21 +2635,21 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 			$gateway_payment_id = $transactions['transactions'][0]['id'] ?? '';
 		}
 
-		// Mark the pending payment as completed.
-		if (! empty($gateway_payment_id)) {
-			$payment->set_gateway_payment_id($gateway_payment_id);
-		}
+		// custom_id is "payment_id|membership_id|customer_id" of the checkout that created the subscription.
+		$checkout_payment_id = absint(explode('|', (string) ($subscription['custom_id'] ?? ''))[0]) ?: (int) $payment->get_id();
 
-		$payment->set_status(\WP_Ultimo\Database\Payments\Payment_Status::COMPLETED);
-		$payment->save();
+		$error = $this->complete_polled_payment($payment, $membership, $checkout_payment_id, (string) $gateway_payment_id, (string) ($subscription['subscriber']['payer_id'] ?? ''));
 
-		// Ensure membership customer ID is populated from the subscription if missing.
-		if (empty($membership->get_gateway_customer_id())) {
-			$payer_id = $subscription['subscriber']['payer_id'] ?? '';
-			if (! empty($payer_id)) {
-				$membership->set_gateway_customer_id($payer_id);
-				$membership->save();
-			}
+		if (is_wp_error($error)) {
+			$level = 'wu_paypal_renewal_not_paid' === $error->get_error_code() ? LogLevel::INFO : LogLevel::ERROR;
+
+			$this->log(sprintf('Payment %d was not completed via polling: %s', $payment_id, $error->get_error_message()), $level);
+
+			return [
+				'success' => false,
+				'message' => $error->get_error_message(),
+				'status'  => 'pending',
+			];
 		}
 
 		$this->log(sprintf('Payment %d verified and completed via polling. Subscription: %s', $payment_id, $subscription_id));
