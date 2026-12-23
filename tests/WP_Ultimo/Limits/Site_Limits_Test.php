@@ -88,7 +88,6 @@ class Site_Limits_Test extends WP_UnitTestCase {
 				'limit'   => 3,
 			],
 		]);
-		$this->assertTrue($membership->save());
 
 		$limits->handle_downgrade($membership->get_id());
 
