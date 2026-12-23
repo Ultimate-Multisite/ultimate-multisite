@@ -482,6 +482,7 @@ class PayPal_Webhook_Handler {
 	 * @since 2.0.0
 	 *
 	 * @param array $event_data The sale event data.
+	 * @throws \RuntimeException When another request holds the checkout payment lock.
 	 * @return void
 	 */
 	protected function handle_payment_completed(array $event_data): void {
@@ -513,6 +514,68 @@ class PayPal_Webhook_Handler {
 			return;
 		}
 
+		$custom_parts        = explode('|', (string) $custom_id);
+		$checkout_payment_id = absint($custom_parts[0]);
+
+		if (! $checkout_payment_id) {
+			$this->record_completed_sale($membership, (string) $sale_id, (string) $custom_id, $amount, $currency, (string) $billing_id);
+
+			return;
+		}
+
+		/*
+		 * Every sale of a subscription carries the checkout payment ID in its
+		 * custom_id. Hold that payment's lock (shared with the return-URL
+		 * confirmation) across the duplicate check, the checkout selection and
+		 * the resulting write so concurrent deliveries cannot both record a sale.
+		 */
+		$membership_id = $membership->get_id();
+		$lock          = PayPal_REST_Gateway::acquire_checkout_payment_lock($checkout_payment_id);
+
+		if (is_wp_error($lock)) {
+			$this->log($lock->get_error_message(), LogLevel::ERROR);
+			throw new \RuntimeException(esc_html($lock->get_error_message()));
+		}
+
+		try {
+			/*
+			 * Discard objects loaded before the lock. The return-URL request may
+			 * have transitioned them while this webhook was waiting.
+			 */
+			PayPal_REST_Gateway::clear_checkout_transition_cache($checkout_payment_id, $membership_id);
+
+			$membership = wu_get_membership((int) $membership_id);
+
+			if (! $membership) {
+				$this->log(sprintf('Membership %d could not be reloaded for sale %s', $membership_id, $sale_id), LogLevel::ERROR);
+				throw new \RuntimeException(esc_html(sprintf('Membership %d could not be reloaded.', $membership_id)));
+			}
+
+			$this->record_completed_sale($membership, (string) $sale_id, (string) $custom_id, $amount, $currency, (string) $billing_id);
+		} finally {
+			PayPal_REST_Gateway::release_checkout_payment_lock($lock);
+		}
+	}
+
+	/**
+	 * Record a completed sale against its checkout payment or as a renewal.
+	 *
+	 * Callers serialize this with the checkout payment lock when the sale
+	 * references a checkout payment.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership The membership the sale belongs to.
+	 * @param string                       $sale_id    The PayPal sale ID.
+	 * @param string                       $custom_id  The sale custom_id.
+	 * @param float|int|string             $amount     The sale amount.
+	 * @param string                       $currency   The sale currency.
+	 * @param string                       $billing_id The sale billing_agreement_id (PayPal subscription ID), if any.
+	 * @throws \RuntimeException When the checkout membership transition fails, so PayPal retries.
+	 * @return void
+	 */
+	protected function record_completed_sale($membership, string $sale_id, string $custom_id, $amount, $currency, string $billing_id = ''): void {
+
 		// Check if we already recorded this exact payment
 		$existing_payment = wu_get_payment_by('gateway_payment_id', $sale_id);
 
@@ -531,18 +594,40 @@ class PayPal_Webhook_Handler {
 		$checkout_payment = $this->get_unlinked_checkout_payment($custom_id, $membership);
 
 		if ($checkout_payment) {
+			/*
+			 * The return-URL confirmation may have yielded to this webhook
+			 * without storing the subscription ID. Persist it so the membership
+			 * can be managed through the gateway and matched by later webhooks.
+			 */
+			if ('' !== $billing_id && ! $membership->get_gateway_subscription_id()) {
+				$membership->set_gateway_subscription_id($billing_id);
+
+				if (true !== $membership->save()) {
+					$this->log(sprintf('Could not store subscription %s on membership %d for sale %s', $billing_id, $membership->get_id(), $sale_id), LogLevel::ERROR);
+
+					throw new \RuntimeException(esc_html(sprintf('Could not store the subscription ID on membership %d.', $membership->get_id())));
+				}
+			}
+
 			$was_pending = Payment_Status::COMPLETED !== $checkout_payment->get_status();
 
 			if ($was_pending && ! $checkout_payment->get_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META)) {
-				$result = $this->transition_membership_for_checkout_payment($membership);
+				if (PayPal_REST_Gateway::is_checkout_transition_applied($checkout_payment, $membership)) {
+					// An earlier attempt changed the membership but stopped before writing the marker.
+					$result = true;
+				} elseif (PayPal_REST_Gateway::begin_checkout_transition($checkout_payment, $membership, $this->is_initial_membership_payment($membership))) {
+					$result = $this->transition_membership_for_checkout_payment($membership);
+				} else {
+					$result = new \WP_Error('wu_paypal_checkout_transition', 'Could not store the membership transition snapshot');
+				}
 
 				if (true !== $result) {
 					$message = is_wp_error($result) ? $result->get_error_message() : 'Unknown membership transition error';
 
-					// Leave the payment pending and unlinked so the confirmation can still recover it.
+					// Leave the payment pending and unlinked so a PayPal retry or the confirmation can recover it.
 					$this->log(sprintf('Membership %d transition for sale %s failed: %s', $membership->get_id(), $sale_id, $message), LogLevel::ERROR);
 
-					return;
+					throw new \RuntimeException(esc_html(sprintf('Membership %d transition for sale %s failed: %s', $membership->get_id(), $sale_id, $message)));
 				}
 
 				$checkout_payment->update_meta(PayPal_REST_Gateway::CONFIRMED_PERIOD_META, 1);
@@ -550,11 +635,19 @@ class PayPal_Webhook_Handler {
 
 			$checkout_payment->set_gateway_payment_id($sale_id);
 			$checkout_payment->set_status(Payment_Status::COMPLETED);
-			$checkout_payment->save();
+
+			if (true !== $checkout_payment->save()) {
+				$this->log(sprintf('Could not link sale %s to checkout payment %d', $sale_id, $checkout_payment->get_id()), LogLevel::ERROR);
+
+				throw new \RuntimeException(esc_html(sprintf('Could not link sale %s to its checkout payment.', $sale_id)));
+			}
 
 			if ($was_pending) {
-				$membership->add_to_times_billed(1);
-				$membership->save();
+				if (! PayPal_REST_Gateway::is_checkout_payment_counted($checkout_payment, $membership)) {
+					$membership->add_to_times_billed(1);
+					$membership->save();
+				}
+
 				$membership->delete_meta(self::INITIAL_ACTIVATION_META);
 			}
 
@@ -617,9 +710,12 @@ class PayPal_Webhook_Handler {
 	 *
 	 * @param string                       $custom_id  The custom_id ("payment_id|membership_id|customer_id").
 	 * @param \WP_Ultimo\Models\Membership $membership The membership the sale belongs to.
+	 * @throws \RuntimeException When the payment could not be read, so PayPal retries.
 	 * @return \WP_Ultimo\Models\Payment|null
 	 */
 	protected function get_unlinked_checkout_payment(string $custom_id, $membership) {
+
+		global $wpdb;
 
 		$parts = explode('|', $custom_id);
 
@@ -628,6 +724,13 @@ class PayPal_Webhook_Handler {
 		}
 
 		$payment = wu_get_payment((int) $parts[0]);
+
+		// A failed read is not a missing payment: treating it as one would record a renewal.
+		if (! $payment && '' !== (string) $wpdb->last_error) {
+			$this->log(sprintf('Checkout payment %d could not be read: %s', (int) $parts[0], $wpdb->last_error), LogLevel::ERROR);
+
+			throw new \RuntimeException(esc_html(sprintf('Checkout payment %d could not be read.', (int) $parts[0])));
+		}
 
 		if (! $payment || (int) $payment->get_membership_id() !== (int) $membership->get_id()) {
 			return null;
