@@ -156,10 +156,11 @@ class Logger extends AbstractLogger {
 			return false;
 		}
 
-		// Never leave the merged log readable by more accounts than either file was.
+		// Never leave the merged log readable by more accounts than either file was,
+		// but keep it writable by its owner so new entries are not lost.
 		$source_mode      = $source_stat['mode'] & 0777;
 		$destination_mode = fstat($destination)['mode'] & 0777;
-		$merged_mode      = $destination_created ? $source_mode : $source_mode & $destination_mode;
+		$merged_mode      = ($destination_created ? $source_mode : $source_mode & $destination_mode) | 0600;
 
 		if ($merged_mode !== $destination_mode && ! @chmod($log_file, $merged_mode)) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			flock($destination, LOCK_UN);
@@ -274,7 +275,8 @@ class Logger extends AbstractLogger {
 
 		$max_handle_length = self::MAX_FILENAME_LENGTH - strlen($hash) - strlen('--.log');
 
-		if (strlen($handle) > $max_handle_length) {
+		// Only shortened names use the full length, so they never match a complete handle.
+		if (strlen($handle) >= $max_handle_length) {
 			$digest = '-' . md5($handle);
 			$handle = substr($handle, 0, $max_handle_length - strlen($digest)) . $digest;
 		}

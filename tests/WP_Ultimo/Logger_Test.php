@@ -134,6 +134,29 @@ class Logger_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test merging a read-only legacy file keeps the log private and writable.
+	 */
+	public function test_merging_read_only_legacy_file_keeps_log_writable(): void {
+
+		$handle      = 'test_read_only_' . uniqid();
+		$log_file    = Logger::get_log_file($handle, true);
+		$legacy_file = Logger::get_logs_folder() . $handle . '.log';
+
+		file_put_contents($log_file, "Protected entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		chmod($log_file, 0644); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+		chmod($legacy_file, 0400); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+
+		Logger::get_log_file($handle);
+
+		clearstatcache(true, $log_file);
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertSame(0600, fileperms($log_file) & 0777);
+
+		Logger::clear($handle);
+	}
+
+	/**
 	 * Test protected filenames remain within the common filesystem limit.
 	 */
 	public function test_get_log_file_bounds_long_handles(): void {
