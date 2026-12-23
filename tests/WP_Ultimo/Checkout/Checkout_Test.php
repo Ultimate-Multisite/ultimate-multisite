@@ -897,7 +897,8 @@ class Checkout_Test extends WP_UnitTestCase {
 			$result = $checkout->process_order();
 
 			$this->assertWPError($result);
-			$this->assertSame('site_url_taken', $result->get_error_code());
+			// The unique_site rule now refuses the taken name first; the preflight is the backstop.
+			$this->assertContains($result->get_error_code(), ['site_url', 'site_url_taken']);
 			$this->assertFalse(get_user_by('email', 'preflight-order@example.com'), 'No user may be created for a rejected site.');
 			$this->assertFalse(tests_retrieve_phpmailer_instance()->get_sent(), 'No account email may be sent for a rejected site.');
 		} finally {

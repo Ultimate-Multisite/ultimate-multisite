@@ -1762,13 +1762,52 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * @param Payment    $payment The confirmed payment.
 	 * @param Membership $membership The membership being changed.
 	 * @param Cart       $cart The original checkout cart.
-	 * @return void
+	 * @return bool False when another request already applied this change. The membership
+	 *              is then reloaded, so the caller cannot save its outdated copy over it.
 	 * @throws \Exception When the membership change cannot be persisted.
 	 */
-	protected function apply_membership_swap_after_payment($payment, $membership, $cart) {
-		if ( ! is_a($cart, Cart::class) || $payment->get_meta('stripe_membership_swap_processed')) {
-			return;
+	protected function apply_membership_swap_after_payment($payment, &$membership, $cart): bool {
+		if ( ! is_a($cart, Cart::class)) {
+			return true;
 		}
+
+		/*
+		 * The checkout request and the charge webhook reach this point at about the
+		 * same time. Both would replace the subscription items on Stripe, and the
+		 * slower one fails because its item IDs are already gone.
+		 */
+		$lock = $this->acquire_invoice_lock('swap_' . $payment->get_id());
+
+		try {
+			// Metadata may have been cached before the other request finished.
+			wp_cache_delete($payment->get_id(), 'wu_payment_meta');
+
+			if ($payment->get_meta('stripe_membership_swap_processed')) {
+				$membership = wu_get_membership($membership->get_id()) ?: $membership;
+
+				return false;
+			}
+
+			$this->process_membership_swap($payment, $membership, $cart);
+
+			return true;
+		} finally {
+			$this->release_invoice_lock($lock);
+		}
+	}
+
+	/**
+	 * Applies the swap of a paid cart and records it on the payment.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment    $payment    The payment.
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 * @param Cart                         $cart       The cart stored with the payment.
+	 * @throws \Exception When the swap or the save fails.
+	 * @return void
+	 */
+	private function process_membership_swap($payment, $membership, $cart): void {
 
 		$type = $cart->get_cart_type();
 
@@ -1790,7 +1829,87 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			throw new \Exception(esc_html($result->get_error_message()));
 		}
 
+		// save() also returns false when no column changed, so check what was stored.
+		if (false === $result && 'downgrade' !== $type) {
+			$stored = wu_get_membership($membership->get_id());
+
+			if ( ! $stored || (int) $stored->get_plan_id() !== (int) $membership->get_plan_id() || $stored->get_addon_ids() !== $membership->get_addon_ids()) {
+				throw new \Exception(esc_html__('The membership change could not be saved.', 'ultimate-multisite'));
+			}
+		}
+
 		$payment->update_meta('stripe_membership_swap_processed', true);
+	}
+
+	/**
+	 * Reserves the renewal that a payment pays for.
+	 *
+	 * The checkout request and the charge webhook can both complete one payment.
+	 * Whichever comes first renews the membership; the other must not.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Payment $payment The payment.
+	 * @return bool True when the caller must renew the membership.
+	 */
+	protected function claim_membership_renewal($payment): bool {
+
+		$lock = $this->acquire_invoice_lock('swap_' . $payment->get_id());
+
+		try {
+			wp_cache_delete($payment->get_id(), 'wu_payment_meta');
+
+			if ($payment->get_meta('stripe_membership_renewed')) {
+				return false;
+			}
+
+			$payment->update_meta('stripe_membership_renewed', true);
+
+			return true;
+		} finally {
+			$this->release_invoice_lock($lock);
+		}
+	}
+
+	/**
+	 * Checks if a payment only bought add-ons, without starting a subscription.
+	 *
+	 * Such a payment is not a billing cycle of the plan: it must not extend the
+	 * plan, count as a renewal, or touch the subscription that pays for it.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Cart|mixed $cart         The cart stored with the payment.
+	 * @param mixed      $subscription Subscription created for, or found with, this payment.
+	 * @return bool
+	 */
+	protected function is_one_time_addon_payment($cart, $subscription) {
+
+		return is_a($cart, Cart::class) && 'addon' === $cart->get_cart_type() && empty($subscription);
+	}
+
+	/**
+	 * Checks if an add-on cart is billed on the subscription the plan already has.
+	 *
+	 * When the membership already has a Stripe subscription, saving the swapped
+	 * membership replaces that subscription's items with the membership's
+	 * recurring products, add-ons included. Such a cart must not create a second
+	 * subscription: it would bill the add-on twice, and storing its ID on the
+	 * membership makes Membership::save() cancel the plan's subscription.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Cart|mixed $cart       The cart stored with the payment.
+	 * @param Membership $membership The membership, before or after the swap.
+	 * @return bool
+	 */
+	protected function is_addon_billed_on_plan_subscription($cart, $membership) {
+
+		if ( ! is_a($cart, Cart::class) || 'addon' !== $cart->get_cart_type()) {
+			return false;
+		}
+
+		return in_array($membership->get_gateway(), ['stripe', 'stripe-checkout'], true) && ! empty($membership->get_gateway_subscription_id());
 	}
 
 	/**
@@ -3226,6 +3345,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		 * the webhook call to change the status of things.
 		 */
 		if ('checkout.session.completed' === $event->type) {
+			$session_payment = wu_get_payment((int) ($payment_event->metadata->payment_id ?? 0));
+			$session_cart    = $session_payment ? $session_payment->get_meta('wu_original_cart') : null;
+
+			// Clearing the subscription ID would make save() cancel the plan's subscription.
+			if ($this->is_one_time_addon_payment($session_cart, $payment_event->subscription ?? null)) {
+				return;
+			}
+
 			$membership->set_gateway_customer_id($payment_event->customer);
 
 			$membership->set_gateway_subscription_id($payment_event->subscription);
@@ -3484,9 +3611,17 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				$this->payment = $payment;
 				$cart          = $payment->get_meta('wu_original_cart');
 
-				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
+				$billed_on_plan_subscription = empty($subscription) && $this->is_addon_billed_on_plan_subscription($cart, $membership);
 
-				if ('charge' === $payment_event->object && ! $subscription && $this->get_id() === 'stripe') {
+				$swap_applied = $this->apply_membership_swap_after_payment($payment, $membership, $cart);
+
+				if ( ! $swap_applied && ! empty($subscription)) {
+					// The reloaded membership does not have the values set above.
+					$membership->set_recurring(true);
+					$membership->set_gateway_subscription_id($subscription->id);
+				}
+
+				if ('charge' === $payment_event->object && ! $subscription && ! $billed_on_plan_subscription && $this->get_id() === 'stripe') {
 					$payment_intent_id = (string) $payment->get_meta('stripe_payment_intent_id');
 
 					// We handle setup intents from process_checkout.
@@ -3533,11 +3668,17 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				 *
 				 * @since 2.5.0
 				 */
-				$membership->add_to_times_billed(1);
-
-				if (Membership_Status::CANCELLED === $membership->get_status() || Membership_Status::EXPIRED === $membership->get_status()) {
+				if ($billed_on_plan_subscription || $this->is_one_time_addon_payment($cart, $subscription)) {
+					// The swap above already saved the add-on (on the plan's subscription, if it has one). The plan itself was not paid for.
+					wu_log_add('stripe', sprintf('Payment #%d only bought add-ons: membership #%d keeps its expiration and subscription.', $payment->get_id(), $membership->get_id()));
+				} elseif ( ! $this->claim_membership_renewal($payment)) {
+					// The checkout request already renewed it: continue with the stored membership.
+					$membership = wu_get_membership($membership->get_id()) ?: $membership;
+				} elseif (Membership_Status::CANCELLED === $membership->get_status() || Membership_Status::EXPIRED === $membership->get_status()) {
+					$membership->add_to_times_billed(1);
 					$membership->reactivate($membership->is_recurring(), $expiration);
 				} else {
+					$membership->add_to_times_billed(1);
 					$membership->renew($membership->is_recurring(), 'active', $expiration);
 				}
 
