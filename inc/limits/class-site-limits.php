@@ -9,6 +9,8 @@
 
 namespace WP_Ultimo\Limits;
 
+use WP_Ultimo\Objects\Limitations;
+
 defined('ABSPATH') || exit;
 
 /**
@@ -60,9 +62,20 @@ class Site_Limits {
 			return;
 		}
 
-		$sites_limit  = $membership->get_limitations()->sites;
-		$should_block = 'none' !== wu_get_setting('block_sites_on_downgrade', 'none') && $sites_limit->is_enabled();
-		$quota        = $should_block ? max(0, (int) $sites_limit->get_limit()) : 0;
+		// A queue worker runs many actions in one process: read the plan's current limits.
+		foreach ($membership->get_all_products() as $item) {
+			if ( ! empty($item['product'])) {
+				Limitations::flush_limitations_cache('product', $item['product']->get_id());
+			}
+		}
+
+		Limitations::flush_limitations_cache('membership', $membership->get_id());
+
+		$sites_limit = $membership->get_limitations()->sites;
+		$quota       = $sites_limit->is_enabled() ? (int) $sites_limit->get_limit() : 0;
+
+		// An empty or zero limit means unlimited sites, so nothing is above it.
+		$should_block = $quota > 0 && 'none' !== wu_get_setting('block_sites_on_downgrade', 'none');
 		$sites        = $membership->get_sites(false);
 		$customer     = $membership->get_customer();
 		$primary_id   = $customer ? (int) $customer->get_primary_site_id() : 0;

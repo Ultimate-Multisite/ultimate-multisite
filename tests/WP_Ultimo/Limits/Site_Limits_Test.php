@@ -102,6 +102,19 @@ class Site_Limits_Test extends WP_UnitTestCase {
 		$this->assertFalse($limits->is_site_over_quota($sites[1]));
 	}
 
+	public function test_zero_limit_means_unlimited_and_blocks_nothing() {
+
+		[$membership, $sites] = $this->create_membership_with_sites(0, 2);
+
+		wu_save_setting('block_sites_on_downgrade', 'block-both');
+
+		$limits = Site_Limits::get_instance();
+		$limits->handle_downgrade($membership->get_id());
+
+		$this->assertFalse($limits->is_site_over_quota($sites[0]));
+		$this->assertFalse($limits->is_site_over_quota($sites[1]));
+	}
+
 	/**
 	 * Creates a membership with a site limit and attached customer sites.
 	 *
