@@ -289,7 +289,8 @@ class Stripe_Gateway_Process_Checkout_Test extends \WP_UnitTestCase {
 				'type'            => 'addon',
 				'recurring'       => true,
 				'trial'           => false,
-				'expected_status' => Membership_Status::ACTIVE,
+				// The fixture membership starts as trialing, and an add-on payment does not change its status.
+				'expected_status' => Membership_Status::TRIALING,
 			],
 		];
 	}
@@ -394,6 +395,9 @@ class Stripe_Gateway_Process_Checkout_Test extends \WP_UnitTestCase {
 
 		$this->gateway->set_payment($payment);
 
+		$expiration_before   = $membership->get_date_expiration();
+		$times_billed_before = $membership->get_times_billed();
+
 		// Process the checkout
 		$this->gateway->process_checkout($payment, $membership, $customer, $cart, $type);
 
@@ -441,7 +445,16 @@ class Stripe_Gateway_Process_Checkout_Test extends \WP_UnitTestCase {
 			// For upgrades and addons, the swap is applied once payment succeeds (GH#2186).
 			$this->assertEquals($second_product->get_id(), $membership->get_plan_id());
 			$this->assertEquals($expected_status, $membership->get_status());
-			$this->assertGreaterThan(new \DateTime('+20 days'), new \DateTime($membership->get_date_expiration()));
+
+			if ('addon' === $type) {
+				// Only the add-on was paid for: the plan period and billing count are untouched (GH#2272).
+				$this->assertSame($expiration_before, $membership->get_date_expiration());
+				$this->assertSame($times_billed_before, $membership->get_times_billed());
+				$this->assertTrue($membership->should_auto_renew(), 'The new recurring subscription must be recorded as auto-renewing.');
+			} else {
+				$this->assertGreaterThan(new \DateTime('+20 days'), new \DateTime($membership->get_date_expiration()));
+				$this->assertSame($times_billed_before + 1, $membership->get_times_billed());
+			}
 		}
 
 		if ('retry' === $type) {

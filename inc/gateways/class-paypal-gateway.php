@@ -1408,7 +1408,10 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 				$membership->set_gateway('paypal');
 
 				if (Payment_Status::COMPLETED === $payment_status) {
-					$membership->add_to_times_billed(1);
+					// An add-on payment does not renew the plan, so it is not a billing cycle.
+					if ('addon' !== $cart->get_cart_type()) {
+						$membership->add_to_times_billed(1);
+					}
 
 					/*
 					 * Lets deal with upgrades, downgrades and addons
@@ -1416,10 +1419,17 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 					 * Here, we just need to make sure we process
 					 * a membership swap.
 					 */
-					if ('upgrade' === $cart->get_cart_type() || 'addon' === $cart->get_cart_type()) {
+					if ('upgrade' === $cart->get_cart_type()) {
 						$membership->swap($cart);
 
 						$membership->renew(true);
+					} elseif ('addon' === $cart->get_cart_type()) {
+						// Only the add-on was paid for: keep the plan expiration as it is, but record the new profile as auto-renewing.
+						$membership->swap($cart);
+
+						$membership->set_auto_renew(true);
+
+						$membership->save();
 					} elseif ('downgrade' === $cart->get_cart_type()) {
 						$membership->set_auto_renew(true);
 
@@ -1567,7 +1577,8 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 
 				$membership = $payment->get_membership();
 
-				if ($cart->get_total() > 0) {
+				// An add-on payment does not renew the plan, so it is not a billing cycle.
+				if ($cart->get_total() > 0 && 'addon' !== $cart->get_cart_type()) {
 					$membership->add_to_times_billed(1);
 				}
 
@@ -1579,10 +1590,26 @@ class PayPal_Gateway extends Base_PayPal_Gateway {
 				* Here, we just need to make sure we process
 				* a membership swap.
 				*/
-				if ('upgrade' === $cart->get_cart_type() || 'addon' === $cart->get_cart_type()) {
+				if ('upgrade' === $cart->get_cart_type()) {
 					$membership->swap($cart);
 
 					$membership->renew(false);
+				} elseif ('addon' === $cart->get_cart_type()) {
+					// Only the add-on was paid for: keep the plan expiration as it is.
+					$result = $membership->swap($cart);
+
+					if ( ! is_wp_error($result)) {
+						$result = $membership->save();
+					}
+
+					if (is_wp_error($result)) {
+						// The payment was captured, so it stays completed; the log tells what to add by hand.
+						wu_log_add('paypal', sprintf('Payment %d is completed, but its add-on could not be added to membership %d: %s', $payment->get_id(), $membership->get_id(), $result->get_error_message()), LogLevel::ERROR);
+
+						$this->redirect_with_error(__('Your payment was received, but the add-on could not be activated. Please contact support.', 'ultimate-multisite'));
+
+						return;
+					}
 				} elseif ('downgrade' === $cart->get_cart_type()) {
 					$membership->schedule_swap($cart);
 
