@@ -556,7 +556,7 @@ abstract class Wizard_Admin_Page extends Base_Admin_Page {
 				'install_nonce'          => wp_create_nonce('wu_setup_install'),
 				'generic_error_message'  => __('A server error happened while processing this item.', 'ultimate-multisite'),
 				/* translators: %s: comma-separated list of plugin names. */
-				'failed_plugins_message' => __('The following plugins could not be installed or activated: %s. You can retry from the Plugins screen later.', 'ultimate-multisite'),
+				'failed_plugins_message' => __('The following plugins could not be installed or activated: %s. You can install them later from Plugins → Add New, or activate installed plugins from the Plugins screen.', 'ultimate-multisite'),
 				'continue_anyway'        => __('Continue anyway', 'ultimate-multisite'),
 			]
 		);
