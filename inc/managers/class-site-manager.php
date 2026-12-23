@@ -1011,6 +1011,9 @@ class Site_Manager extends Base_Manager {
 
 			if (empty($result['errors']->errors['blogname'])) {
 				unset($result['errors']->errors['blogname']);
+			} else {
+				// Reindex so WP_Error::get_error_message() (index 0) still finds the remaining message.
+				$result['errors']->errors['blogname'] = array_values($result['errors']->errors['blogname']);
 			}
 
 			if (preg_match('/[^a-z0-9-]+/', (string) $result['blogname'])) {
