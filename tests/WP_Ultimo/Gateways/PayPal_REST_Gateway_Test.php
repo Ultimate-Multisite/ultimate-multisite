@@ -2431,6 +2431,70 @@ class PayPal_REST_Gateway_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Polling completes a renewal invoice only for a sale that was not recorded yet, and renews once.
+	 */
+	public function test_polling_renewal_invoice_needs_its_own_sale(): void {
+
+		[$membership, $checkout] = $this->create_pending_checkout('pppollinvoice', 'active', 1);
+
+		$checkout->set_gateway_payment_id('SALE-FIRST');
+		$checkout->set_status('completed');
+		$checkout->save();
+
+		$invoice = wu_create_payment(
+			[
+				'customer_id'   => $membership->get_customer_id(),
+				'membership_id' => $membership->get_id(),
+				'gateway'       => 'paypal-rest',
+				'currency'      => 'USD',
+				'subtotal'      => 24.95,
+				'total'         => 24.95,
+				'status'        => 'pending',
+				'product_id'    => $membership->get_plan_id(),
+			]
+		);
+
+		$custom_id  = "{$checkout->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}";
+		$expiration = $membership->get_date_expiration();
+
+		// PayPal still lists only the first sale.
+		$this->mock_active_subscription($custom_id, 'SALE-FIRST');
+		$unpaid = $this->gateway->verify_and_complete_payment($invoice->get_id());
+		remove_all_filters('pre_http_request');
+
+		$this->assertFalse($unpaid['success']);
+		$this->assertSame('pending', wu_get_payment($invoice->get_id())->get_status());
+		$this->assertSame($expiration, wu_get_membership($membership->get_id())->get_date_expiration());
+
+		// The renewal sale appears, then its webhook arrives.
+		$this->mock_active_subscription($custom_id, 'SALE-SECOND');
+		$paid = $this->gateway->verify_and_complete_payment($invoice->get_id());
+
+		(new \ReflectionClass(PayPal_Webhook_Handler::class))->getMethod('handle_payment_completed')->invoke(
+			PayPal_Webhook_Handler::get_instance(),
+			[
+				'id'                   => 'SALE-SECOND',
+				'billing_agreement_id' => 'I-pppollinvoice',
+				'custom'               => $custom_id,
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		remove_all_filters('pre_http_request');
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertTrue($paid['success']);
+		$this->assertSame('completed', wu_get_payment($invoice->get_id())->get_status());
+		$this->assertSame(2, (int) $membership->get_times_billed());
+		$this->assertSame(gmdate('Y-m-d', strtotime($expiration . ' +1 month')), substr($membership->get_date_expiration(), 0, 10));
+		$this->assertCount(2, wu_get_payments(['membership_id' => $membership->get_id()]));
+	}
+
+	/**
 	 * Checkouts that polling can complete.
 	 *
 	 * @return array
