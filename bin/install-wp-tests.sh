@@ -96,10 +96,27 @@ install_wp() {
 	download https://raw.githubusercontent.com/markoheijnen/wp-mysqli/master/db.php "$WP_CORE_DIR/wp-content/db.php"
 }
 
-# Name of WP_TESTS_TAG on the WordPress/wordpress-develop GitHub mirror.
+# Ref of WP_TESTS_TAG on the WordPress/wordpress-develop GitHub mirror, which
+# names the first release of a major version X.Y.0 (X.Y is a branch there).
 github_ref() {
-	local ref="${WP_TESTS_TAG#tags/}"
-	echo "${ref#branches/}"
+	case "$WP_TESTS_TAG" in
+		tags/*.*.*) echo "refs/$WP_TESTS_TAG" ;;
+		tags/*) echo "refs/$WP_TESTS_TAG.0" ;;
+		branches/*) echo "refs/heads/${WP_TESTS_TAG#branches/}" ;;
+		*) echo "refs/heads/$WP_TESTS_TAG" ;;
+	esac
+	return 0
+}
+
+# Like download(), but fails on an HTTP error instead of saving the error page.
+download_strict() {
+	local url="$1"
+	local target="$2"
+	if [ "$(which curl)" ]; then
+		curl -fsSL --retry 3 "$url" -o "$target" || return 1
+	else
+		wget -nv -O "$target" "$url" || return 1
+	fi
 	return 0
 }
 
@@ -114,8 +131,11 @@ export_tests_from_github() {
 	local archive="$TMPDIR/wordpress-develop.tar.gz"
 	# A failed SVN export can leave a partial directory behind.
 	rm -rf "$WP_TESTS_DIR"/{includes,data}
-	curl -fsSL --retry 3 "https://codeload.github.com/WordPress/wordpress-develop/tar.gz/$(github_ref)" -o "$archive"
-	tar --strip-components=3 -xzf "$archive" -C "$WP_TESTS_DIR" --wildcards '*/tests/phpunit/includes' '*/tests/phpunit/data'
+	download_strict "https://codeload.github.com/WordPress/wordpress-develop/tar.gz/$(github_ref)" "$archive"
+	# Name the members exactly: BSD tar on macOS has no --wildcards.
+	local root
+	root=$(tar -tzf "$archive" | sed -n '1s|/.*||p')
+	tar --strip-components=3 -xzf "$archive" -C "$WP_TESTS_DIR" "$root/tests/phpunit/includes" "$root/tests/phpunit/data"
 	rm -f "$archive"
 	return 0
 }
@@ -140,9 +160,8 @@ install_test_suite() {
 	fi
 
 	if [ ! -f wp-tests-config.php ]; then
-		# curl --fail: an error page must not be saved as the config file.
-		if ! curl -fsS "https://develop.svn.wordpress.org/${WP_TESTS_TAG}/wp-tests-config-sample.php" -o "$WP_TESTS_DIR/wp-tests-config.php"; then
-			curl -fsS --retry 3 "https://raw.githubusercontent.com/WordPress/wordpress-develop/$(github_ref)/wp-tests-config-sample.php" -o "$WP_TESTS_DIR/wp-tests-config.php"
+		if ! download_strict "https://develop.svn.wordpress.org/${WP_TESTS_TAG}/wp-tests-config-sample.php" "$WP_TESTS_DIR/wp-tests-config.php"; then
+			download_strict "https://raw.githubusercontent.com/WordPress/wordpress-develop/$(github_ref)/wp-tests-config-sample.php" "$WP_TESTS_DIR/wp-tests-config.php"
 		fi
 		# remove all forward slashes in the end
 		# shellcheck disable=SC2001  # sed needed for + quantifier (strip one-or-more trailing slashes)
