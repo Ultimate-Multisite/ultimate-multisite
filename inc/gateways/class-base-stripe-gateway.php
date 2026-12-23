@@ -1889,6 +1889,30 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Checks if an add-on cart is billed on the subscription the plan already has.
+	 *
+	 * When the membership already has a Stripe subscription, saving the swapped
+	 * membership replaces that subscription's items with the membership's
+	 * recurring products, add-ons included. Such a cart must not create a second
+	 * subscription: it would bill the add-on twice, and storing its ID on the
+	 * membership makes Membership::save() cancel the plan's subscription.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Cart|mixed $cart       The cart stored with the payment.
+	 * @param Membership $membership The membership, before or after the swap.
+	 * @return bool
+	 */
+	protected function is_addon_billed_on_plan_subscription($cart, $membership) {
+
+		if ( ! is_a($cart, Cart::class) || 'addon' !== $cart->get_cart_type()) {
+			return false;
+		}
+
+		return in_array($membership->get_gateway(), ['stripe', 'stripe-checkout'], true) && ! empty($membership->get_gateway_subscription_id());
+	}
+
+	/**
 	 * Create a recurring subscription in Stripe.
 	 *
 	 * @param Membership    $membership The membership.
@@ -3587,6 +3611,8 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				$this->payment = $payment;
 				$cart          = $payment->get_meta('wu_original_cart');
 
+				$billed_on_plan_subscription = empty($subscription) && $this->is_addon_billed_on_plan_subscription($cart, $membership);
+
 				$swap_applied = $this->apply_membership_swap_after_payment($payment, $membership, $cart);
 
 				if ( ! $swap_applied && ! empty($subscription)) {
@@ -3595,7 +3621,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 					$membership->set_gateway_subscription_id($subscription->id);
 				}
 
-				if ('charge' === $payment_event->object && ! $subscription && $this->get_id() === 'stripe') {
+				if ('charge' === $payment_event->object && ! $subscription && ! $billed_on_plan_subscription && $this->get_id() === 'stripe') {
 					$payment_intent_id = (string) $payment->get_meta('stripe_payment_intent_id');
 
 					// We handle setup intents from process_checkout.
@@ -3642,8 +3668,8 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				 *
 				 * @since 2.5.0
 				 */
-				if ($this->is_one_time_addon_payment($cart, $subscription)) {
-					// The swap above already saved the add-on. The plan itself was not paid for.
+				if ($billed_on_plan_subscription || $this->is_one_time_addon_payment($cart, $subscription)) {
+					// The swap above already saved the add-on (on the plan's subscription, if it has one). The plan itself was not paid for.
 					wu_log_add('stripe', sprintf('Payment #%d only bought add-ons: membership #%d keeps its expiration and subscription.', $payment->get_id(), $membership->get_id()));
 				} elseif ( ! $this->claim_membership_renewal($payment)) {
 					// The checkout request already renewed it: continue with the stored membership.
