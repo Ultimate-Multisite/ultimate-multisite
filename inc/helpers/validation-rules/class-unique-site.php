@@ -85,13 +85,13 @@ class Unique_Site extends Rule {
 		$d = wu_get_site_domain_and_path($value, $site_domain);
 
 		if (domain_exists($d->domain, $d->path, get_current_network_id())) {
-			$this->message = __('Sorry, that site already exists!', 'ultimate-multisite');
+			$this->message = __('Sorry, that site already exists!'); // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress core text, already translated.
 
 			return false;
 		}
 
 		if ($this->has_pending_signup($d->domain, $d->path)) {
-			$this->message = __('That site is currently reserved but may be available in a couple days.', 'ultimate-multisite');
+			$this->message = __('That site is currently reserved but may be available in a couple days.'); // phpcs:ignore WordPress.WP.I18n.MissingArgDomain -- WordPress core text, already translated.
 
 			return false;
 		}
