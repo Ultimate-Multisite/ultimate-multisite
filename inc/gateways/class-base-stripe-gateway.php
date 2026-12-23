@@ -1762,12 +1762,13 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * @param Payment    $payment The confirmed payment.
 	 * @param Membership $membership The membership being changed.
 	 * @param Cart       $cart The original checkout cart.
-	 * @return void
+	 * @return bool False when another request already applied this change. The membership
+	 *              is then reloaded, so the caller cannot save its outdated copy over it.
 	 * @throws \Exception When the membership change cannot be persisted.
 	 */
-	protected function apply_membership_swap_after_payment($payment, $membership, $cart) {
-		if ( ! is_a($cart, Cart::class) || $payment->get_meta('stripe_membership_swap_processed')) {
-			return;
+	protected function apply_membership_swap_after_payment($payment, &$membership, $cart): bool {
+		if ( ! is_a($cart, Cart::class)) {
+			return true;
 		}
 
 		/*
@@ -1782,10 +1783,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			wp_cache_delete($payment->get_id(), 'wu_payment_meta');
 
 			if ($payment->get_meta('stripe_membership_swap_processed')) {
-				return;
+				$membership = wu_get_membership($membership->get_id()) ?: $membership;
+
+				return false;
 			}
 
 			$this->process_membership_swap($payment, $membership, $cart);
+
+			return true;
 		} finally {
 			$this->release_invoice_lock($lock);
 		}
@@ -1822,6 +1827,15 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		if (is_wp_error($result)) {
 			throw new \Exception(esc_html($result->get_error_message()));
+		}
+
+		// save() also returns false when no column changed, so check what was stored.
+		if (false === $result && 'downgrade' !== $type) {
+			$stored = wu_get_membership($membership->get_id());
+
+			if ( ! $stored || (int) $stored->get_plan_id() !== (int) $membership->get_plan_id() || $stored->get_addon_ids() !== $membership->get_addon_ids()) {
+				throw new \Exception(esc_html__('The membership change could not be saved.', 'ultimate-multisite'));
+			}
 		}
 
 		$payment->update_meta('stripe_membership_swap_processed', true);
@@ -3535,7 +3549,13 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				$this->payment = $payment;
 				$cart          = $payment->get_meta('wu_original_cart');
 
-				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
+				$swap_applied = $this->apply_membership_swap_after_payment($payment, $membership, $cart);
+
+				if ( ! $swap_applied && ! empty($subscription)) {
+					// The reloaded membership does not have the values set above.
+					$membership->set_recurring(true);
+					$membership->set_gateway_subscription_id($subscription->id);
+				}
 
 				if ('charge' === $payment_event->object && ! $subscription && $this->get_id() === 'stripe') {
 					$payment_intent_id = (string) $payment->get_meta('stripe_payment_intent_id');

@@ -297,7 +297,10 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 
 		$method = new \ReflectionMethod($this->gateway, 'apply_membership_swap_after_payment');
 		$method->setAccessible(true);
-		$method->invoke($this->gateway, $stale_payment, $stale_membership, $cart);
+		$arguments = [$stale_payment, &$stale_membership, $cart];
+
+		$this->assertFalse($method->invokeArgs($this->gateway, $arguments));
+		$this->assertCount(1, $stale_membership->get_addon_ids(), 'The outdated copy must be replaced by the stored membership.');
 
 		$this->assert_plan_untouched_by_addon($gateway_double);
 	}
