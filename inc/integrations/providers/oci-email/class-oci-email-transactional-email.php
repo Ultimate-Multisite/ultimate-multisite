@@ -14,6 +14,7 @@ namespace WP_Ultimo\Integrations\Providers\OCI_Email;
 
 use Psr\Log\LogLevel;
 use WP_Ultimo\Integrations\Base_Capability_Module;
+use WP_Ultimo\Integrations\Capabilities\Sender_Identity_Capability;
 use WP_Ultimo\Integrations\Capabilities\Transactional_Email_Capability;
 
 // Exit if accessed directly
@@ -22,9 +23,12 @@ defined('ABSPATH') || exit;
 /**
  * Oracle OCI transactional email capability module.
  *
+ * Also manages OCI approved senders through Sender_Identity_Capability so
+ * addons can offer per-site sender management without OCI-specific code.
+ *
  * @since 2.5.0
  */
-class OCI_Email_Transactional_Email extends Base_Capability_Module implements Transactional_Email_Capability {
+class OCI_Email_Transactional_Email extends Base_Capability_Module implements Transactional_Email_Capability, Sender_Identity_Capability {
 
 	/**
 	 * {@inheritdoc}
@@ -365,6 +369,316 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 	}
 
 	/**
+	 * {@inheritdoc}
+	 *
+	 * Creates (or reuses) the OCI email domain, its DKIM and the approved
+	 * sender, then reports the sender status. Verified requires the approved
+	 * sender and the domain DKIM to be ACTIVE.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $address The full sender email address.
+	 * @return array{success: bool, status?: string, message?: string}
+	 */
+	public function create_sender_identity(string $address) {
+
+		$domain = $this->get_address_domain($address);
+
+		if ('' === $domain) {
+			return [
+				'success' => false,
+				'message' => __('Invalid sender address.', 'ultimate-multisite'),
+			];
+		}
+
+		$address      = strtolower(trim($address));
+		$email_domain = $this->get_or_create_email_domain($domain);
+
+		if (is_wp_error($email_domain)) {
+			return $this->provider_failure($address, $email_domain);
+		}
+
+		$dkim = $this->get_or_create_dkim($email_domain, $domain);
+
+		if (is_wp_error($dkim)) {
+			return $this->provider_failure($address, $dkim);
+		}
+
+		$sender = $this->get_or_create_approved_sender_address($address, $domain);
+
+		if (is_wp_error($sender)) {
+			return $this->provider_failure($address, $sender);
+		}
+
+		return $this->resolve_sender_status($sender, $this->get_lifecycle_state($dkim), (string) ($dkim['lifecycleDetails'] ?? ''));
+	}
+
+	/**
+	 * {@inheritdoc}
+	 *
+	 * Read-only: never creates OCI resources.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $address The full sender email address.
+	 * @return array{success: bool, status?: string, message?: string}
+	 */
+	public function get_sender_identity_status(string $address) {
+
+		$domain = $this->get_address_domain($address);
+
+		if ('' === $domain) {
+			return [
+				'success' => false,
+				'message' => __('Invalid sender address.', 'ultimate-multisite'),
+			];
+		}
+
+		$sender = $this->get_approved_sender(strtolower(trim($address)));
+
+		if (is_wp_error($sender)) {
+			if ('oracle-oci-approved-sender-not-found' === $sender->get_error_code()) {
+				return [
+					'success' => true,
+					'status'  => self::STATUS_NOT_FOUND,
+				];
+			}
+
+			return $this->provider_failure($address, $sender);
+		}
+
+		$email_domain = $this->get_email_domain($domain);
+
+		if (is_wp_error($email_domain)) {
+			if ('oracle-oci-domain-not-found' === $email_domain->get_error_code()) {
+				return $this->resolve_sender_status($sender, '');
+			}
+
+			return $this->provider_failure($address, $email_domain);
+		}
+
+		$dkim_state = $this->get_dkim_lifecycle_state($email_domain);
+
+		if (is_wp_error($dkim_state)) {
+			return $this->provider_failure($address, $dkim_state);
+		}
+
+		return $this->resolve_sender_status($sender, $dkim_state);
+	}
+
+	/**
+	 * {@inheritdoc}
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $address The full sender email address.
+	 * @return array{success: bool, message?: string}
+	 */
+	public function delete_sender_identity(string $address) {
+
+		$address = strtolower(trim($address));
+		$sender  = $this->get_approved_sender($address);
+
+		if (is_wp_error($sender)) {
+			if ('oracle-oci-approved-sender-not-found' === $sender->get_error_code()) {
+				return ['success' => true];
+			}
+
+			return $this->provider_failure($address, $sender);
+		}
+
+		if (empty($sender['id']) || 'DELETING' === $this->get_lifecycle_state($sender)) {
+			return ['success' => true];
+		}
+
+		$result = $this->get_oci()->oci_api_call('senders/' . rawurlencode((string) $sender['id']), 'DELETE');
+
+		if (is_wp_error($result)) {
+			$data = $result->get_error_data();
+
+			if (is_array($data) && 404 === (int) ($data['status'] ?? 0)) {
+				return ['success' => true];
+			}
+
+			return $this->provider_failure($address, $result);
+		}
+
+		wu_log_add('integration-oracle-oci', sprintf('Deleted OCI approved sender "%s".', $address));
+
+		return ['success' => true];
+	}
+
+	/**
+	 * {@inheritdoc}
+	 *
+	 * @since n.e.x.t
+	 * @return string
+	 */
+	public function get_suggested_sender_local_part() {
+
+		$parts = explode('@', $this->get_default_approved_sender_address('example.com'));
+
+		return $parts[0];
+	}
+
+	/**
+	 * Logs a provider error and returns a generic failure result.
+	 *
+	 * OCI error text can include resource OCIDs and is not meant for site
+	 * owners, so it only goes to the integration log.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string    $address The sender email address.
+	 * @param \WP_Error $error   The provider error.
+	 * @return array{success: bool, message: string}
+	 */
+	private function provider_failure(string $address, \WP_Error $error): array {
+
+		wu_log_add(
+			'integration-oracle-oci',
+			sprintf('OCI sender identity request for "%s" failed. Reason: %s', $address, $error->get_error_message()),
+			LogLevel::ERROR
+		);
+
+		return [
+			'success' => false,
+			'message' => __('The email provider could not process this sender address right now. Please try again later.', 'ultimate-multisite'),
+		];
+	}
+
+	/**
+	 * Returns the lowercase domain part of an email address.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $address Email address.
+	 * @return string Empty string when the address is invalid.
+	 */
+	private function get_address_domain(string $address): string {
+
+		$address = strtolower(trim($address));
+
+		if ( ! is_email($address)) {
+			return '';
+		}
+
+		return substr($address, strrpos($address, '@') + 1);
+	}
+
+	/**
+	 * Maps OCI lifecycle states to a sender identity status.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array  $sender     OCI approved sender.
+	 * @param string $dkim_state OCI DKIM lifecycle state ('' when there is no DKIM).
+	 * @param string $details    Optional details shown while pending.
+	 * @return array{success: bool, status: string, message?: string}
+	 */
+	private function resolve_sender_status(array $sender, string $dkim_state, string $details = ''): array {
+
+		$sender_state = $this->get_lifecycle_state($sender);
+		$dkim_state   = strtoupper($dkim_state);
+
+		if (in_array($sender_state, ['FAILED', 'DELETING', 'DELETED'], true)) {
+			return [
+				'success' => true,
+				'status'  => self::STATUS_REFUSED,
+				'message' => sprintf(
+					/* translators: %s is an OCI lifecycle state, e.g. FAILED. */
+					__('OCI reports the approved sender as %s.', 'ultimate-multisite'),
+					$sender_state
+				),
+			];
+		}
+
+		if ('ACTIVE' === $sender_state && 'ACTIVE' === $dkim_state) {
+			return [
+				'success' => true,
+				'status'  => self::STATUS_VERIFIED,
+			];
+		}
+
+		return [
+			'success' => true,
+			'status'  => self::STATUS_PENDING_DNS,
+			'message' => $details,
+		];
+	}
+
+	/**
+	 * Reads the upper-case lifecycle state of an OCI resource.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $oci_object OCI resource object.
+	 * @return string
+	 */
+	private function get_lifecycle_state(array $oci_object): string {
+
+		return strtoupper((string) ($oci_object['lifecycleState'] ?? $oci_object['lifecycle_state'] ?? ''));
+	}
+
+	/**
+	 * Reads (without creating) the lifecycle state of an OCI email domain's DKIM.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $email_domain OCI email domain object.
+	 * @return string|\WP_Error Upper-case state, or empty string when no DKIM exists.
+	 */
+	private function get_dkim_lifecycle_state(array $email_domain) {
+
+		$result = $this->get_oci()->oci_api_call('dkims?emailDomainId=' . rawurlencode((string) ($email_domain['id'] ?? '')));
+
+		if (is_wp_error($result)) {
+			return $result;
+		}
+
+		$items = $result['items'] ?? $result;
+
+		if (isset($items['id'])) {
+			$items = [$items];
+		}
+
+		$state = '';
+
+		foreach ((array) $items as $item) {
+			if ( ! is_array($item)) {
+				continue;
+			}
+
+			$item_state = $this->get_lifecycle_state($item);
+
+			if ('ACTIVE' === $item_state) {
+				return $item_state;
+			}
+
+			if ('' === $state && 'DELETED' !== $item_state) {
+				$state = $item_state;
+			}
+		}
+
+		return $state;
+	}
+
+	/**
+	 * Determine whether an OCI error is an HTTP 409 Conflict (resource already exists).
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Error $error The error returned by oci_api_call().
+	 * @return bool
+	 */
+	private function is_conflict(\WP_Error $error): bool {
+
+		$data = $error->get_error_data();
+
+		return is_array($data) && 409 === (int) ($data['status'] ?? 0);
+	}
+
+	/**
 	 * Create or return an existing OCI email domain.
 	 *
 	 * @since 2.5.0
@@ -388,6 +702,13 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 		$body = apply_filters('wu_oci_create_email_domain_body', $body, $domain);
 
 		$result = $this->get_oci()->oci_api_call('emailDomains', 'POST', $body);
+
+		if (is_wp_error($result) && $this->is_conflict($result)) {
+			// Created concurrently (HTTP 409): reuse the existing domain.
+			$existing = $this->get_email_domain($domain);
+
+			return is_wp_error($existing) ? $result : $existing;
+		}
 
 		if ( ! is_wp_error($result)) {
 			wu_log_add('integration-oracle-oci', sprintf('Created OCI Email Delivery domain for "%s".', $domain));
@@ -584,8 +905,24 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 	 */
 	private function get_or_create_approved_sender(string $domain) {
 
-		$email_address = $this->get_default_approved_sender_address($domain);
-		$existing      = $this->get_approved_sender($email_address);
+		return $this->get_or_create_approved_sender_address($this->get_default_approved_sender_address($domain), $domain);
+	}
+
+	/**
+	 * Create or return an existing OCI approved sender for a specific address.
+	 *
+	 * An HTTP 409 Conflict from OCI means the sender already exists and is
+	 * treated as a reuse.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $email_address Sender email address.
+	 * @param string $domain        Domain name.
+	 * @return array|\WP_Error
+	 */
+	private function get_or_create_approved_sender_address(string $email_address, string $domain) {
+
+		$existing = $this->get_approved_sender($email_address);
 
 		if ( ! is_wp_error($existing) && ! empty($existing)) {
 			return $existing;
@@ -601,6 +938,15 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 		);
 
 		$result = $this->get_oci()->oci_api_call('senders', 'POST', $body);
+
+		if (is_wp_error($result) && $this->is_conflict($result)) {
+			// The sender already exists in OCI (observed as HTTP 409): reuse it.
+			$conflicted = $this->get_approved_sender($email_address);
+
+			if ( ! is_wp_error($conflicted)) {
+				return $conflicted;
+			}
+		}
 
 		if (is_wp_error($result)) {
 			return new \WP_Error(
@@ -640,14 +986,19 @@ class OCI_Email_Transactional_Email extends Base_Capability_Module implements Tr
 		$items = $result['items'] ?? $result;
 
 		if (isset($items['emailAddress']) || isset($items['email_address'])) {
-			return $items;
+			$items = [$items];
 		}
 
 		if (is_array($items)) {
 			foreach ($items as $item) {
+				if ( ! is_array($item)) {
+					continue;
+				}
+
 				$item_address = $item['emailAddress'] ?? $item['email_address'] ?? '';
 
-				if (strtolower($email_address) === strtolower($item_address)) {
+				// OCI keeps DELETED senders listed for a while; they cannot be reused.
+				if (strtolower($email_address) === strtolower((string) $item_address) && 'DELETED' !== $this->get_lifecycle_state($item)) {
 					return $item;
 				}
 			}

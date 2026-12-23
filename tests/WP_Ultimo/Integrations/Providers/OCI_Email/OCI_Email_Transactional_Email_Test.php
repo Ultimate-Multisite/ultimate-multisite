@@ -188,4 +188,71 @@ class OCI_Email_Transactional_Email_Test extends WP_UnitTestCase {
 
 		$this->assertTrue($result['success']);
 	}
+
+	public function test_create_sender_identity_reuses_sender_on_conflict(): void {
+
+		$this->integration->expects($this->exactly(5))
+			->method('oci_api_call')
+			->withConsecutive(
+				['emailDomains?compartmentId=&name=example.com'],
+				['dkims?emailDomainId=email-domain-id'],
+				['senders?compartmentId=&emailAddress=office%40example.com'],
+				[
+					'senders',
+					'POST',
+					[
+						'compartmentId' => '',
+						'emailAddress'  => 'office@example.com',
+					],
+				],
+				['senders?compartmentId=&emailAddress=office%40example.com']
+			)
+			->willReturnOnConsecutiveCalls(
+				[
+					'items' => [
+						[
+							'id'   => 'email-domain-id',
+							'name' => 'example.com',
+						],
+					],
+				],
+				[
+					'items' => [
+						[
+							'id'                => 'dkim-id',
+							'lifecycleState'    => 'ACTIVE',
+							'dnsTxtRecordValue' => 'dkim-value',
+						],
+					],
+				],
+				new \WP_Error('oracle-oci-approved-sender-not-found'),
+				new \WP_Error('oracle-oci-error', 'Conflict', ['status' => 409]),
+				[
+					'items' => [
+						[
+							'emailAddress'   => 'office@example.com',
+							'lifecycleState' => 'ACTIVE',
+						],
+					],
+				]
+			);
+
+		$result = $this->module->create_sender_identity('Office@Example.com');
+
+		$this->assertTrue($result['success']);
+		$this->assertSame('verified', $result['status']);
+	}
+
+	public function test_get_sender_identity_status_is_read_only(): void {
+
+		$this->integration->expects($this->once())
+			->method('oci_api_call')
+			->with('senders?compartmentId=&emailAddress=office%40example.com')
+			->willReturn(['items' => []]);
+
+		$result = $this->module->get_sender_identity_status('office@example.com');
+
+		$this->assertTrue($result['success']);
+		$this->assertSame('not_found', $result['status']);
+	}
 }
