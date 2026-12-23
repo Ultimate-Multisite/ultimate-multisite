@@ -1531,7 +1531,7 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 					esc_html__('PayPal Error', 'ultimate-multisite'),
 					[
 						'response'  => 200,
-						'link_url'  => esc_url(wu_get_current_url()),
+						'link_url'  => esc_url_raw(wu_get_current_url()),
 						'link_text' => esc_html__('Try again', 'ultimate-multisite'),
 					]
 				);

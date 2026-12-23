@@ -2410,4 +2410,48 @@ class PayPal_REST_Gateway_Test extends WP_UnitTestCase {
 			'renewal'    => ['active', 2, true],
 		];
 	}
+
+	/**
+	 * A confirmation that cannot get the checkout lock offers a link that repeats it.
+	 */
+	public function test_locked_confirmation_offers_retry_link(): void {
+
+		[$membership, $payment] = $this->create_pending_checkout('ppretry', 'pending', 0);
+
+		$this->mock_active_subscription("{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}", 'SALE-RETRY');
+
+		$lock = PayPal_REST_Gateway::acquire_checkout_payment_lock($payment->get_id());
+		PayPal_REST_Gateway::release_checkout_payment_lock($lock);
+
+		$connection = new \wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+		$connection->get_var($connection->prepare('SELECT GET_LOCK(%s, 0)', $lock));
+
+		$die_args    = [];
+		$die_handler = function () use (&$die_args) {
+			return function ($message, $title, $args) use (&$die_args) {
+				$die_args = $args;
+				throw new \WPDieException(esc_html($message));
+			};
+		};
+
+		add_filter('wu_paypal_checkout_lock_timeout', '__return_zero');
+		add_filter('wp_die_handler', $die_handler, 99);
+		$_SERVER['REQUEST_URI'] = '/register/?wu-confirm=paypal-rest&subscription_id=I-ppretry';
+
+		try {
+			(new \ReflectionClass($this->gateway))->getMethod('confirm_subscription')->invoke($this->gateway, 'I-ppretry');
+			$this->fail('A locked confirmation must stop.');
+		} catch (\WPDieException $exception) {
+			$this->assertStringContainsString('Another request is processing', $exception->getMessage());
+		} finally {
+			$connection->close();
+			remove_filter('wu_paypal_checkout_lock_timeout', '__return_zero');
+			remove_filter('wp_die_handler', $die_handler, 99);
+			remove_all_filters('pre_http_request');
+			$_SERVER['REQUEST_URI'] = '/';
+		}
+
+		$this->assertStringContainsString('wu-confirm=paypal-rest', $die_args['link_url']);
+		$this->assertStringContainsString('subscription_id=I-ppretry', $die_args['link_url']);
+	}
 }
