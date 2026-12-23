@@ -617,6 +617,10 @@ class PayPal_Webhook_Handler {
 					$result = true;
 				} elseif (PayPal_REST_Gateway::begin_checkout_transition($checkout_payment, $membership, $this->is_initial_membership_payment($membership))) {
 					$result = $this->transition_membership_for_checkout_payment($membership);
+
+					if (true === $result && ! PayPal_REST_Gateway::is_checkout_transition_stored($checkout_payment->get_id(), $membership->get_id())) {
+						$result = new \WP_Error('wu_paypal_checkout_transition', 'The membership transition was not saved');
+					}
 				} else {
 					$result = new \WP_Error('wu_paypal_checkout_transition', 'Could not store the membership transition snapshot');
 				}

@@ -1473,6 +1473,28 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 	}
 
 	/**
+	 * Whether a transition that reported success was really written to the database.
+	 *
+	 * Membership::renew() and reactivate() return true even when their save
+	 * fails, so read the membership back before completing the payment.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $payment_id    Checkout payment ID.
+	 * @param int $membership_id Membership ID.
+	 * @return bool
+	 */
+	public static function is_checkout_transition_stored($payment_id, $membership_id): bool {
+
+		self::clear_checkout_transition_cache($payment_id, $membership_id);
+
+		$payment    = wu_get_payment((int) $payment_id);
+		$membership = wu_get_membership((int) $membership_id);
+
+		return $payment && $membership && self::is_checkout_transition_applied($payment, $membership);
+	}
+
+	/**
 	 * Whether a checkout payment was already added to the membership's billing count.
 	 *
 	 * @since n.e.x.t
@@ -1595,6 +1617,10 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 						$result = $period_granted
 							? $membership->save()
 							: $this->transition_membership_after_subscription_payment($membership, $is_initial_payment);
+
+						if (true === $result && ! $period_granted && ! self::is_checkout_transition_stored($payment_id, $membership_id)) {
+							$result = new \WP_Error('wu_paypal_checkout_transition', __('Membership transition failed.', 'ultimate-multisite'));
+						}
 					}
 
 					if (true === $result && $should_mark_period) {
@@ -2479,6 +2505,10 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 
 			if (true !== $result) {
 				return is_wp_error($result) ? $result : $failure;
+			}
+
+			if (! $is_applied && ! self::is_checkout_transition_stored($payment_id, $membership_id)) {
+				return $failure;
 			}
 
 			$payment->update_meta(self::CONFIRMED_PERIOD_META, 1);

@@ -2399,6 +2399,38 @@ class PayPal_REST_Gateway_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A renewal that could not be saved leaves the payment pending, so a later poll can retry it.
+	 */
+	public function test_polling_leaves_payment_pending_when_renewal_is_not_saved(): void {
+
+		global $wpdb;
+
+		[$membership, $payment] = $this->create_pending_checkout('pppollfail', 'active', 2);
+
+		$this->mock_active_subscription("{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}", 'SALE-pppollfail');
+
+		$table         = "{$wpdb->base_prefix}wu_memberships";
+		$break_updates = fn($query) => str_starts_with($query, "UPDATE `{$table}`") ? 'UPDATE wu_missing_table SET id = 0' : $query;
+
+		add_filter('query', $break_updates);
+		$suppress = $wpdb->suppress_errors(true);
+		$failed   = $this->gateway->verify_and_complete_payment($payment->get_id());
+		$wpdb->suppress_errors($suppress);
+		remove_filter('query', $break_updates);
+
+		$this->assertFalse($failed['success']);
+		$this->assertSame('pending', wu_get_payment($payment->get_id())->get_status());
+
+		$retried = $this->gateway->verify_and_complete_payment($payment->get_id());
+
+		remove_all_filters('pre_http_request');
+
+		$this->assertTrue($retried['success']);
+		$this->assertSame('completed', wu_get_payment($payment->get_id())->get_status());
+		$this->assertSame(3, (int) wu_get_membership($membership->get_id())->get_times_billed());
+	}
+
+	/**
 	 * Checkouts that polling can complete.
 	 *
 	 * @return array
