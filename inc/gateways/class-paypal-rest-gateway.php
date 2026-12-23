@@ -1547,8 +1547,16 @@ class PayPal_REST_Gateway extends Base_PayPal_Gateway {
 			$lock = self::acquire_checkout_payment_lock($payment_id);
 
 			if (is_wp_error($lock)) {
-				$this->redirect_with_error($lock->get_error_message());
-				return;
+				// Stay on the confirmation URL: redirect_with_error() would drop the arguments a retry needs.
+				wp_die(
+					esc_html($lock->get_error_message()),
+					esc_html__('PayPal Error', 'ultimate-multisite'),
+					[
+						'response'  => 200,
+						'link_url'  => esc_url_raw(wu_get_current_url()),
+						'link_text' => esc_html__('Try again', 'ultimate-multisite'),
+					]
+				);
 			}
 
 			$error_msg = '';
