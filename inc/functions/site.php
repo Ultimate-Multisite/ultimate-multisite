@@ -574,3 +574,77 @@ function wu_generate_unique_site_url($base_url, $domain = null) {
 
 	return $site_url;
 }
+
+/**
+ * Makes sure a role exists on a site, returning a usable role slug.
+ *
+ * If the role is missing on the site, its definition is copied from the main
+ * site when available there. Otherwise, falls back to `administrator`.
+ *
+ * @since n.e.x.t
+ *
+ * @param int    $site_id The site ID.
+ * @param string $role    The desired role slug.
+ * @return string The role slug that exists on the site.
+ */
+function wu_ensure_site_role($site_id, $role) {
+
+	$role    = (string) $role;
+	$site_id = (int) $site_id;
+
+	if ('' === $role) {
+		return 'administrator';
+	}
+
+	$switched = false;
+
+	if (get_current_blog_id() !== $site_id) {
+		switch_to_blog($site_id);
+
+		$switched = true;
+	}
+
+	$result = $role;
+
+	if (! wp_roles()->is_role($role)) {
+		$definition   = null;
+		$main_site_id = (int) wu_get_main_site_id();
+
+		if ($main_site_id && $main_site_id !== $site_id) {
+			switch_to_blog($main_site_id);
+
+			$main_role = wp_roles()->get_role($role);
+
+			if ($main_role) {
+				$definition = [
+					'name'         => wp_roles()->role_names[ $role ] ?? $role,
+					'capabilities' => $main_role->capabilities,
+				];
+			}
+
+			restore_current_blog();
+		}
+
+		if ($definition) {
+			add_role($role, $definition['name'], $definition['capabilities']);
+		} else {
+			$result = 'administrator';
+		}
+
+		wu_log_add(
+			'site-roles',
+			sprintf(
+				'Role "%1$s" did not exist on site %2$d; using "%3$s".',
+				$role,
+				$site_id,
+				$result
+			)
+		);
+	}
+
+	if ($switched) {
+		restore_current_blog();
+	}
+
+	return $result;
+}
