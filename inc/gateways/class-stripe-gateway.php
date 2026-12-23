@@ -694,11 +694,21 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 
 		$subscription = false;
 
+		/*
+		 * A recurring add-on bought on a membership that already has a Stripe
+		 * subscription is billed on that subscription: the swap below saves the
+		 * membership, and Membership::save() replaces the subscription items
+		 * with the membership's recurring products. A second subscription would
+		 * bill the add-on twice and replace the plan's subscription ID, which
+		 * makes Membership::save() cancel the plan's subscription.
+		 */
+		$billed_on_plan_subscription = $this->is_addon_billed_on_plan_subscription($cart, $membership);
+
 		if ($payment_completed) {
 			$this->apply_membership_swap_after_payment($payment, $membership, $cart);
 		}
 
-		if ($payment_completed && $should_auto_renew && $is_recurring) {
+		if ($payment_completed && $should_auto_renew && $is_recurring && ! $billed_on_plan_subscription) {
 			$subscription = $this->create_recurring_payment($membership, $cart, $payment_method, $s_customer);
 
 			if ( ! $subscription) {
@@ -718,7 +728,8 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 			$payment->set_gateway_payment_id($payment_id);
 			$payment->save();
 
-			if ( ! $subscription && 'downgrade' !== $type ) {
+			// The plan's subscription keeps its ID and period; the swap above already saved the add-on.
+			if ( ! $subscription && 'downgrade' !== $type && ! $billed_on_plan_subscription) {
 				$membership_status = $cart->has_trial() ? Membership_Status::TRIALING : Membership_Status::ACTIVE;
 
 				$membership->set_gateway($this->get_id());

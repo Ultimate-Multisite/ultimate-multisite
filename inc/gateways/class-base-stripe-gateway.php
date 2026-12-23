@@ -1794,6 +1794,30 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Checks if an add-on cart is billed on the subscription the plan already has.
+	 *
+	 * When the membership already has a Stripe subscription, saving the swapped
+	 * membership replaces that subscription's items with the membership's
+	 * recurring products, add-ons included. Such a cart must not create a second
+	 * subscription: it would bill the add-on twice, and storing its ID on the
+	 * membership makes Membership::save() cancel the plan's subscription.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Cart|mixed $cart       The cart stored with the payment.
+	 * @param Membership $membership The membership, before or after the swap.
+	 * @return bool
+	 */
+	protected function is_addon_billed_on_plan_subscription($cart, $membership) {
+
+		if ( ! is_a($cart, Cart::class) || 'addon' !== $cart->get_cart_type()) {
+			return false;
+		}
+
+		return in_array($membership->get_gateway(), ['stripe', 'stripe-checkout'], true) && ! empty($membership->get_gateway_subscription_id());
+	}
+
+	/**
 	 * Create a recurring subscription in Stripe.
 	 *
 	 * @param Membership    $membership The membership.
@@ -3484,9 +3508,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				$this->payment = $payment;
 				$cart          = $payment->get_meta('wu_original_cart');
 
+				$billed_on_plan_subscription = empty($subscription) && $this->is_addon_billed_on_plan_subscription($cart, $membership);
+
 				$this->apply_membership_swap_after_payment($payment, $membership, $cart);
 
-				if ('charge' === $payment_event->object && ! $subscription && $this->get_id() === 'stripe') {
+				if ('charge' === $payment_event->object && ! $subscription && ! $billed_on_plan_subscription && $this->get_id() === 'stripe') {
 					$payment_intent_id = (string) $payment->get_meta('stripe_payment_intent_id');
 
 					// We handle setup intents from process_checkout.
@@ -3533,11 +3559,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				 *
 				 * @since 2.5.0
 				 */
-				$membership->add_to_times_billed(1);
-
-				if (Membership_Status::CANCELLED === $membership->get_status() || Membership_Status::EXPIRED === $membership->get_status()) {
+				if ($billed_on_plan_subscription) {
+					// The swap above already saved the add-on on the plan's subscription; the plan itself was not paid for.
+					wu_log_add('stripe', sprintf('Payment #%d bought a recurring add-on: membership #%d keeps its expiration and subscription.', $payment->get_id(), $membership->get_id()));
+				} elseif (Membership_Status::CANCELLED === $membership->get_status() || Membership_Status::EXPIRED === $membership->get_status()) {
+					$membership->add_to_times_billed(1);
 					$membership->reactivate($membership->is_recurring(), $expiration);
 				} else {
+					$membership->add_to_times_billed(1);
 					$membership->renew($membership->is_recurring(), 'active', $expiration);
 				}
 
