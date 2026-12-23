@@ -1770,6 +1770,40 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			return;
 		}
 
+		/*
+		 * The checkout request and the charge webhook reach this point at about the
+		 * same time. Both would replace the subscription items on Stripe, and the
+		 * slower one fails because its item IDs are already gone.
+		 */
+		$lock = $this->acquire_invoice_lock('swap_' . $payment->get_id());
+
+		try {
+			// Metadata may have been cached before the other request finished.
+			wp_cache_delete($payment->get_id(), 'wu_payment_meta');
+
+			if ($payment->get_meta('stripe_membership_swap_processed')) {
+				return;
+			}
+
+			$this->process_membership_swap($payment, $membership, $cart);
+		} finally {
+			$this->release_invoice_lock($lock);
+		}
+	}
+
+	/**
+	 * Applies the swap of a paid cart and records it on the payment.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment    $payment    The payment.
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 * @param Cart                         $cart       The cart stored with the payment.
+	 * @throws \Exception When the swap or the save fails.
+	 * @return void
+	 */
+	private function process_membership_swap($payment, $membership, $cart): void {
+
 		$type = $cart->get_cart_type();
 
 		if ('upgrade' === $type || 'addon' === $type) {
@@ -1791,6 +1825,23 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		}
 
 		$payment->update_meta('stripe_membership_swap_processed', true);
+	}
+
+	/**
+	 * Checks if a payment only bought add-ons, without starting a subscription.
+	 *
+	 * Such a payment is not a billing cycle of the plan: it must not extend the
+	 * plan, count as a renewal, or touch the subscription that pays for it.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Cart|mixed $cart         The cart stored with the payment.
+	 * @param mixed      $subscription Subscription created for, or found with, this payment.
+	 * @return bool
+	 */
+	protected function is_one_time_addon_payment($cart, $subscription) {
+
+		return is_a($cart, Cart::class) && 'addon' === $cart->get_cart_type() && empty($subscription);
 	}
 
 	/**
@@ -3533,11 +3584,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				 *
 				 * @since 2.5.0
 				 */
-				$membership->add_to_times_billed(1);
-
-				if (Membership_Status::CANCELLED === $membership->get_status() || Membership_Status::EXPIRED === $membership->get_status()) {
+				if ($this->is_one_time_addon_payment($cart, $subscription)) {
+					// The swap above already saved the add-on. The plan itself was not paid for.
+					wu_log_add('stripe', sprintf('Payment #%d only bought add-ons: membership #%d keeps its expiration and subscription.', $payment->get_id(), $membership->get_id()));
+				} elseif (Membership_Status::CANCELLED === $membership->get_status() || Membership_Status::EXPIRED === $membership->get_status()) {
+					$membership->add_to_times_billed(1);
 					$membership->reactivate($membership->is_recurring(), $expiration);
 				} else {
+					$membership->add_to_times_billed(1);
 					$membership->renew($membership->is_recurring(), 'active', $expiration);
 				}
 

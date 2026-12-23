@@ -177,6 +177,154 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 		parent::tearDown();
 	}
 
+	/**
+	 * Buys a one-time add-on for the test membership and returns its pending payment.
+	 *
+	 * @return array{0: \WP_Ultimo\Models\Payment, 1: \WP_Ultimo\Checkout\Cart, 2: object} Payment, cart and gateway double.
+	 */
+	private function buy_one_time_addon(): array {
+
+		// Only the owner of a membership can build a cart for it.
+		wp_set_current_user(self::$customer->get_user_id());
+
+		$addon = wu_create_product(
+			[
+				'name'         => 'One-time add-on',
+				'slug'         => 'one-time-addon-' . uniqid(),
+				'amount'       => 13.02,
+				'recurring'    => false,
+				'type'         => 'service',
+				'pricing_type' => 'paid',
+				'active'       => true,
+			]
+		);
+
+		$cart = new \WP_Ultimo\Checkout\Cart(
+			[
+				'products'      => [$addon->get_id()],
+				'membership_id' => $this->membership->get_id(),
+				'auto_renew'    => true,
+			]
+		);
+
+		$this->assertSame('addon', $cart->get_cart_type());
+
+		$payment = wu_create_payment(
+			[
+				'customer_id'   => self::$customer->get_id(),
+				'membership_id' => $this->membership->get_id(),
+				'gateway'       => 'stripe',
+				'status'        => 'pending',
+				'subtotal'      => 13.02,
+				'total'         => 13.02,
+			]
+		);
+
+		$payment->update_meta('wu_original_cart', $cart);
+		$payment->update_meta('stripe_payment_intent_id', 'pi_addon');
+
+		// The gateway Membership::save() talks to: records calls instead of reaching Stripe.
+		$gateway_double = new class() extends \WP_Ultimo\Gateways\Stripe_Gateway {
+			public $updates       = 0;
+			public $cancellations = 0;
+
+			public function process_membership_update(&$membership, $customer) {
+				++$this->updates;
+				return true;
+			}
+
+			public function process_cancellation($membership, $customer) {
+				++$this->cancellations;
+			}
+		};
+
+		add_filter('wu_get_gateway', fn($gateway, $id) => 'stripe' === $id ? $gateway_double : $gateway, 10, 2);
+
+		$this->membership->set_date_expiration('2030-01-19 23:59:59');
+		$this->membership->set_times_billed(1);
+		$this->membership->save();
+
+		$gateway_double->updates = 0;
+
+		return [$payment, $cart, $gateway_double];
+	}
+
+	/**
+	 * Asserts that the plan is untouched and the add-on was added once.
+	 *
+	 * @param object $gateway_double Gateway double.
+	 * @return void
+	 */
+	private function assert_plan_untouched_by_addon($gateway_double): void {
+
+		$membership = wu_get_membership($this->membership->get_id());
+
+		$this->assertSame('2030-01-19 23:59:59', $membership->get_date_expiration());
+		$this->assertSame(1, (int) $membership->get_times_billed());
+		$this->assertSame('sub_test123', $membership->get_gateway_subscription_id());
+		$this->assertSame([1], array_map(fn($addon) => (int) $addon['quantity'], array_values($membership->get_addon_products())));
+		$this->assertSame(0, $gateway_double->cancellations, 'The plan subscription must not be cancelled.');
+		$this->assertSame(1, $gateway_double->updates, 'The subscription items must be replaced once.');
+	}
+
+	/**
+	 * The charge webhook of a one-time add-on must not renew the plan (GH#2272).
+	 */
+	public function test_charge_webhook_for_one_time_addon_does_not_renew_plan(): void {
+
+		[$payment, , $gateway_double] = $this->buy_one_time_addon();
+
+		$this->dispatch_addon_charge($payment);
+
+		$this->assertSame('completed', wu_get_payment($payment->get_id())->get_status());
+		$this->assert_plan_untouched_by_addon($gateway_double);
+	}
+
+	/**
+	 * The checkout request that loses the race against the webhook must not
+	 * apply the add-on again, renew the plan or drop its subscription (GH#2272).
+	 */
+	public function test_checkout_after_webhook_for_one_time_addon_changes_nothing(): void {
+
+		[$payment, $cart, $gateway_double] = $this->buy_one_time_addon();
+
+		// Loaded before the webhook ran, as in a parallel request.
+		$stale_membership = wu_get_membership($this->membership->get_id());
+		$stale_payment    = wu_get_payment($payment->get_id());
+		$stale_payment->get_meta('stripe_membership_swap_processed');
+
+		$this->dispatch_addon_charge($payment);
+
+		$method = new \ReflectionMethod($this->gateway, 'apply_membership_swap_after_payment');
+		$method->setAccessible(true);
+		$method->invoke($this->gateway, $stale_payment, $stale_membership, $cart);
+
+		$this->assert_plan_untouched_by_addon($gateway_double);
+	}
+
+	/**
+	 * Dispatches the charge webhook for a payment.
+	 *
+	 * @param \WP_Ultimo\Models\Payment $payment The payment.
+	 * @return void
+	 */
+	private function dispatch_addon_charge($payment): void {
+
+		$this->dispatch_webhook(
+			$this->make_stripe_event(
+				'charge.succeeded',
+				[
+					'id'       => 'ch_addon_' . $payment->get_id(),
+					'object'   => 'charge',
+					'customer' => 'cus_test123',
+					'currency' => 'usd',
+					'amount'   => 1302,
+					'metadata' => ['membership_id' => $this->membership->get_id()],
+				]
+			)
+		);
+	}
+
 	public static function invoice_subscription_shapes(): array {
 		$expanded = [
 			'id'     => 'sub_test123',

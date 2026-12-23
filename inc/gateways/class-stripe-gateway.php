@@ -718,21 +718,21 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 			$payment->set_gateway_payment_id($payment_id);
 			$payment->save();
 
-			if ( ! $subscription && 'downgrade' !== $type ) {
+			/*
+			 * A one-time add-on payment leaves the membership alone: the swap
+			 * above already saved the products, the plan period and billing count
+			 * do not change, and the gateway fields still describe the
+			 * subscription that pays for the plan. Clearing them would make
+			 * Membership::save() cancel that subscription.
+			 */
+			if ( ! $subscription && 'downgrade' !== $type && ! $this->is_one_time_addon_payment($cart, $subscription)) {
 				$membership_status = $cart->has_trial() ? Membership_Status::TRIALING : Membership_Status::ACTIVE;
 
 				$membership->set_gateway($this->get_id());
 				$membership->set_gateway_customer_id($s_customer->id);
 				$membership->set_gateway_subscription_id('');
 
-				if ('addon' === $type) {
-					/*
-					 * Only the add-on was paid for, so the plan period is not
-					 * extended and the billing count does not change. The swap
-					 * above already added the products to the membership.
-					 */
-					$membership->save();
-				} elseif ('reactivation' === $type) {
+				if ('reactivation' === $type) {
 					$membership->add_to_times_billed(1);
 					$membership->reactivate(false);
 				} else {
