@@ -39,11 +39,34 @@ class Site_Limits {
 	 */
 	public function init(): void {
 
+		add_action('wu_membership_post_save', [$this, 'handle_membership_saved'], 20, 2);
 		add_action('wu_async_after_membership_update_products', [$this, 'handle_downgrade']);
 		add_action('wu_membership_check', [$this, 're_evaluate_memberships'], 30);
 		add_action('wu_async_re_evaluate_site_quotas', [$this, 're_evaluate_memberships']);
 		add_action('wu_after_save_settings', [$this, 'maybe_schedule_re_evaluation'], 10, 3);
 		add_action('wu_product_post_save', [$this, 'schedule_re_evaluation'], 20, 0);
+	}
+
+	/**
+	 * Blocks and unblocks sites as part of saving the membership.
+	 *
+	 * Covers a new plan as well as a site limit changed on the membership itself. It does not wait
+	 * for a background job, so a customer who upgrades gets the blocked sites back at once.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array                        $data       Stored membership data.
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 * @return void
+	 */
+	public function handle_membership_saved($data, $membership): void {
+
+		// Nothing is blocked in this mode; changing the mode reconciles every membership.
+		if ('none' === wu_get_setting('block_sites_on_downgrade', 'none')) {
+			return;
+		}
+
+		$this->handle_downgrade($membership->get_id());
 	}
 
 	/**

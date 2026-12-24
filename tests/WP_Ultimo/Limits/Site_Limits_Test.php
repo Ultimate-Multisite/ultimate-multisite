@@ -116,6 +116,62 @@ class Site_Limits_Test extends WP_UnitTestCase {
 		$this->assertFalse($limits->is_site_over_quota($sites[1]));
 	}
 
+	public function test_saving_a_membership_limit_or_plan_blocks_and_unblocks_at_once() {
+
+		[$membership, $sites, $user_id] = $this->create_membership_with_sites(3, 3);
+
+		update_user_option($user_id, 'primary_blog', $sites[0]->get_id(), true);
+		wu_save_setting('block_sites_on_downgrade', 'block-both');
+
+		$limits    = Site_Limits::get_instance();
+		$set_limit = static function ($limit) use ($membership) {
+			$fresh       = wu_get_membership($membership->get_id());
+			$fresh->meta = [
+				'wu_limitations' => [
+					'sites' => [
+						'enabled' => true,
+						'limit'   => $limit,
+					],
+				],
+			];
+			$fresh->save();
+		};
+
+		$set_limit(1);
+		$this->assertFalse($limits->is_site_over_quota($sites[0]));
+		$this->assertTrue($limits->is_site_over_quota($sites[1]));
+		$this->assertTrue($limits->is_site_over_quota($sites[2]));
+
+		$set_limit(3);
+		$this->assertFalse($limits->is_site_over_quota($sites[1]));
+		$this->assertFalse($limits->is_site_over_quota($sites[2]));
+
+		$small = wu_create_product([
+			'name'            => 'Small plan ' . wp_rand(),
+			'slug'            => 'small-plan-' . wp_rand(),
+			'type'            => 'plan',
+			'amount'          => 5,
+			'skip_validation' => true,
+		]);
+		$small->update_meta('wu_limitations', [
+			'sites' => [
+				'enabled' => true,
+				'limit'   => 1,
+			],
+		]);
+
+		$fresh = wu_get_membership($membership->get_id());
+		$fresh->clear_limitation_overrides();
+		$fresh->set_plan_id($small->get_id());
+		$fresh->save();
+		$this->assertTrue($limits->is_site_over_quota($sites[1]));
+
+		$fresh = wu_get_membership($membership->get_id());
+		$fresh->set_plan_id($membership->get_plan_id());
+		$fresh->save();
+		$this->assertFalse($limits->is_site_over_quota($sites[1]));
+	}
+
 	public function test_zero_limit_means_unlimited_and_blocks_nothing() {
 
 		[$membership, $sites] = $this->create_membership_with_sites(0, 2);
