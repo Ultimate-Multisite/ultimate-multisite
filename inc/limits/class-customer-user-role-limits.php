@@ -143,7 +143,7 @@ class Customer_User_Role_Limits {
 				// only add user to blog if they are not already a member, or we are downgrading their role.
 				// Without this check the user could lose additional roles added manually or with hooks.
 				if ( 'administrator' !== $role || ! is_user_member_of_blog( $customer->get_user_id(), $site->get_id() ) ) {
-					add_user_to_blog( $site->get_id(), $customer->get_user_id(), $role );
+					add_user_to_blog( $site->get_id(), $customer->get_user_id(), wu_ensure_site_role( $site->get_id(), $role ) );
 				}
 			}
 		}
