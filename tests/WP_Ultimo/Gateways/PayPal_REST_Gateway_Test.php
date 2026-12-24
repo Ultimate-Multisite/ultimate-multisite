@@ -2247,4 +2247,307 @@ class PayPal_REST_Gateway_Test extends WP_UnitTestCase {
 
 		$this->assertTrue(PayPal_REST_Gateway::is_currency_supported());
 	}
+
+	/**
+	 * Create a pending checkout payment, optionally on a membership that was billed before.
+	 *
+	 * @param string $slug         Unique slug.
+	 * @param string $status       Membership status.
+	 * @param int    $times_billed Membership billing count.
+	 * @return array{0: \WP_Ultimo\Models\Membership, 1: \WP_Ultimo\Models\Payment}
+	 */
+	private function create_pending_checkout(string $slug, string $status, int $times_billed): array {
+
+		$customer = wu_create_customer(
+			[
+				'user_id'  => self::factory()->user->create(),
+				'email'    => "{$slug}@example.com",
+				'username' => $slug,
+			]
+		);
+
+		$product = wu_create_product(
+			[
+				'name'          => "Plan {$slug}",
+				'slug'          => "plan-{$slug}",
+				'type'          => 'plan',
+				'amount'        => 24.95,
+				'recurring'     => true,
+				'duration'      => 1,
+				'duration_unit' => 'month',
+				'currency'      => 'USD',
+				'pricing_type'  => 'paid',
+			]
+		);
+
+		$membership = wu_create_membership(
+			[
+				'customer_id'             => $customer->get_id(),
+				'plan_id'                 => $product->get_id(),
+				'gateway'                 => 'paypal-rest',
+				'gateway_subscription_id' => "I-{$slug}",
+				'status'                  => $status,
+				'amount'                  => 24.95,
+				'currency'                => 'USD',
+				'recurring'               => true,
+				'duration'                => 1,
+				'duration_unit'           => 'month',
+				'auto_renew'              => true,
+				'times_billed'            => $times_billed,
+				'date_expiration'         => gmdate('Y-m-d 23:59:59', strtotime('+1 month')),
+			]
+		);
+
+		$payment = wu_create_payment(
+			[
+				'customer_id'   => $customer->get_id(),
+				'membership_id' => $membership->get_id(),
+				'gateway'       => 'paypal-rest',
+				'currency'      => 'USD',
+				'subtotal'      => 24.95,
+				'total'         => 24.95,
+				'status'        => 'pending',
+				'product_id'    => $product->get_id(),
+			]
+		);
+
+		return [$membership, $payment];
+	}
+
+	/**
+	 * Answer PayPal subscription requests with an ACTIVE subscription.
+	 *
+	 * @param string $custom_id Subscription custom_id.
+	 * @param string $sale_id   ID of its only transaction.
+	 */
+	private function mock_active_subscription(string $custom_id, string $sale_id): void {
+
+		$this->gateway->init();
+		(new \ReflectionClass($this->gateway))->getProperty('access_token')->setValue($this->gateway, 'test-access-token');
+
+		add_filter(
+			'pre_http_request',
+			fn($preempt, $args, $url) => [
+				'response' => [
+					'code'    => 200,
+					'message' => 'OK',
+				],
+				'body'     => wp_json_encode(
+					str_contains($url, '/transactions')
+						? ['transactions' => [['id' => $sale_id]]]
+						: [
+							'status'     => 'ACTIVE',
+							'custom_id'  => $custom_id,
+							'subscriber' => ['payer_id' => 'PAYER'],
+						]
+				),
+				'headers'  => [],
+				'cookies'  => [],
+			],
+			10,
+			3
+		);
+	}
+
+	/**
+	 * Polling counts and applies a paid checkout exactly once.
+	 *
+	 * @dataProvider polled_checkout_provider
+	 *
+	 * @param string $status       Membership status before polling.
+	 * @param int    $times_billed Billing count before polling.
+	 * @param bool   $extends      Whether the payment pays for a new period.
+	 */
+	public function test_polling_completes_checkout_once(string $status, int $times_billed, bool $extends): void {
+
+		$slug = "pppoll{$status}";
+
+		[$membership, $payment] = $this->create_pending_checkout($slug, $status, $times_billed);
+
+		$expiration = $membership->get_date_expiration();
+		$custom_id  = "{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}";
+
+		$this->mock_active_subscription($custom_id, "SALE-{$slug}");
+
+		$result = $this->gateway->verify_and_complete_payment($payment->get_id());
+
+		// The sale webhook for the same payment arrives late.
+		(new \ReflectionClass(PayPal_Webhook_Handler::class))->getMethod('handle_payment_completed')->invoke(
+			PayPal_Webhook_Handler::get_instance(),
+			[
+				'id'                   => "SALE-{$slug}",
+				'billing_agreement_id' => "I-{$slug}",
+				'custom'               => $custom_id,
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		remove_all_filters('pre_http_request');
+
+		$membership = wu_get_membership($membership->get_id());
+		$expected   = $extends ? gmdate('Y-m-d', strtotime($expiration . ' +1 month')) : substr($expiration, 0, 10);
+
+		$this->assertTrue($result['success']);
+		$this->assertSame('active', $membership->get_status());
+		$this->assertSame($times_billed + 1, (int) $membership->get_times_billed());
+		$this->assertSame($expected, substr($membership->get_date_expiration(), 0, 10));
+		$this->assertSame('completed', wu_get_payment($payment->get_id())->get_status());
+		$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+	}
+
+	/**
+	 * A renewal that could not be saved leaves the payment pending, so a later poll can retry it.
+	 */
+	public function test_polling_leaves_payment_pending_when_renewal_is_not_saved(): void {
+
+		global $wpdb;
+
+		[$membership, $payment] = $this->create_pending_checkout('pppollfail', 'active', 2);
+
+		$this->mock_active_subscription("{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}", 'SALE-pppollfail');
+
+		$table         = "{$wpdb->base_prefix}wu_memberships";
+		$break_updates = fn($query) => str_starts_with($query, "UPDATE `{$table}`") ? 'UPDATE wu_missing_table SET id = 0' : $query;
+
+		add_filter('query', $break_updates);
+		$suppress = $wpdb->suppress_errors(true);
+		$failed   = $this->gateway->verify_and_complete_payment($payment->get_id());
+		$wpdb->suppress_errors($suppress);
+		remove_filter('query', $break_updates);
+
+		$this->assertFalse($failed['success']);
+		$this->assertSame('pending', wu_get_payment($payment->get_id())->get_status());
+
+		$retried = $this->gateway->verify_and_complete_payment($payment->get_id());
+
+		remove_all_filters('pre_http_request');
+
+		$this->assertTrue($retried['success']);
+		$this->assertSame('completed', wu_get_payment($payment->get_id())->get_status());
+		$this->assertSame(3, (int) wu_get_membership($membership->get_id())->get_times_billed());
+	}
+
+	/**
+	 * Polling completes a renewal invoice only for a sale that was not recorded yet, and renews once.
+	 */
+	public function test_polling_renewal_invoice_needs_its_own_sale(): void {
+
+		[$membership, $checkout] = $this->create_pending_checkout('pppollinvoice', 'active', 1);
+
+		$checkout->set_gateway_payment_id('SALE-FIRST');
+		$checkout->set_status('completed');
+		$checkout->save();
+
+		$invoice = wu_create_payment(
+			[
+				'customer_id'   => $membership->get_customer_id(),
+				'membership_id' => $membership->get_id(),
+				'gateway'       => 'paypal-rest',
+				'currency'      => 'USD',
+				'subtotal'      => 24.95,
+				'total'         => 24.95,
+				'status'        => 'pending',
+				'product_id'    => $membership->get_plan_id(),
+			]
+		);
+
+		$custom_id  = "{$checkout->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}";
+		$expiration = $membership->get_date_expiration();
+
+		// PayPal still lists only the first sale.
+		$this->mock_active_subscription($custom_id, 'SALE-FIRST');
+		$unpaid = $this->gateway->verify_and_complete_payment($invoice->get_id());
+		remove_all_filters('pre_http_request');
+
+		$this->assertFalse($unpaid['success']);
+		$this->assertSame('pending', wu_get_payment($invoice->get_id())->get_status());
+		$this->assertSame($expiration, wu_get_membership($membership->get_id())->get_date_expiration());
+
+		// The renewal sale appears, then its webhook arrives.
+		$this->mock_active_subscription($custom_id, 'SALE-SECOND');
+		$paid = $this->gateway->verify_and_complete_payment($invoice->get_id());
+
+		(new \ReflectionClass(PayPal_Webhook_Handler::class))->getMethod('handle_payment_completed')->invoke(
+			PayPal_Webhook_Handler::get_instance(),
+			[
+				'id'                   => 'SALE-SECOND',
+				'billing_agreement_id' => 'I-pppollinvoice',
+				'custom'               => $custom_id,
+				'amount'               => [
+					'total'    => '24.95',
+					'currency' => 'USD',
+				],
+			]
+		);
+
+		remove_all_filters('pre_http_request');
+
+		$membership = wu_get_membership($membership->get_id());
+
+		$this->assertTrue($paid['success']);
+		$this->assertSame('completed', wu_get_payment($invoice->get_id())->get_status());
+		$this->assertSame(2, (int) $membership->get_times_billed());
+		$this->assertSame(gmdate('Y-m-d', strtotime($expiration . ' +1 month')), substr($membership->get_date_expiration(), 0, 10));
+		$this->assertCount(2, wu_get_payments(['membership_id' => $membership->get_id()]));
+	}
+
+	/**
+	 * Checkouts that polling can complete.
+	 *
+	 * @return array
+	 */
+	public function polled_checkout_provider(): array {
+
+		return [
+			'new signup' => ['pending', 0, false],
+			'renewal'    => ['active', 2, true],
+		];
+	}
+
+	/**
+	 * A confirmation that cannot get the checkout lock offers a link that repeats it.
+	 */
+	public function test_locked_confirmation_offers_retry_link(): void {
+
+		[$membership, $payment] = $this->create_pending_checkout('ppretry', 'pending', 0);
+
+		$this->mock_active_subscription("{$payment->get_id()}|{$membership->get_id()}|{$membership->get_customer_id()}", 'SALE-RETRY');
+
+		$lock = PayPal_REST_Gateway::acquire_checkout_payment_lock($payment->get_id());
+		PayPal_REST_Gateway::release_checkout_payment_lock($lock);
+
+		$connection = new \wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+		$connection->get_var($connection->prepare('SELECT GET_LOCK(%s, 0)', $lock));
+
+		$die_args    = [];
+		$die_handler = function () use (&$die_args) {
+			return function ($message, $title, $args) use (&$die_args) {
+				$die_args = $args;
+				throw new \WPDieException(esc_html($message));
+			};
+		};
+
+		add_filter('wu_paypal_checkout_lock_timeout', '__return_zero');
+		add_filter('wp_die_handler', $die_handler, 99);
+		$_SERVER['REQUEST_URI'] = '/register/?wu-confirm=paypal-rest&subscription_id=I-ppretry';
+
+		try {
+			(new \ReflectionClass($this->gateway))->getMethod('confirm_subscription')->invoke($this->gateway, 'I-ppretry');
+			$this->fail('A locked confirmation must stop.');
+		} catch (\WPDieException $exception) {
+			$this->assertStringContainsString('Another request is processing', $exception->getMessage());
+		} finally {
+			$connection->close();
+			remove_filter('wu_paypal_checkout_lock_timeout', '__return_zero');
+			remove_filter('wp_die_handler', $die_handler, 99);
+			remove_all_filters('pre_http_request');
+			$_SERVER['REQUEST_URI'] = '/';
+		}
+
+		$this->assertStringContainsString('wu-confirm=paypal-rest', $die_args['link_url']);
+		$this->assertStringContainsString('subscription_id=I-ppretry', $die_args['link_url']);
+	}
 }
