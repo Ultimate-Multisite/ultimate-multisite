@@ -799,6 +799,32 @@ class Checkout_Form_Edit_Admin_Page extends Edit_Admin_Page {
 	}
 
 	/**
+	 * Reads a field attribute from the request, keeping its line breaks.
+	 *
+	 * The wu_request() helper cleans strings as single-line text, which joined values that
+	 * are entered one per line, such as the available domains.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $key           Attribute name.
+	 * @param mixed  $default_value Value used when the attribute was not sent.
+	 * @return mixed
+	 */
+	protected function get_field_attribute_from_request($key, $default_value = '') {
+
+		$value = wu_request($key, $default_value);
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The form handler checks the nonce; sanitized below.
+		$raw = isset($_REQUEST[ $key ]) ? wp_unslash($_REQUEST[ $key ]) : null;
+
+		if (is_string($value) && is_string($raw) && preg_match('/\R/', trim($raw))) {
+			return sanitize_textarea_field($raw);
+		}
+
+		return $value;
+	}
+
+	/**
 	 * Handles the submission of a new form field modal submission.
 	 *
 	 * @since 2.0.0
@@ -835,7 +861,7 @@ class Checkout_Form_Edit_Admin_Page extends Edit_Admin_Page {
 		$data = array_merge(
 			$data,
 			$field_types[ $type ]['force_attributes'],
-			array_map(fn($item) => wu_request($item, wu_get_isset($data, $item, '')), $all_attributes_list)
+			array_map(fn($item) => $this->get_field_attribute_from_request($item, wu_get_isset($data, $item, '')), $all_attributes_list)
 		);
 
 		/**

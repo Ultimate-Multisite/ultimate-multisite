@@ -41,6 +41,9 @@ class Site_Limits {
 
 		add_action('wu_async_after_membership_update_products', [$this, 'handle_downgrade']);
 		add_action('wu_membership_check', [$this, 're_evaluate_memberships'], 30);
+		add_action('wu_async_re_evaluate_site_quotas', [$this, 're_evaluate_memberships']);
+		add_action('wu_after_save_settings', [$this, 'maybe_schedule_re_evaluation'], 10, 3);
+		add_action('wu_product_post_save', [$this, 'schedule_re_evaluation'], 20, 0);
 	}
 
 	/**
@@ -129,6 +132,38 @@ class Site_Limits {
 			 * @param \WP_Ultimo\Models\Membership $membership The membership.
 			 */
 			do_action('wu_site_over_quota_changed', $site, $over_quota, $membership);
+		}
+	}
+
+	/**
+	 * Applies a changed blocking mode without waiting for the hourly check.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $settings         Saved settings.
+	 * @param array $settings_to_save Settings sent by the form.
+	 * @param array $saved_settings   Previous settings.
+	 * @return void
+	 */
+	public function maybe_schedule_re_evaluation($settings, $settings_to_save, $saved_settings): void {
+
+		$key = 'block_sites_on_downgrade';
+
+		if (($settings[ $key ] ?? 'none') !== ($saved_settings[ $key ] ?? 'none')) {
+			$this->schedule_re_evaluation();
+		}
+	}
+
+	/**
+	 * Queues a reconciliation of every membership.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function schedule_re_evaluation(): void {
+
+		if ( ! wu_next_scheduled_action('wu_async_re_evaluate_site_quotas')) {
+			wu_enqueue_async_action('wu_async_re_evaluate_site_quotas', [], 'membership');
 		}
 	}
 
