@@ -425,7 +425,8 @@ class SSO_Test extends \WP_UnitTestCase {
 
 		unset($_REQUEST['return_url'], $_REQUEST['redirect_to']);
 
-		$main_host = wp_parse_url(network_home_url('/'), PHP_URL_HOST);
+		// The main site's primary domain, which another test may have mapped.
+		$main_host = wp_parse_url(wu_get_site(get_main_site_id())->get_active_site_url(), PHP_URL_HOST);
 
 		$this->assertSame('/account/', $sso->handle_woocommerce_login_redirect('/account/', get_user_by('id', $user_id)));
 
