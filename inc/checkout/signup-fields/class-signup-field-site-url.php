@@ -446,6 +446,6 @@ class Signup_Field_Site_Url extends Base_Signup_Field {
 	 */
 	private function parse_domains($raw): array {
 
-		return array_values(array_filter(array_map('trim', explode(PHP_EOL, (string) $raw))));
+		return wu_parse_domain_list($raw);
 	}
 }

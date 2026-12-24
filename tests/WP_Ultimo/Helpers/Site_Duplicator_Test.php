@@ -250,6 +250,36 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test clones do not inherit the template's Formidable secrets.
+	 */
+	public function test_duplication_does_not_copy_formidable_secrets() {
+		update_blog_option($this->template_site_id, 'frm_antispam_secret_key', 'template-antispam-key');
+		update_blog_option($this->template_site_id, 'frm_form_state_key', 'template-state-key');
+		update_blog_option($this->template_site_id, 'frm_options', 'template-settings');
+
+		$result = Site_Duplicator::duplicate_site(
+			$this->template_site_id,
+			'New Site',
+			[
+				'domain' => 'formidable.example.com',
+				'path'   => '/',
+				'title'  => 'New Site',
+			]
+		);
+
+		$this->assertIsInt($result);
+
+		// Deleted, not emptied; other Formidable options and the template are untouched.
+		$this->assertFalse(get_blog_option($result, 'frm_antispam_secret_key', false));
+		$this->assertFalse(get_blog_option($result, 'frm_form_state_key', false));
+		$this->assertSame('template-settings', get_blog_option($result, 'frm_options'));
+		$this->assertSame('template-antispam-key', get_blog_option($this->template_site_id, 'frm_antispam_secret_key'));
+		$this->assertSame('template-state-key', get_blog_option($this->template_site_id, 'frm_form_state_key'));
+
+		wpmu_delete_blog($result, true);
+	}
+
+	/**
 	 * Test the excluded options filter can add options and keep the defaults out of the list.
 	 */
 	public function test_duplication_excluded_options_are_filterable() {

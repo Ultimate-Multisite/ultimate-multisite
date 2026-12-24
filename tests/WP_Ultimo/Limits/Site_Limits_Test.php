@@ -49,6 +49,21 @@ class Site_Limits_Test extends WP_UnitTestCase {
 		$this->assertNotFalse(has_action('wu_membership_check', [$limits, 're_evaluate_memberships']));
 	}
 
+	public function test_changed_blocking_mode_queues_a_reconciliation() {
+
+		wu_unschedule_action('wu_async_re_evaluate_site_quotas', [], 'membership');
+
+		$limits = Site_Limits::get_instance();
+
+		$limits->maybe_schedule_re_evaluation(['block_sites_on_downgrade' => 'none'], [], []);
+		$this->assertFalse(wu_next_scheduled_action('wu_async_re_evaluate_site_quotas'));
+
+		$limits->maybe_schedule_re_evaluation(['block_sites_on_downgrade' => 'block-both'], [], ['block_sites_on_downgrade' => 'none']);
+		$this->assertNotFalse(wu_next_scheduled_action('wu_async_re_evaluate_site_quotas'));
+
+		wu_unschedule_action('wu_async_re_evaluate_site_quotas', [], 'membership');
+	}
+
 	public function test_primary_site_is_kept_before_older_sites_when_multiple_sites_are_disabled() {
 
 		[$membership, $sites, $user_id] = $this->create_membership_with_sites(2, 3);

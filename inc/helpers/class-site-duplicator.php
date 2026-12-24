@@ -229,7 +229,7 @@ class Site_Duplicator {
 	 * A failure is logged and never fails the duplication: the clone stays
 	 * usable and the copier can be run again for the same site.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_site_id Template blog ID.
 	 * @param int $site_id      Destination blog ID.
 	 * @return void
@@ -681,7 +681,7 @@ class Site_Duplicator {
 	 * and written directly when it still differs.
 	 *
 	 * @since 2.21.0
-	 * @since n.e.x.t Verifies the stored row and writes it directly when a filtered read skipped the update.
+	 * @since 2.22.0 Verifies the stored row and writes it directly when a filtered read skipped the update.
 	 *
 	 * @param int    $to_site_id Destination blog ID.
 	 * @param string $title      Requested destination title.
@@ -867,6 +867,11 @@ class Site_Duplicator {
 			\MUCD_Data::copy_data($args->from_site_id, $args->to_site_id);
 			update_site_meta($args->to_site_id, 'wu_template_id', (int) $args->from_site_id);
 			if (\MUCD_Data::get_copy_error()) {
+				// The options table may have been copied before or after the failing table, so the
+				// failed clone must not keep the template's secrets either. A removal failure is
+				// logged there; the copy error stays the reported cause.
+				self::remove_excluded_options((int) $args->to_site_id, (int) $args->from_site_id);
+
 				return self::fail_database_copy((int) $args->to_site_id, (int) $args->from_site_id);
 			}
 
@@ -999,7 +1004,7 @@ class Site_Duplicator {
 			* template's raw values, which would bring back the template's media
 			* URLs after the rewrite.
 			*
-			* @since n.e.x.t
+			* @since 2.22.0
 			*/
 			$profile_stage = microtime(true);
 			self::copy_offloaded_media($template_site_id, (int) $args->to_site_id);

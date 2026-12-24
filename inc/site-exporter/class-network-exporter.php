@@ -775,7 +775,7 @@ class Network_Exporter {
 	 * Uses unlink() on purpose: these files hold site data, and the
 	 * wp_delete_file filter would let another plugin leave them on disk.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string $file File to delete.
 	 * @return void
 	 */

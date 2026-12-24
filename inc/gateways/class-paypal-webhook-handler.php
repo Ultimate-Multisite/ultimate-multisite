@@ -32,7 +32,7 @@ class PayPal_Webhook_Handler {
 	 * Membership meta set when the ACTIVATED webhook activates a membership
 	 * before its first payment was confirmed.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var string
 	 */
 	const INITIAL_ACTIVATION_META = 'wu_paypal_initial_activation';
@@ -563,7 +563,7 @@ class PayPal_Webhook_Handler {
 	 * Callers serialize this with the checkout payment lock when the sale
 	 * references a checkout payment.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Membership $membership The membership the sale belongs to.
 	 * @param string                       $sale_id    The PayPal sale ID.
@@ -617,6 +617,10 @@ class PayPal_Webhook_Handler {
 					$result = true;
 				} elseif (PayPal_REST_Gateway::begin_checkout_transition($checkout_payment, $membership, $this->is_initial_membership_payment($membership))) {
 					$result = $this->transition_membership_for_checkout_payment($membership);
+
+					if (true === $result && ! PayPal_REST_Gateway::is_checkout_transition_stored($checkout_payment->get_id(), $membership->get_id())) {
+						$result = new \WP_Error('wu_paypal_checkout_transition', 'The membership transition was not saved');
+					}
 				} else {
 					$result = new \WP_Error('wu_paypal_checkout_transition', 'Could not store the membership transition snapshot');
 				}
@@ -706,7 +710,7 @@ class PayPal_Webhook_Handler {
 	/**
 	 * Get the checkout payment referenced by a sale's custom_id if no sale is linked yet.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param string                       $custom_id  The custom_id ("payment_id|membership_id|customer_id").
 	 * @param \WP_Ultimo\Models\Membership $membership The membership the sale belongs to.
@@ -796,7 +800,7 @@ class PayPal_Webhook_Handler {
 	 *
 	 * Mirrors PayPal_REST_Gateway::is_initial_membership_payment().
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Membership $membership The membership.
 	 * @return bool
@@ -817,7 +821,7 @@ class PayPal_Webhook_Handler {
 	 * The marker is written before the status save so a concurrent return-URL
 	 * confirmation that already sees ACTIVE still treats it as initial.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Membership $membership The membership.
 	 * @return bool|\WP_Error True on success.
@@ -837,7 +841,7 @@ class PayPal_Webhook_Handler {
 	 *
 	 * Mirrors PayPal_REST_Gateway::transition_membership_after_subscription_payment().
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Membership $membership The membership.
 	 * @return bool|\WP_Error True on success.

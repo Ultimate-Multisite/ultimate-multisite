@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Limits
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 namespace WP_Ultimo\Limits;
@@ -17,7 +17,7 @@ defined('ABSPATH') || exit;
 /**
  * Keeps membership sites in sync with their current plan quota.
  *
- * @since n.e.x.t
+ * @since 2.22.0
  */
 class Site_Limits {
 
@@ -26,7 +26,7 @@ class Site_Limits {
 	/**
 	 * Site meta key flagging a site that is above its membership site quota.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var string
 	 */
 	const OVER_QUOTA_META = 'wu_over_site_quota';
@@ -34,13 +34,16 @@ class Site_Limits {
 	/**
 	 * Registers site-limit reconciliation hooks.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return void
 	 */
 	public function init(): void {
 
 		add_action('wu_async_after_membership_update_products', [$this, 'handle_downgrade']);
 		add_action('wu_membership_check', [$this, 're_evaluate_memberships'], 30);
+		add_action('wu_async_re_evaluate_site_quotas', [$this, 're_evaluate_memberships']);
+		add_action('wu_after_save_settings', [$this, 'maybe_schedule_re_evaluation'], 10, 3);
+		add_action('wu_product_post_save', [$this, 'schedule_re_evaluation'], 20, 0);
 	}
 
 	/**
@@ -50,7 +53,7 @@ class Site_Limits {
 	 * A saved blocking mode remains effective even when creating multiple sites
 	 * has subsequently been disabled at the network level.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param int $membership_id Membership to reconcile.
 	 * @return void
@@ -122,7 +125,7 @@ class Site_Limits {
 			/**
 			 * Fires after a site is flagged, or unflagged, as above its site quota.
 			 *
-			 * @since n.e.x.t
+			 * @since 2.22.0
 			 *
 			 * @param \WP_Ultimo\Models\Site       $site       The site.
 			 * @param bool                          $over_quota Whether the site is now above the quota.
@@ -133,9 +136,41 @@ class Site_Limits {
 	}
 
 	/**
+	 * Applies a changed blocking mode without waiting for the hourly check.
+	 *
+	 * @since 2.22.1
+	 *
+	 * @param array $settings         Saved settings.
+	 * @param array $settings_to_save Settings sent by the form.
+	 * @param array $saved_settings   Previous settings.
+	 * @return void
+	 */
+	public function maybe_schedule_re_evaluation($settings, $settings_to_save, $saved_settings): void {
+
+		$key = 'block_sites_on_downgrade';
+
+		if (($settings[ $key ] ?? 'none') !== ($saved_settings[ $key ] ?? 'none')) {
+			$this->schedule_re_evaluation();
+		}
+	}
+
+	/**
+	 * Queues a reconciliation of every membership.
+	 *
+	 * @since 2.22.1
+	 * @return void
+	 */
+	public function schedule_re_evaluation(): void {
+
+		if ( ! wu_next_scheduled_action('wu_async_re_evaluate_site_quotas')) {
+			wu_enqueue_async_action('wu_async_re_evaluate_site_quotas', [], 'membership');
+		}
+	}
+
+	/**
 	 * Reconciles every membership during the recurring membership check.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return void
 	 */
 	public function re_evaluate_memberships(): void {
@@ -148,7 +183,7 @@ class Site_Limits {
 	/**
 	 * Checks whether a site is currently above its membership quota.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Site $site Site to inspect.
 	 * @return bool

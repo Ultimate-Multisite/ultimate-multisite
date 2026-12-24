@@ -106,7 +106,7 @@ class Unique_Site extends Rule {
 	 * (Checkout::get_validated_site_domain()); this rule only scopes the
 	 * availability check to it.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return string|false The domain, or false to check the network domain.
 	 */
 	protected function get_selected_domain() {
@@ -139,7 +139,7 @@ class Unique_Site extends Rule {
 	 * missing when a filter (see Site_Manager::allow_hyphens_in_site_name()) has
 	 * unset an earlier message without reindexing.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Error $errors The errors.
 	 * @return string
@@ -154,7 +154,7 @@ class Unique_Site extends Rule {
 	/**
 	 * Removes the network-domain availability errors from a core validation result.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Error $errors Errors returned by wpmu_validate_blog_signup().
 	 * @return \WP_Error
@@ -183,7 +183,7 @@ class Unique_Site extends Rule {
 	/**
 	 * Checks if a recent, still-pending signup holds the domain and path.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param string $domain Domain.
 	 * @param string $path   Path.

@@ -1799,7 +1799,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	/**
 	 * Applies the swap of a paid cart and records it on the payment.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Payment    $payment    The payment.
 	 * @param \WP_Ultimo\Models\Membership $membership The membership.
@@ -1847,7 +1847,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * The checkout request and the charge webhook can both complete one payment.
 	 * Whichever comes first renews the membership; the other must not.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param Payment $payment The payment.
 	 * @return bool True when the caller must renew the membership.
@@ -1877,7 +1877,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * Such a payment is not a billing cycle of the plan: it must not extend the
 	 * plan, count as a renewal, or touch the subscription that pays for it.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param Cart|mixed $cart         The cart stored with the payment.
 	 * @param mixed      $subscription Subscription created for, or found with, this payment.
@@ -1897,7 +1897,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * subscription: it would bill the add-on twice, and storing its ID on the
 	 * membership makes Membership::save() cancel the plan's subscription.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param Cart|mixed $cart       The cart stored with the payment.
 	 * @param Membership $membership The membership, before or after the swap.

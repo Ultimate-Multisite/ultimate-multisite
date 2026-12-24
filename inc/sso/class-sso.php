@@ -314,6 +314,7 @@ class SSO {
 
 		// Handle redirect after login to send user back to subsite.
 		add_filter('login_redirect', [$this, 'handle_login_redirect'], 20, 3);
+		add_filter('woocommerce_login_redirect', [$this, 'handle_woocommerce_login_redirect'], 20, 2);
 
 		// Modify login form's hidden redirect_to field to point to subsite.
 		add_filter('login_form_defaults', [$this, 'modify_login_form_defaults']);
@@ -1218,7 +1219,70 @@ class SSO {
 		}
 
 		// Default: send to the subsite dashboard or main site admin.
-		return $redirect_to;
+		return $this->sign_in_on_main_site_first((string) $redirect_to, $user);
+	}
+
+	/**
+	 * Signs a customer in on the main site too after a WooCommerce login on their store.
+	 *
+	 * @since 2.22.1
+	 *
+	 * @param string   $redirect_to The redirect URL.
+	 * @param \WP_User $user        The user who logged in.
+	 * @return string The redirect URL.
+	 */
+	public function handle_woocommerce_login_redirect($redirect_to, $user) {
+
+		return $user instanceof \WP_User ? $this->sign_in_on_main_site_first((string) $redirect_to, $user) : $redirect_to;
+	}
+
+	/**
+	 * Routes a login made on a customer site through the main site.
+	 *
+	 * Browsers do not share a session between domains, so a customer who logged
+	 * in on their own site was asked to log in again on the main site, where
+	 * their account pages are. The main site redeems a short-lived, single-use
+	 * token and sends the customer back. Shoppers and other users who are not
+	 * network customers, and network administrators, are never routed.
+	 *
+	 * @since 2.22.1
+	 *
+	 * @param string   $redirect_to Where the login ends.
+	 * @param \WP_User $user        The user who logged in.
+	 * @return string
+	 */
+	private function sign_in_on_main_site_first(string $redirect_to, \WP_User $user): string {
+
+		if (is_main_site() || wp_doing_ajax() || $this->is_privileged_sso_user((int) $user->ID) || ! wu_get_customer_by_user_id($user->ID)) {
+			return $redirect_to;
+		}
+
+		$return_url = wp_validate_redirect(wp_sanitize_redirect($redirect_to), admin_url());
+
+		if (str_starts_with($return_url, '/')) {
+			$return_url = set_url_scheme('http://' . wp_parse_url(home_url(), PHP_URL_HOST) . $return_url);
+		}
+
+		// The main site's primary domain when it has one, else the network address.
+		$main_site = wu_get_site(get_main_site_id());
+		$main_url  = trailingslashit($main_site ? $main_site->get_active_site_url() : network_home_url('/'));
+
+		/**
+		 * Filters whether a login on a customer site also signs the customer in on the main site.
+		 *
+		 * @since 2.22.1
+		 *
+		 * @param bool     $enabled     Whether to sign in on the main site.
+		 * @param \WP_User $user        The user who logged in.
+		 * @param string   $redirect_to Where the login ends.
+		 */
+		if ( ! apply_filters('wu_sso_sign_in_on_main_site', true, $user, $redirect_to)) {
+			return $redirect_to;
+		}
+
+		$url = $this->add_cookie_less_sso_token($main_url, (int) $user->ID);
+
+		return $url === $main_url ? $redirect_to : add_query_arg('redirect_to', rawurlencode($return_url), $url);
 	}
 
 	/**
@@ -1422,7 +1486,7 @@ class SSO {
 	 * Users are signed in to that site without being members of it, by design,
 	 * so the membership rule for customer sites does not apply to it.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param int $site_id Site ID.
 	 * @return bool
