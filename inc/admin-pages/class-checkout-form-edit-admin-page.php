@@ -804,7 +804,7 @@ class Checkout_Form_Edit_Admin_Page extends Edit_Admin_Page {
 	 * The wu_request() helper cleans strings as single-line text, which joined values that
 	 * are entered one per line, such as the available domains.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 *
 	 * @param string $key           Attribute name.
 	 * @param mixed  $default_value Value used when the attribute was not sent.

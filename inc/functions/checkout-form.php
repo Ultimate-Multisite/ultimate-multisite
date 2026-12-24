@@ -147,7 +147,7 @@ function wu_create_checkout_form($checkout_form_data) {
  * Domains are entered one per line. Forms saved by earlier versions can hold
  * them on one line, separated by spaces.
  *
- * @since n.e.x.t
+ * @since 2.22.1
  *
  * @param mixed $domains The saved list.
  * @return string[]

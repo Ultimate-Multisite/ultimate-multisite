@@ -293,7 +293,7 @@ defined('ABSPATH') || exit;
 					 *
 					 * Use it for products whose price is set at purchase, such as domains.
 					 *
-					 * @since n.e.x.t
+					 * @since 2.22.1
 					 *
 					 * @param string                       $price_description The price text.
 					 * @param array                        $addon             The product and its quantity.

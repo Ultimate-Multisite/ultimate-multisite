@@ -1225,7 +1225,7 @@ class SSO {
 	/**
 	 * Signs a customer in on the main site too after a WooCommerce login on their store.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 *
 	 * @param string   $redirect_to The redirect URL.
 	 * @param \WP_User $user        The user who logged in.
@@ -1245,7 +1245,7 @@ class SSO {
 	 * token and sends the customer back. Shoppers and other users who are not
 	 * network customers, and network administrators, are never routed.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 *
 	 * @param string   $redirect_to Where the login ends.
 	 * @param \WP_User $user        The user who logged in.
@@ -1270,7 +1270,7 @@ class SSO {
 		/**
 		 * Filters whether a login on a customer site also signs the customer in on the main site.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.1
 		 *
 		 * @param bool     $enabled     Whether to sign in on the main site.
 		 * @param \WP_User $user        The user who logged in.

@@ -6,7 +6,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Compat/Formidable_Compat
- * @since n.e.x.t
+ * @since 2.22.1
  */
 
 namespace WP_Ultimo\Compat;
@@ -17,7 +17,7 @@ defined('ABSPATH') || exit;
 /**
  * Keeps Formidable's per-site secrets out of cloned sites.
  *
- * @since n.e.x.t
+ * @since 2.22.1
  */
 class Formidable_Compat {
 
@@ -30,7 +30,7 @@ class Formidable_Compat {
 	 * deleted from the clone, not emptied. Deleting them from the template does not
 	 * help: it recreates them the next time it displays a form.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 * @var string[]
 	 */
 	const SECRET_OPTIONS = [
@@ -44,7 +44,7 @@ class Formidable_Compat {
 	 * Not conditional on Formidable being active here: it may be active only on
 	 * the template, and deleting an absent option does nothing.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 * @return void
 	 */
 	public function init(): void {
@@ -55,7 +55,7 @@ class Formidable_Compat {
 	/**
 	 * Adds Formidable's secrets to the options deleted from a new clone.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 *
 	 * @param string[] $options Option names to delete from the clone.
 	 * @return string[]

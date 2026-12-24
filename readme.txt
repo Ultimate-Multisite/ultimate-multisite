@@ -5,7 +5,7 @@ Tags: multisite, domain mapping, wordpress multisite, multisite saas, waas
 Requires at least: 5.3
 Requires PHP: 8.2
 Tested up to: 7.2
-Stable tag: 2.22.0
+Stable tag: 2.22.1
 License: GPLv2
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -252,9 +252,15 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 == Changelog ==
 
-= n.e.x.t =
-Version [n.e.x.t] - Released on 2026-XX-XX
-- Fix: Formidable Forms: New sites no longer share the template's anti-spam and form state secret keys. Formidable creates new keys on each site.
+= 2.22.1 =
+Version [2.22.1] - Released on 2026-12-24
+- New: Developers can change the add-on price text shown on a customer's membership with the wu_membership_addon_price_description filter.
+- Improved: Customers who log in on their own site are also signed in on the main site, so they are not asked to log in again on their account pages. Shoppers and network admins are not affected. The wu_sso_sign_in_on_main_site filter can turn this off.
+- Improved: Blocked sites show visitors a designed page with the site name instead of a bare message.
+- Fix: Formidable Forms: New sites no longer share the template's anti-spam and form state secret keys. Formidable creates new keys on each site. Sites created before this update keep the shared keys until they are deleted.
+- Fix: A site whose template copy fails no longer keeps the template's Formidable keys or WooCommerce "Coming soon" share key.
+- Fix: Checkout form domain lists entered one per line are no longer merged into one option when saved. Lists that were already merged are split again, and the first domain in the list is preselected.
+- Fix: Block Sites on Downgrade is applied right after a plan change instead of waiting for the hourly check. Changing the blocking setting or a product also applies it right away.
 
 = 2.22.0 =
 Version [2.22.0] - Released on 2026-12-23
