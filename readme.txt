@@ -252,6 +252,10 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 == Changelog ==
 
+= n.e.x.t =
+Version [n.e.x.t] - Released on 2026-XX-XX
+- Fix: Formidable Forms: New sites no longer share the template's anti-spam and form state secret keys. Formidable creates new keys on each site.
+
 = 2.22.0 =
 Version [2.22.0] - Released on 2026-12-23
 - New: Choose where site owners go when their dashboard is paused (the Account page or a page on the main site) and customize the message with placeholders.
