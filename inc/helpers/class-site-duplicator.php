@@ -867,6 +867,11 @@ class Site_Duplicator {
 			\MUCD_Data::copy_data($args->from_site_id, $args->to_site_id);
 			update_site_meta($args->to_site_id, 'wu_template_id', (int) $args->from_site_id);
 			if (\MUCD_Data::get_copy_error()) {
+				// The options table may have been copied before or after the failing table, so the
+				// failed clone must not keep the template's secrets either. A removal failure is
+				// logged there; the copy error stays the reported cause.
+				self::remove_excluded_options((int) $args->to_site_id, (int) $args->from_site_id);
+
 				return self::fail_database_copy((int) $args->to_site_id, (int) $args->from_site_id);
 			}
 

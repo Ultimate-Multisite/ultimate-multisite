@@ -721,6 +721,11 @@ final class WP_Ultimo {
 		\WP_Ultimo\Compat\WooCommerce_Subscriptions_Compat::get_instance();
 
 		/*
+		 * Formidable Forms compatibility — keeps per-site secrets out of clones.
+		 */
+		\WP_Ultimo\Compat\Formidable_Compat::get_instance();
+
+		/*
 		 * Loads Basic White-labeling
 		 */
 		\WP_Ultimo\Whitelabel::get_instance();
