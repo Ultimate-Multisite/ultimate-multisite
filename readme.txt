@@ -255,7 +255,7 @@ No personal data, domains, IP addresses, or payment information are collected.
 = 2.22.1 =
 Version [2.22.1] - Released on 2026-12-24
 - New: Developers can change the add-on price text shown on a customer's membership with the wu_membership_addon_price_description filter.
-- Improved: Customers who log in on their own site are also signed in on the main site, so they are not asked to log in again on their account pages. Shoppers and network admins are not affected. The wu_sso_sign_in_on_main_site filter can turn this off.
+- Improved: When Single Sign-On is enabled, customers who log in on their own site are also signed in on the main site, so they are not asked to log in again on their account pages. Shoppers and network admins are not affected. The wu_sso_sign_in_on_main_site filter can turn this off.
 - Improved: Blocked sites show visitors a designed page with the site name instead of a bare message.
 - Fix: Formidable Forms: New sites no longer share the template's anti-spam and form state secret keys. Formidable creates new keys on each site. Sites created before this update keep the shared keys until they are deleted.
 - Fix: A site whose template copy fails no longer keeps the template's Formidable keys or WooCommerce "Coming soon" share key.
