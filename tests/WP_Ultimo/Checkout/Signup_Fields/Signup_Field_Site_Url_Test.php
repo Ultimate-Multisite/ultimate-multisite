@@ -239,4 +239,16 @@ class Signup_Field_Site_Url_Test extends WP_UnitTestCase {
 		$this->assertArrayHasKey('suffix', $fields['site_url']);
 		$this->assertSame('ltr', $fields['site_url']['input_group_html_attr']['dir']);
 	}
+
+	/**
+	 * Domains saved one per line, or merged on one line by earlier versions, are separate options.
+	 */
+	public function test_domain_list_is_split_on_lines_and_spaces(): void {
+
+		$expected = ['one.example.com', 'two.example.com'];
+
+		$this->assertSame($expected, wu_parse_domain_list("one.example.com\r\ntwo.example.com\r\n"));
+		$this->assertSame($expected, wu_parse_domain_list('one.example.com two.example.com'));
+		$this->assertSame([], wu_parse_domain_list(''));
+	}
 }

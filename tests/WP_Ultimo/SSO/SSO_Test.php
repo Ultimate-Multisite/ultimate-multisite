@@ -412,6 +412,39 @@ class SSO_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test a customer login on a customer site passes through the main site; other logins do not.
+	 */
+	public function test_customer_login_on_subsite_also_signs_in_on_main_site(): void {
+		$sso     = SSO::get_instance();
+		$user_id = self::factory()->user->create();
+		$other   = self::factory()->user->create();
+		$blog_id = self::factory()->blog->create(['domain' => 'store-sso.example.com', 'path' => '/']);
+
+		$customer = wu_create_customer(['user_id' => $user_id, 'skip_validation' => true]);
+		$this->assertNotWPError($customer);
+
+		unset($_REQUEST['return_url'], $_REQUEST['redirect_to']);
+
+		$main_host = wp_parse_url(network_home_url('/'), PHP_URL_HOST);
+
+		$this->assertSame('/account/', $sso->handle_woocommerce_login_redirect('/account/', get_user_by('id', $user_id)));
+
+		switch_to_blog($blog_id);
+
+		$target = home_url('/my-account/');
+		$url    = $sso->handle_woocommerce_login_redirect($target, get_user_by('id', $user_id));
+
+		$this->assertSame($main_host, wp_parse_url($url, PHP_URL_HOST));
+		parse_str((string) wp_parse_url($url, PHP_URL_QUERY), $query);
+		$this->assertNotEmpty($query['wu_sso_token']);
+		$this->assertSame($target, $query['redirect_to']);
+
+		$this->assertSame($target, $sso->handle_woocommerce_login_redirect($target, get_user_by('id', $other)));
+
+		restore_current_blog();
+	}
+
+	/**
 	 * Test broker /sso handoff URLs are not used as the post-token redirect target.
 	 */
 	public function test_get_sso_redirect_to_unwraps_broker_sso_handoff_redirect_to(): void {

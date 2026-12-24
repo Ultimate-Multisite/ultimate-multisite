@@ -287,7 +287,20 @@ defined('ABSPATH') || exit;
 				<span class="wu-text-sm wu-text-gray-600 wu-block">
 
 					<!-- <span class="wu-text-gray-500 wu-line-through">$29 per month</span>  -->
-					<?php echo esc_html($addon['product']->get_price_description()); ?>
+					<?php
+					/**
+					 * Filters the price text of an add-on on the customer's membership.
+					 *
+					 * Use it for products whose price is set at purchase, such as domains.
+					 *
+					 * @since n.e.x.t
+					 *
+					 * @param string                       $price_description The price text.
+					 * @param array                        $addon             The product and its quantity.
+					 * @param \WP_Ultimo\Models\Membership $membership        The membership.
+					 */
+					echo esc_html(apply_filters('wu_membership_addon_price_description', $addon['product']->get_price_description(), $addon, $membership));
+					?>
 
 				</span>
 

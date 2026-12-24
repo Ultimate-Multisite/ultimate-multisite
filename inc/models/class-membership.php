@@ -3262,15 +3262,7 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 			}
 		}
 
-		if ($this->has_product_changes()) {
-			wu_enqueue_async_action(
-				'wu_async_after_membership_update_products',
-				[
-					'membership_id' => $this->get_id(),
-				],
-				'membership'
-			);
-		}
+		$has_product_changes = $this->has_product_changes();
 
 		// If membership is cancelled, we need to cancel the subscription on the gateway.
 		if ($this->get_status() === Membership_Status::CANCELLED) {
@@ -3335,6 +3327,20 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 			\WP_Ultimo\Objects\Limitations::flush_limitations_cache('membership', $this->get_id());
 
 			$this->limitations = [];
+		}
+
+		/*
+		 * Queue this only once the new products are stored. A queue worker can
+		 * run the action immediately, and would read the previous products.
+		 */
+		if ($has_product_changes && ! is_wp_error($saved)) {
+			wu_enqueue_async_action(
+				'wu_async_after_membership_update_products',
+				[
+					'membership_id' => $this->get_id(),
+				],
+				'membership'
+			);
 		}
 
 		return $saved;

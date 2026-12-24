@@ -1305,8 +1305,7 @@ class Site_Manager extends Base_Manager {
 			}
 
 			wp_die(
-				// translators: %s: link to the login page
-				sprintf(wp_kses_post(__('This site is not available at the moment.<br><small>If you are the site admin, click <a href="%s">here</a> to login.</small>', 'ultimate-multisite')), esc_attr(wp_login_url())),
+				wu_get_template_contents('site-lock/frontend-locked', ['site_title' => $site->get_title()]), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The view escapes its output.
 				esc_html__('Site not available', 'ultimate-multisite'),
 				['response' => 403]
 			);

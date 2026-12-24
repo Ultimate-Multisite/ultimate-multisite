@@ -2430,7 +2430,7 @@ class Checkout {
 
 		$d = wu_get_site_domain_and_path('replace');
 
-		$site_domain = str_replace('replace.', '', (string) $d->domain);
+		$site_domain = $this->get_default_site_domain(str_replace('replace.', '', (string) $d->domain));
 
 		$duration      = $this->request_or_session('duration');
 		$duration_unit = $this->request_or_session('duration_unit');
@@ -3806,6 +3806,33 @@ class Checkout {
 	}
 
 	/**
+	 * Returns the domain preselected in the checkout form's domain selector.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $network_domain Domain used when the form offers no choice.
+	 * @return string
+	 */
+	protected function get_default_site_domain(string $network_domain): string {
+
+		$fields = $this->checkout_form ? $this->checkout_form->get_all_fields_by_type('site_url') : [];
+
+		foreach ((array) $fields as $field) {
+			if (empty($field['enable_domain_selection']) || ! empty($field['auto_generate_site_url'])) {
+				continue;
+			}
+
+			$domains = wu_parse_domain_list($field['available_domains_multi'] ?? '');
+
+			if ($domains) {
+				return $domains[0];
+			}
+		}
+
+		return $network_domain;
+	}
+
+	/**
 	 * Returns the base domain for the new site, after validating it.
 	 *
 	 * The `site_domain` value is read from the request or the stored signup
@@ -3841,7 +3868,7 @@ class Checkout {
 		foreach ((array) $fields as $field) {
 			// `available_domains_multi` feeds the domain selector, so it is allowed too.
 			foreach (['available_domains', 'available_domains_multi'] as $key) {
-				$allowed = array_merge($allowed, preg_split('/\R/', (string) ($field[ $key ] ?? '')));
+				$allowed = array_merge($allowed, wu_parse_domain_list($field[ $key ] ?? ''));
 			}
 		}
 
