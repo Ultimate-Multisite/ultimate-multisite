@@ -138,7 +138,7 @@ class Site_Limits {
 	/**
 	 * Applies a changed blocking mode without waiting for the hourly check.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 *
 	 * @param array $settings         Saved settings.
 	 * @param array $settings_to_save Settings sent by the form.
@@ -157,7 +157,7 @@ class Site_Limits {
 	/**
 	 * Queues a reconciliation of every membership.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 * @return void
 	 */
 	public function schedule_re_evaluation(): void {

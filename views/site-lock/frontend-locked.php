@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Views
- * @since n.e.x.t
+ * @since 2.22.1
  *
  * @var string $site_title The site title.
  */

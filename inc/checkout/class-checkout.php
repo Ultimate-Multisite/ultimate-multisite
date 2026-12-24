@@ -3808,7 +3808,7 @@ class Checkout {
 	/**
 	 * Returns the domain preselected in the checkout form's domain selector.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.1
 	 *
 	 * @param string $network_domain Domain used when the form offers no choice.
 	 * @return string
