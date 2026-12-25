@@ -270,6 +270,8 @@ final class WP_Ultimo {
 
 		add_filter('http_request_args', [$this, 'maybe_add_beta_param_to_update_url'], 10, 2);
 
+		add_filter('http_request_args', [$this, 'add_connection_to_update_check'], 10, 2);
+
 		add_filter('site_transient_update_plugins', [$this, 'maybe_inject_beta_update']);
 	}
 
@@ -1158,6 +1160,83 @@ final class WP_Ultimo {
 		}
 
 		return $allcaps;
+	}
+
+	/**
+	 * Identify the connected account on addon update checks.
+	 *
+	 * Update information is available to everyone. Sites that are not connected,
+	 * or whose connection stopped working, send the same request without a login
+	 * and are still told about new versions.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array  $args HTTP request arguments.
+	 * @param string $url  The request URL.
+	 * @return array Modified arguments.
+	 */
+	public function add_connection_to_update_check($args, $url) {
+
+		if ( ! defined('MULTISITE_ULTIMATE_UPDATE_URL') || ! is_array($args) || ! is_string($url)) {
+			return $args;
+		}
+
+		if ( ! str_starts_with($url, MULTISITE_ULTIMATE_UPDATE_URL) || ! str_contains($url, 'update_action=get_metadata')) {
+			return $args;
+		}
+
+		// Headers can be a raw string; leave those requests alone.
+		if (isset($args['headers']) && ! is_array($args['headers'])) {
+			return $args;
+		}
+
+		$args['headers']['X-Ultimate-Multisite-Version'] = wu_get_version();
+
+		if (empty($args['headers']['Authorization'])) {
+			$access_token = $this->get_update_check_access_token();
+
+			if ($access_token) {
+				$args['headers']['Authorization'] = 'Bearer ' . $access_token;
+			}
+		}
+
+		return $args;
+	}
+
+	/**
+	 * Get the access token for update checks without slowing them down.
+	 *
+	 * Every subsite runs its own update checks but the connection belongs to the
+	 * network, so the token cached on the main site is shared. After a failed
+	 * refresh, wait an hour before trying again.
+	 *
+	 * @since n.e.x.t
+	 * @return string Empty when the network is not connected.
+	 */
+	private function get_update_check_access_token(): string {
+
+		if ( ! wu_get_option('wu-refresh-token') || get_site_transient('wu_update_check_auth_failed')) {
+			return '';
+		}
+
+		$switched     = ! is_main_site() && switch_to_blog(get_main_site_id());
+		$access_token = '';
+
+		try {
+			$access_token = $this->get_addon_repository()->get_access_token();
+		} catch (\Throwable $e) {
+			wu_log_add('api-calls', $e->getMessage(), \Psr\Log\LogLevel::ERROR);
+		} finally {
+			if ($switched) {
+				restore_current_blog();
+			}
+		}
+
+		if ( ! $access_token) {
+			set_site_transient('wu_update_check_auth_failed', 1, HOUR_IN_SECONDS);
+		}
+
+		return $access_token;
 	}
 
 	/**

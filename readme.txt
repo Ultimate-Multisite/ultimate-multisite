@@ -200,7 +200,8 @@ This plugin connects to external services to provide optional functionality. All
 = Plugin Updates and Add-ons =
 
 **Ultimate Multisite Update Server**
-- Sends site URL, plugin version, and license metadata
+- Sends site URL, WordPress, PHP, add-on and Ultimate Multisite versions
+- If you connected your site to UltimateMultisite.com, add-on update checks also identify your account, so we can see which add-ons it has access to. Update notices do not require an account or subscription.
 - Used for plugin and add-on updates
 - https://ultimatemultisite.com/privacy-policy/
 
@@ -251,6 +252,10 @@ Data collected includes:
 No personal data, domains, IP addresses, or payment information are collected.
 
 == Changelog ==
+
+= n.e.x.t =
+Version [n.e.x.t] - Released on 2026-XX-XX
+- Improved: Add-on update checks from sites connected to UltimateMultisite.com now identify the connected account. Update notices still work without an account or an active subscription.
 
 = 2.22.1 =
 Version [2.22.1] - Released on 2026-12-24

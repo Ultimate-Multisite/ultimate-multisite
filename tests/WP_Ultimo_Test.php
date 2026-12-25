@@ -514,6 +514,58 @@ class WP_Ultimo_Test extends WP_UnitTestCase {
 	}
 
 	// -------------------------------------------------------------------------
+	// add_connection_to_update_check()
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Update checks carry the login when connected, and still go out when not.
+	 */
+	public function test_add_connection_to_update_check(): void {
+
+		if (! defined('MULTISITE_ULTIMATE_UPDATE_URL')) {
+			define('MULTISITE_ULTIMATE_UPDATE_URL', 'https://ultimatemultisite.com/');
+		}
+
+		$url = MULTISITE_ULTIMATE_UPDATE_URL . '?update_action=get_metadata&update_slug=test';
+
+		wu_delete_option('wu-refresh-token');
+		delete_site_transient('wu_update_check_auth_failed');
+
+		$result = $this->wu->add_connection_to_update_check(['headers' => []], $url);
+		$this->assertSame(wu_get_version(), $result['headers']['X-Ultimate-Multisite-Version']);
+		$this->assertArrayNotHasKey('Authorization', $result['headers']);
+
+		wu_save_option('wu-refresh-token', 'refresh');
+		set_transient('wu-access-token', 'access', HOUR_IN_SECONDS);
+
+		$result = $this->wu->add_connection_to_update_check(['headers' => []], $url);
+		$this->assertSame('Bearer access', $result['headers']['Authorization']);
+
+		// Never send the login anywhere else.
+		$args = ['headers' => []];
+		$this->assertSame($args, $this->wu->add_connection_to_update_check($args, 'https://example.com/?update_action=get_metadata'));
+
+		// A failed refresh is tried once, then skipped, and never blocks the check.
+		delete_transient('wu-access-token');
+		$attempts = 0;
+		$fail     = function () use (&$attempts) {
+			++$attempts;
+			return new \WP_Error('down', 'Server down');
+		};
+		add_filter('pre_http_request', $fail);
+
+		$this->wu->add_connection_to_update_check(['headers' => []], $url);
+		$result = $this->wu->add_connection_to_update_check(['headers' => []], $url);
+
+		remove_filter('pre_http_request', $fail);
+		wu_delete_option('wu-refresh-token');
+		delete_site_transient('wu_update_check_auth_failed');
+
+		$this->assertSame(1, $attempts);
+		$this->assertArrayNotHasKey('Authorization', $result['headers']);
+	}
+
+	// -------------------------------------------------------------------------
 	// maybe_inject_beta_update()
 	// -------------------------------------------------------------------------
 
