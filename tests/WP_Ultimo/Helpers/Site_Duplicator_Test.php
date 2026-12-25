@@ -255,6 +255,8 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 	public function test_duplication_does_not_copy_formidable_secrets() {
 		update_blog_option($this->template_site_id, 'frm_antispam_secret_key', 'template-antispam-key');
 		update_blog_option($this->template_site_id, 'frm_form_state_key', 'template-state-key');
+		update_blog_option($this->template_site_id, 'frm_connect_token', 'template-connect-token');
+		update_blog_option($this->template_site_id, 'frm_connect_user', 1);
 		update_blog_option($this->template_site_id, 'frm_options', 'template-settings');
 
 		$result = Site_Duplicator::duplicate_site(
@@ -272,6 +274,8 @@ class Site_Duplicator_Test extends WP_UnitTestCase {
 		// Deleted, not emptied; other Formidable options and the template are untouched.
 		$this->assertFalse(get_blog_option($result, 'frm_antispam_secret_key', false));
 		$this->assertFalse(get_blog_option($result, 'frm_form_state_key', false));
+		$this->assertFalse(get_blog_option($result, 'frm_connect_token', false));
+		$this->assertFalse(get_blog_option($result, 'frm_connect_user', false));
 		$this->assertSame('template-settings', get_blog_option($result, 'frm_options'));
 		$this->assertSame('template-antispam-key', get_blog_option($this->template_site_id, 'frm_antispam_secret_key'));
 		$this->assertSame('template-state-key', get_blog_option($this->template_site_id, 'frm_form_state_key'));
