@@ -252,6 +252,10 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 == Changelog ==
 
+= n.e.x.t =
+Version [n.e.x.t] - Released on 2026-XX-XX
+- Fix: The setup wizard no longer adds backslashes to company details containing quotes or apostrophes, or breaks the link in the Custom Footer HTML setting.
+
 = 2.22.1 =
 Version [2.22.1] - Released on 2026-12-24
 - New: Developers can change the add-on price text shown on a customer's membership with the wu_membership_addon_price_description filter.

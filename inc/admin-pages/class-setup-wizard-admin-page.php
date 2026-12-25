@@ -826,8 +826,8 @@ class Setup_Wizard_Admin_Page extends Wizard_Admin_Page {
 		} else {
 			return;
 		}
-		// Nonce check handled in calling method.
-		$settings_to_save = array_intersect_key($_POST, $fields_to_save); // phpcs:ignore WordPress.Security.NonceVerification
+		// Nonce check handled in calling method. save_settings() sanitizes each field and expects unslashed values.
+		$settings_to_save = array_intersect_key(wp_unslash($_POST), $fields_to_save); // phpcs:ignore WordPress.Security.NonceVerification
 
 		\WP_Ultimo\Settings::get_instance()->save_settings($settings_to_save);
 
