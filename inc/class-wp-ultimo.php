@@ -270,7 +270,8 @@ final class WP_Ultimo {
 
 		add_filter('http_request_args', [$this, 'maybe_add_beta_param_to_update_url'], 10, 2);
 
-		add_filter('http_request_args', [$this, 'add_connection_to_update_check'], 10, 2);
+		// Before the beta filter: refreshing the token sends a request, which would use up its one-time interceptor.
+		add_filter('http_request_args', [$this, 'add_connection_to_update_check'], 9, 2);
 
 		add_filter('site_transient_update_plugins', [$this, 'maybe_inject_beta_update']);
 	}
@@ -1192,7 +1193,7 @@ final class WP_Ultimo {
 
 		$args['headers']['X-Ultimate-Multisite-Version'] = wu_get_version();
 
-		if (empty($args['headers']['Authorization'])) {
+		if ( ! array_key_exists('authorization', array_change_key_case($args['headers']))) {
 			$access_token = $this->get_update_check_access_token();
 
 			if ($access_token) {
@@ -1215,7 +1216,16 @@ final class WP_Ultimo {
 	 */
 	private function get_update_check_access_token(): string {
 
-		if ( ! wu_get_option('wu-refresh-token') || get_site_transient('wu_update_check_auth_failed')) {
+		$refresh_token = wu_get_option('wu-refresh-token');
+
+		if ( ! $refresh_token) {
+			return '';
+		}
+
+		// Identifies the connection that failed, so reconnecting takes effect immediately.
+		$connection = md5((string) $refresh_token);
+
+		if (get_site_transient('wu_update_check_auth_failed') === $connection) {
 			return '';
 		}
 
@@ -1233,7 +1243,7 @@ final class WP_Ultimo {
 		}
 
 		if ( ! $access_token) {
-			set_site_transient('wu_update_check_auth_failed', 1, HOUR_IN_SECONDS);
+			set_site_transient('wu_update_check_auth_failed', $connection, HOUR_IN_SECONDS);
 		}
 
 		return $access_token;

@@ -281,7 +281,6 @@ class Addon_Repository {
 
 			set_transient('wu-access-token', $response['access_token'], $response['expires_in']);
 			wu_save_option('wu-refresh-token', $response['refresh_token']);
-			delete_site_transient('wu_update_check_auth_failed');
 			wp_admin_notice(
 				__('Successfully connected your site to UltimateMultisite.com.', 'ultimate-multisite'),
 				[

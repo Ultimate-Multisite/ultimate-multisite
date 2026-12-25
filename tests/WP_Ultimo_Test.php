@@ -558,6 +558,14 @@ class WP_Ultimo_Test extends WP_UnitTestCase {
 		$result = $this->wu->add_connection_to_update_check(['headers' => []], $url);
 
 		remove_filter('pre_http_request', $fail);
+
+		// Reconnecting takes effect immediately.
+		wu_save_option('wu-refresh-token', 'new-refresh');
+		set_transient('wu-access-token', 'new-access', HOUR_IN_SECONDS);
+		$reconnected = $this->wu->add_connection_to_update_check(['headers' => []], $url);
+		$this->assertSame('Bearer new-access', $reconnected['headers']['Authorization']);
+
+		delete_transient('wu-access-token');
 		wu_delete_option('wu-refresh-token');
 		delete_site_transient('wu_update_check_auth_failed');
 
