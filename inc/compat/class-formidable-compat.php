@@ -36,6 +36,9 @@ class Formidable_Compat {
 	const SECRET_OPTIONS = [
 		'frm_antispam_secret_key',
 		'frm_form_state_key',
+		// Authorises the plugin install API; it is only valid together with the user who created it.
+		'frm_connect_token',
+		'frm_connect_user',
 	];
 
 	/**
