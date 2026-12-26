@@ -3059,6 +3059,150 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Cancels remote Stripe objects for a pending payment being replaced.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Payment $payment The pending payment being replaced.
+	 * @return bool|\WP_Error
+	 */
+	public function cancel_pending_payment($payment) {
+
+		$session_id         = (string) $payment->get_meta('stripe_session_id');
+		$payment_intent_id  = (string) $payment->get_meta('stripe_payment_intent_id');
+		$gateway_payment_id = (string) $payment->get_gateway_payment_id();
+		$recorded_mode      = (string) $payment->get_meta('stripe_mode');
+
+		if ('' === $payment_intent_id && str_starts_with($gateway_payment_id, 'pi_')) {
+			$payment_intent_id = $gateway_payment_id;
+		}
+
+		if ('' === $session_id && '' === $payment_intent_id && ! str_starts_with($gateway_payment_id, 'in_')) {
+			return true;
+		}
+
+		$already_paid = new \WP_Error(
+			'wu_stripe_pending_payment_already_paid',
+			__('The previous Stripe payment has already been paid and cannot be replaced.', 'ultimate-multisite')
+		);
+
+		try {
+			$this->setup_api_keys();
+			$current_mode = $this->test_mode ? 'test' : 'live';
+			$same_mode    = $recorded_mode === $current_mode;
+
+			if ('' !== $session_id) {
+				$session = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->checkout->sessions->retrieve($session_id), $same_mode);
+
+				/*
+				 * A complete paid or settling session must not be replaced. A failed
+				 * delayed-method attempt can be retried after its intent settles into
+				 * a terminal failure state.
+				 */
+				if ($session && 'complete' === $session->status) {
+					$session_intent_id = is_object($session->payment_intent ?? null) ? ($session->payment_intent->id ?? '') : ($session->payment_intent ?? '');
+					$session_intent    = '' !== $session_intent_id
+						? $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->paymentIntents->retrieve($session_intent_id), $same_mode)
+						: null;
+
+					if (
+						'paid' === ($session->payment_status ?? '')
+						|| ! $session_intent
+						|| ! in_array($session_intent->status, ['requires_payment_method', 'canceled'], true)
+					) {
+						return $already_paid;
+					}
+				}
+
+				if ($session && 'open' === $session->status) {
+					$this->get_stripe_client()->checkout->sessions->expire($session_id);
+				}
+			}
+
+			if (str_starts_with($payment_intent_id, 'seti_')) {
+				$setup_intent = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->setupIntents->retrieve($payment_intent_id), $same_mode);
+
+				if ($setup_intent && ! in_array($setup_intent->status, ['canceled', 'succeeded'], true)) {
+					$this->get_stripe_client()->setupIntents->cancel($payment_intent_id);
+				}
+			} elseif (str_starts_with($payment_intent_id, 'pi_')) {
+				$intent = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->paymentIntents->retrieve($payment_intent_id), $same_mode);
+
+				if ($intent && 'succeeded' === $intent->status) {
+					return $already_paid;
+				}
+
+				if ($intent && 'canceled' !== $intent->status) {
+					$this->get_stripe_client()->paymentIntents->cancel($payment_intent_id);
+				}
+			}
+
+			if (str_starts_with($gateway_payment_id, 'in_')) {
+				$invoice = $this->retrieve_stripe_object_if_exists(fn() => $this->get_stripe_client()->invoices->retrieve($gateway_payment_id), $same_mode);
+
+				if ($invoice && 'paid' === $invoice->status) {
+					return $already_paid;
+				}
+
+				$invoice_subscription = $invoice ? ($invoice->subscription ?? $invoice->parent->subscription_details->subscription ?? null) : null;
+
+				if ($invoice && 'draft' === $invoice->status && empty($invoice_subscription)) {
+					$this->get_stripe_client()->invoices->delete($gateway_payment_id);
+				} elseif ($invoice && 'draft' === $invoice->status) {
+					/*
+					 * Subscription invoices cannot be deleted. Finalize without
+					 * auto-advance (no collection attempt), then void it. The
+					 * subscription itself is left untouched.
+					 */
+					$this->get_stripe_client()->invoices->finalizeInvoice($gateway_payment_id, ['auto_advance' => false]);
+					$this->get_stripe_client()->invoices->voidInvoice($gateway_payment_id);
+				} elseif ($invoice && in_array($invoice->status, ['open', 'uncollectible'], true)) {
+					$this->get_stripe_client()->invoices->voidInvoice($gateway_payment_id);
+				}
+			}
+		} catch (\Throwable $e) {
+			wu_log_add(
+				'stripe',
+				sprintf('Failed to cancel pending Stripe payment %d: %s', $payment->get_id(), $e->getMessage()),
+				LogLevel::ERROR
+			);
+
+			return new \WP_Error(
+				'wu_stripe_pending_payment_cancellation_failed',
+				__('The previous Stripe payment could not be cancelled. Please try again.', 'ultimate-multisite')
+			);
+		}
+
+		return true;
+	}
+
+	/**
+	 * Retrieves a Stripe object, returning null when Stripe no longer has it.
+	 *
+	 * A deleted object recorded in the active mode cannot be paid, so the caller
+	 * can treat it as already cancelled and retries stay possible.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param callable $retrieve     Callback performing the retrieve call.
+	 * @param bool     $allow_missing Whether a missing object was recorded in the active mode.
+	 * @return \Stripe\StripeObject|null
+	 * @throws \Stripe\Exception\InvalidRequestException When the request fails for another reason.
+	 */
+	private function retrieve_stripe_object_if_exists(callable $retrieve, $allow_missing = false) {
+
+		try {
+			return $retrieve();
+		} catch (\Stripe\Exception\InvalidRequestException $e) {
+			if ('resource_missing' === $e->getStripeCode() && $allow_missing) {
+				return null;
+			}
+
+			throw $e;
+		}
+	}
+
+	/**
 	 * Attempt to guess the maximum `billing_cycle_anchor` Stripe will allow us to set, given a signup date
 	 * and billing cycle interval.
 	 *
@@ -3150,6 +3294,109 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		// translators: 1 is the error code and 2 the message.
 		return sprintf(__('An error has occurred (code: %1$s; message: %2$s).', 'ultimate-multisite'), $error_code, $error_message);
+	}
+
+	/**
+	 * Finds the pending payment that belongs to a successful Stripe event.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param Membership $membership            Membership associated with the event.
+	 * @param object     $payment_event         Stripe event data object.
+	 * @param string     $gateway_payment_id    Resolved Stripe payment reference.
+	 * @param bool       $has_recorded_reference Set true when a pending payment has a Stripe reference.
+	 * @return Payment|false
+	 */
+	protected function get_pending_payment_for_event($membership, $payment_event, $gateway_payment_id, &$has_recorded_reference = false) {
+
+		$metadata_payment_id = absint($payment_event->metadata->payment_id ?? 0);
+
+		/*
+		 * Initial subscription invoices carry the subscription metadata set at
+		 * Checkout (Basil: parent.subscription_details, earlier: subscription_details).
+		 */
+		if (
+			! $metadata_payment_id
+			&& 'invoice' === ($payment_event->object ?? '')
+			&& 'subscription_create' === ($payment_event->billing_reason ?? '')
+		) {
+			$metadata_payment_id = absint(
+				$payment_event->parent->subscription_details->metadata->payment_id
+				?? $payment_event->subscription_details->metadata->payment_id
+				?? 0
+			);
+		}
+
+		$payment_intent_id = $payment_event->payment_intent ?? '';
+
+		if (is_object($payment_intent_id)) {
+			$payment_intent_id = $payment_intent_id->id ?? '';
+		}
+
+		if ($metadata_payment_id) {
+			$metadata_payment = wu_get_payment($metadata_payment_id);
+
+			/*
+			 * A retry can replace the PaymentIntent of the same payment (e.g. after
+			 * a currency change). An event from the superseded intent must not
+			 * complete the payment that now records a different intent.
+			 */
+			$recorded_intent_id = $metadata_payment ? (string) $metadata_payment->get_meta('stripe_payment_intent_id') : '';
+			$intent_conflicts   = str_starts_with($recorded_intent_id, 'pi_')
+				&& str_starts_with((string) $payment_intent_id, 'pi_')
+				&& $recorded_intent_id !== (string) $payment_intent_id;
+
+			if (
+				$metadata_payment
+				&& $metadata_payment->get_membership_id() === $membership->get_id()
+				&& Payment_Status::PENDING === $metadata_payment->get_status()
+				&& ! $intent_conflicts
+			) {
+				return $metadata_payment;
+			}
+		}
+
+		$event_references = array_filter(
+			[
+				(string) $gateway_payment_id,
+				(string) ($payment_event->id ?? ''),
+				(string) $payment_intent_id,
+			]
+		);
+
+		$pending_payments = $membership->get_payments(
+			[
+				'status'  => Payment_Status::PENDING,
+				'orderby' => 'id',
+				'order'   => 'DESC',
+				'number'  => 0,
+			]
+		);
+
+		foreach ($pending_payments as $pending_payment) {
+			$payment_references = array_filter(
+				[
+					(string) $pending_payment->get_gateway_payment_id(),
+					(string) $pending_payment->get_meta('stripe_payment_intent_id'),
+					(string) $pending_payment->get_meta('stripe_checkout_payment_intent_id'),
+					(string) $pending_payment->get_meta('stripe_session_id'),
+				]
+			);
+
+			if ( ! empty($payment_references)) {
+				$has_recorded_reference = true;
+			}
+
+			if (array_intersect($event_references, $payment_references)) {
+				return $pending_payment;
+			}
+		}
+
+		/*
+		 * Legacy pending payments may have no Stripe reference at all. Preserve
+		 * that fallback only when none of the candidates can be distinguished.
+		 */
+		return ! $has_recorded_reference && ! empty($pending_payments) ? reset($pending_payments) : false;
 	}
 
 	/**
@@ -3275,6 +3522,34 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			$membership = wu_get_membership($payment_event->metadata->membership_id);
 		}
 
+		/*
+		 * The initial invoice of a Checkout subscription can arrive before
+		 * checkout.session.completed records the new subscription ID. It carries
+		 * the subscription metadata set at Checkout.
+		 */
+		if (empty($membership) && ! empty($invoice) && 'subscription_create' === ($invoice->billing_reason ?? '')) {
+			$invoice_membership_id = absint(
+				$invoice->parent->subscription_details->metadata->membership_id
+				?? $invoice->subscription_details->metadata->membership_id
+				?? 0
+			);
+			$invoice_payment_id    = absint(
+				$invoice->parent->subscription_details->metadata->payment_id
+				?? $invoice->subscription_details->metadata->payment_id
+				?? 0
+			);
+			$invoice_payment       = $invoice_payment_id ? wu_get_payment($invoice_payment_id) : false;
+
+			if (
+				$invoice_membership_id
+				&& $invoice_payment
+				&& $invoice_payment->get_membership_id() === $invoice_membership_id
+				&& Payment_Status::PENDING === $invoice_payment->get_status()
+			) {
+				$membership = wu_get_membership($invoice_membership_id);
+			}
+		}
+
 		/**
 		 * Last ditch effort to retrieve a valid membership.
 		 */
@@ -3302,6 +3577,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			 * If we don't have a membership, we can't do anything
 			 * and this is not an error.
 			 */
+			return;
+		}
+
+		if (
+			! empty($invoice)
+			&& $this->is_subscription_renewal_invoice($invoice)
+			&& (string) $invoice_subscription_id !== (string) $membership->get_gateway_subscription_id()
+		) {
 			return;
 		}
 
@@ -3344,9 +3627,42 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		 * On Stripe Checkout, we rely entirely on
 		 * the webhook call to change the status of things.
 		 */
+		if ('checkout.session.async_payment_failed' === $event->type) {
+			$session_payment_id  = absint($payment_event->metadata->payment_id ?? 0);
+			$session_payment     = $session_payment_id ? wu_get_payment($session_payment_id) : false;
+			$recorded_session_id = $session_payment ? (string) $session_payment->get_meta('stripe_session_id') : '';
+
+			if (
+				$session_payment
+				&& '' !== $recorded_session_id
+				&& hash_equals($recorded_session_id, (string) $payment_event->id)
+				&& $session_payment->get_membership_id() === $membership->get_id()
+				&& Payment_Status::PENDING === $session_payment->get_status()
+			) {
+				$session_payment->set_status(Payment_Status::FAILED);
+				$session_payment->save();
+			}
+
+			return;
+		}
+
 		if ('checkout.session.completed' === $event->type) {
-			$session_payment = wu_get_payment((int) ($payment_event->metadata->payment_id ?? 0));
-			$session_cart    = $session_payment ? $session_payment->get_meta('wu_original_cart') : null;
+			$session_payment_id  = (int) ($payment_event->metadata->payment_id ?? 0);
+			$session_payment     = $session_payment_id ? wu_get_payment($session_payment_id) : false;
+			$session_cart        = $session_payment ? $session_payment->get_meta('wu_original_cart') : null;
+			$recorded_session_id = $session_payment ? (string) $session_payment->get_meta('stripe_session_id') : '';
+
+			if ($session_payment && ('' === $recorded_session_id || ! hash_equals($recorded_session_id, (string) $payment_event->id))) {
+				return;
+			}
+
+			/*
+			 * Record the PaymentIntent as meta, not as gateway_payment_id: the
+			 * charge event stores the refundable ch_ reference on completion.
+			 */
+			if ($session_payment && ! empty($payment_event->payment_intent) && $session_payment->get_membership_id() === $membership->get_id() && Payment_Status::PENDING === $session_payment->get_status()) {
+				$session_payment->update_meta('stripe_checkout_payment_intent_id', sanitize_text_field((string) $payment_event->payment_intent));
+			}
 
 			// Clearing the subscription ID would make save() cancel the plan's subscription.
 			if ($this->is_one_time_addon_payment($session_cart, $payment_event->subscription ?? null)) {
@@ -3499,9 +3815,34 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				}
 
 				/*
+				 * The event names a payment of this membership that is no longer
+				 * pending (already completed, or cancelled by a restarted checkout).
+				 * Never attach it to another pending payment or create a new one.
+				 */
+				$event_payment_id = absint($payment_event->metadata->payment_id ?? 0);
+				$event_payment    = $event_payment_id && ! $is_renewal_invoice ? wu_get_payment($event_payment_id) : false;
+
+				if (
+					$event_payment
+					&& $event_payment->get_membership_id() === $membership->get_id()
+					&& Payment_Status::PENDING !== $event_payment->get_status()
+				) {
+					$this->release_invoice_lock($invoice_lock);
+
+					wu_log_add(
+						'stripe',
+						sprintf('Ignoring Stripe payment %s for payment %d with status %s; reconcile manually if it was charged.', $gateway_payment_id, $event_payment->get_id(), $event_payment->get_status()),
+						Payment_Status::COMPLETED === $event_payment->get_status() ? LogLevel::INFO : LogLevel::ERROR
+					);
+
+					return;
+				}
+
+				/*
 				 * Checks for a pending payment on the membership.
 				 */
-				$pending_payment = $membership->get_last_pending_payment();
+				$has_recorded_reference = false;
+				$pending_payment        = $this->get_pending_payment_for_event($membership, $payment_event, $gateway_payment_id, $has_recorded_reference);
 
 				if ( ! empty($pending_payment)) {
 					/*
@@ -3515,6 +3856,17 @@ class Base_Stripe_Gateway extends Base_Gateway {
 					$pending_payment->attributes($payment_data);
 
 					$payment = $pending_payment;
+				} elseif ($has_recorded_reference && ! $is_renewal_invoice) {
+					/*
+					 * An unmatched reference belongs to another pending payment
+					 * (e.g. an abandoned upgrade). Genuine renewal invoices must
+					 * still create their own payment, so they skip this guard.
+					 */
+					$this->release_invoice_lock($invoice_lock);
+
+					wu_log_add('stripe', sprintf('Ignoring Stripe payment %s because it does not match any pending payment reference.', $gateway_payment_id));
+
+					return;
 				} elseif ('charge.succeeded' === $event->type || $is_renewal_invoice) {
 					if ($is_renewal_invoice) {
 						$payment_data = array_merge($payment_data, $this->get_payment_totals_from_invoice($invoice));
