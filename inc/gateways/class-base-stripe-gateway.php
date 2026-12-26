@@ -3073,6 +3073,10 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		$gateway_payment_id = (string) $payment->get_gateway_payment_id();
 		$recorded_mode      = (string) $payment->get_meta('stripe_mode');
 
+		if ('' === $payment_intent_id && str_starts_with($gateway_payment_id, 'pi_')) {
+			$payment_intent_id = $gateway_payment_id;
+		}
+
 		if ('' === $session_id && '' === $payment_intent_id && ! str_starts_with($gateway_payment_id, 'in_')) {
 			return true;
 		}
@@ -3624,11 +3628,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		 * the webhook call to change the status of things.
 		 */
 		if ('checkout.session.async_payment_failed' === $event->type) {
-			$session_payment_id = absint($payment_event->metadata->payment_id ?? 0);
-			$session_payment    = $session_payment_id ? wu_get_payment($session_payment_id) : false;
+			$session_payment_id  = absint($payment_event->metadata->payment_id ?? 0);
+			$session_payment     = $session_payment_id ? wu_get_payment($session_payment_id) : false;
+			$recorded_session_id = $session_payment ? (string) $session_payment->get_meta('stripe_session_id') : '';
 
 			if (
 				$session_payment
+				&& '' !== $recorded_session_id
+				&& hash_equals($recorded_session_id, (string) $payment_event->id)
 				&& $session_payment->get_membership_id() === $membership->get_id()
 				&& Payment_Status::PENDING === $session_payment->get_status()
 			) {
@@ -3640,9 +3647,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		}
 
 		if ('checkout.session.completed' === $event->type) {
-			$session_payment_id = (int) ($payment_event->metadata->payment_id ?? 0);
-			$session_payment    = $session_payment_id ? wu_get_payment($session_payment_id) : false;
-			$session_cart       = $session_payment ? $session_payment->get_meta('wu_original_cart') : null;
+			$session_payment_id  = (int) ($payment_event->metadata->payment_id ?? 0);
+			$session_payment     = $session_payment_id ? wu_get_payment($session_payment_id) : false;
+			$session_cart        = $session_payment ? $session_payment->get_meta('wu_original_cart') : null;
+			$recorded_session_id = $session_payment ? (string) $session_payment->get_meta('stripe_session_id') : '';
+
+			if ($session_payment && ('' === $recorded_session_id || ! hash_equals($recorded_session_id, (string) $payment_event->id))) {
+				return;
+			}
 
 			/*
 			 * Record the PaymentIntent as meta, not as gateway_payment_id: the

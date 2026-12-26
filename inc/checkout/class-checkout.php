@@ -13,6 +13,7 @@ namespace WP_Ultimo\Checkout;
 defined('ABSPATH') || exit;
 
 use Psr\Log\LogLevel;
+use WP_Ultimo\Database\Payments\Payment_Query;
 use WP_Ultimo\Database\Sites\Site_Type;
 use WP_Ultimo\Database\Payments\Payment_Status;
 use WP_Ultimo\Database\Memberships\Membership_Status;
@@ -2051,9 +2052,12 @@ class Checkout {
 			foreach ($pending_payments as $pending_payment) {
 				global $wpdb;
 
+				$payment_query  = new Payment_Query();
+				$payments_table = $wpdb->{$payment_query->table_name};
+
 				$saved = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- conditional write prevents a webhook-completion race.
 					$wpdb->prepare(
-						"UPDATE {$wpdb->base_prefix}wu_payments SET status = %s, date_modified = %s WHERE id = %d AND status = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table prefix is controlled by WordPress.
+						"UPDATE {$payments_table} SET status = %s, date_modified = %s WHERE id = %d AND status = %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name comes from the payment query.
 						Payment_Status::CANCELLED,
 						current_time('mysql', true),
 						$pending_payment->get_id(),
@@ -2061,14 +2065,19 @@ class Checkout {
 					)
 				);
 
-				wp_cache_delete($pending_payment->get_id(), 'wu-payments');
-
 				if (1 !== $saved) {
 					return new \WP_Error(
 						'pending-payment-status-changed',
 						__('The previous payment changed while it was being cancelled. Please refresh and try again.', 'ultimate-multisite')
 					);
 				}
+
+				wp_cache_delete($pending_payment->get_id(), $payment_query->cache_group);
+
+				$pending_payment->set_status(Payment_Status::CANCELLED);
+				$data_unserialized = $pending_payment->to_array();
+
+				do_action('wu_model_post_save', $pending_payment->model, array_map('maybe_serialize', $data_unserialized), $data_unserialized, $pending_payment);
 			}
 		}
 

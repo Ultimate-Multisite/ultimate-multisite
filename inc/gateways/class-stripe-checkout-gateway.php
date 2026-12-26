@@ -435,8 +435,9 @@ class Stripe_Checkout_Gateway extends Base_Stripe_Gateway {
 
 				if ('open' === $existing_session->status) {
 					$existing_payment_id = absint($existing_session->metadata->payment_id ?? 0);
+					$existing_mode       = (string) ($existing_session->mode ?? '');
 
-					if ($existing_payment_id === $this->payment->get_id() && ! empty($existing_session->url)) {
+					if ($existing_payment_id === $this->payment->get_id() && $existing_mode === $subscription_data['mode'] && ! empty($existing_session->url)) {
 						$this->payment->update_meta('stripe_mode', $current_mode);
 
 						return [
@@ -519,13 +520,15 @@ class Stripe_Checkout_Gateway extends Base_Stripe_Gateway {
 		$membership = $this->payment ? $this->payment->get_membership() : wu_get_membership_by_hash(wu_request('membership'));
 
 		if ($saved_swap && $membership) {
-			if ($saved_swap->get_cart_type() === 'downgrade') {
+			if ($this->payment) {
+				$this->apply_membership_swap_after_payment($this->payment, $membership, $saved_swap);
+			} elseif ($saved_swap->get_cart_type() === 'downgrade') {
 				$membership->schedule_swap($saved_swap);
+				$membership->save();
 			} else {
 				$membership->swap($saved_swap);
+				$membership->save();
 			}
-
-			$membership->save();
 
 			$redirect_url = $this->get_return_url();
 
