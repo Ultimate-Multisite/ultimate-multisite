@@ -206,7 +206,15 @@ class Admin_Notices implements \WP_Ultimo\Interfaces\Singleton {
 		$message   = $error['message'] ?? __('No details available.', 'ultimate-multisite');
 		$timestamp = (int) ($error['timestamp'] ?? 0);
 		$level     = $error['level'] ?? '';
-		$log_file  = basename($error['file'] ?? $handle . '.log');
+		$stored    = basename((string) ($error['file'] ?? ''), '.log');
+
+		if (Logger::is_protected_log_name($stored)) {
+			// Already a protected filename; use as-is.
+			$log_file = $stored . '.log';
+		} else {
+			// Legacy metadata: recover the original handle from the stored filename.
+			$log_file = basename(Logger::get_log_file('' !== $stored ? $stored : $handle));
+		}
 
 		$dismissible_key = 'wu-recent-error-log-' . md5(wp_json_encode([$timestamp, $handle, $message, $level]));
 
