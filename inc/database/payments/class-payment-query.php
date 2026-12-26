@@ -95,4 +95,26 @@ class Payment_Query extends Query {
 	 * @var bool
 	 */
 	protected $global_cache = true;
+
+	/**
+	 * Returns the fully qualified payments table name.
+	 *
+	 * @since n.e.x.t
+	 * @return string
+	 */
+	public function get_table_name() {
+
+		return $this->get_db()->{$this->table_name};
+	}
+
+	/**
+	 * Returns the prefixed payments cache group.
+	 *
+	 * @since n.e.x.t
+	 * @return string
+	 */
+	public function get_cache_group() {
+
+		return $this->cache_group;
+	}
 }

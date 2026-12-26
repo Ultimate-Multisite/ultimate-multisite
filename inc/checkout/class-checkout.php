@@ -2053,7 +2053,7 @@ class Checkout {
 				global $wpdb;
 
 				$payment_query  = new Payment_Query();
-				$payments_table = $wpdb->{$payment_query->table_name};
+				$payments_table = $payment_query->get_table_name();
 
 				$saved = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- conditional write prevents a webhook-completion race.
 					$wpdb->prepare(
@@ -2072,7 +2072,7 @@ class Checkout {
 					);
 				}
 
-				wp_cache_delete($pending_payment->get_id(), $payment_query->cache_group);
+				wp_cache_delete($pending_payment->get_id(), $payment_query->get_cache_group());
 
 				$pending_payment->set_status(Payment_Status::CANCELLED);
 				$data_unserialized = $pending_payment->to_array();
