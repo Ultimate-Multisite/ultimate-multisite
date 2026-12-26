@@ -99,9 +99,12 @@ function wu_reflection_get_setter_doc_blocks(\ReflectionClass $reflector, array 
 
 	$files = [];
 
-	for ($class = $reflector; $class && $class->getFileName(); $class = $class->getParentClass()) {
-		foreach (array_merge([$class], $class->getTraits()) as $source) {
-			$files[ $source->getFileName() ] = filemtime($source->getFileName());
+	// The file that declares each setter: the model, a parent, or a trait at any depth.
+	foreach ($names as $name) {
+		$file = $reflector->getMethod("set_{$name}")->getFileName();
+
+		if ($file && ! isset($files[ $file ])) {
+			$files[ $file ] = filemtime($file);
 		}
 	}
 
