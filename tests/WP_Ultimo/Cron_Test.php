@@ -27,6 +27,7 @@ class Cron_Test extends WP_UnitTestCase {
 		parent::set_up();
 		$this->cron = Cron::get_instance();
 		wu_unschedule_all_actions('wu_monthly', [], 'wu_cron');
+		wu_unschedule_all_actions('wu_membership_check', [], 'wu_cron');
 	}
 
 	/**
@@ -36,6 +37,7 @@ class Cron_Test extends WP_UnitTestCase {
 
 		remove_action('wu_monthly', [$this, 'dummy_cron_callback']);
 		wu_unschedule_all_actions('wu_monthly', [], 'wu_cron');
+		wu_unschedule_all_actions('wu_membership_check', [], 'wu_cron');
 
 		parent::tear_down();
 	}
@@ -113,6 +115,36 @@ class Cron_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test duplicate renewal jobs create one pending payment.
+	 */
+	public function test_async_create_renewal_payment_only_once(): void {
+
+		$membership = $this->create_renewal_membership();
+
+		$this->cron->async_create_renewal_payment($membership->get_id());
+		$this->cron->async_create_renewal_payment($membership->get_id());
+
+		$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+	}
+
+	/**
+	 * Test different memberships each receive their own renewal payment.
+	 */
+	public function test_async_create_renewal_payment_for_different_memberships(): void {
+
+		$memberships = [
+			$this->create_renewal_membership(),
+			$this->create_renewal_membership(),
+			$this->create_renewal_membership(),
+		];
+
+		foreach ($memberships as $membership) {
+			$this->cron->async_create_renewal_payment($membership->get_id());
+			$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+		}
+	}
+
+	/**
 	 * Test async_mark_membership_as_expired with invalid membership.
 	 */
 	public function test_async_mark_membership_as_expired_invalid(): void {
@@ -149,10 +181,106 @@ class Cron_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test duplicate general recurring chains are collapsed to one.
+	 */
+	public function test_create_schedules_removes_duplicate_recurring_actions(): void {
+
+		add_action('wu_monthly', [$this, 'dummy_cron_callback']);
+		wu_schedule_recurring_action(time() + HOUR_IN_SECONDS, MONTH_IN_SECONDS, 'wu_monthly', [], 'wu_cron');
+		wu_schedule_recurring_action(time() + HOUR_IN_SECONDS, MONTH_IN_SECONDS, 'wu_monthly', [], 'wu_cron');
+
+		$this->cron->create_schedules();
+		$this->cron->create_schedules();
+
+		$this->assertCount(1, $this->get_pending_cron_actions('wu_monthly'));
+	}
+
+	/**
+	 * Test duplicate membership check chains are collapsed to one.
+	 */
+	public function test_schedule_membership_check_removes_duplicates(): void {
+
+		wu_schedule_recurring_action(time(), HOUR_IN_SECONDS, 'wu_membership_check', [], 'wu_cron');
+		wu_schedule_recurring_action(time(), HOUR_IN_SECONDS, 'wu_membership_check', [], 'wu_cron');
+
+		$this->cron->schedule_membership_check();
+		$this->cron->schedule_membership_check();
+
+		$this->assertCount(1, $this->get_pending_cron_actions('wu_membership_check'));
+	}
+
+	/**
 	 * Dummy callback for recurring cron tests.
 	 */
 	public function dummy_cron_callback(): void {
 
 		$this->assertTrue(true);
+	}
+
+	/**
+	 * Create a membership that can receive a renewal payment.
+	 *
+	 * @return \WP_Ultimo\Models\Membership
+	 */
+	private function create_renewal_membership() {
+
+		$customer = wu_create_customer(
+			[
+				'user_id'         => self::factory()->user->create(),
+				'skip_validation' => true,
+			]
+		);
+
+		$product = wu_create_product(
+			[
+				'name'            => 'Renewal Plan',
+				'slug'            => 'renewal-plan-' . wp_rand(),
+				'type'            => 'plan',
+				'amount'          => 29.99,
+				'recurring'       => true,
+				'duration'        => 1,
+				'duration_unit'   => 'month',
+				'skip_validation' => true,
+			]
+		);
+
+		$membership = wu_create_membership(
+			[
+				'customer_id'     => $customer->get_id(),
+				'plan_id'         => $product->get_id(),
+				'status'          => 'active',
+				'amount'          => 29.99,
+				'initial_amount'  => 29.99,
+				'currency'        => 'USD',
+				'recurring'       => true,
+				'duration'        => 1,
+				'duration_unit'   => 'month',
+				'skip_validation' => true,
+			]
+		);
+
+		$this->assertNotWPError($membership);
+
+		return $membership;
+	}
+
+	/**
+	 * Get pending actions for a recurring cron hook.
+	 *
+	 * @param string $hook Hook name.
+	 * @return array
+	 */
+	private function get_pending_cron_actions(string $hook): array {
+
+		return wu_get_scheduled_actions(
+			[
+				'hook'     => $hook,
+				'args'     => [],
+				'group'    => 'wu_cron',
+				'status'   => \ActionScheduler_Store::STATUS_PENDING,
+				'per_page' => -1,
+			],
+			'ids'
+		);
 	}
 }

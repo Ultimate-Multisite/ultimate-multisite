@@ -126,8 +126,44 @@ class Cron implements \WP_Ultimo\Interfaces\Singleton {
 			return;
 		}
 
+		$this->ensure_single_recurring_action($hook, $timestamp, $interval);
+	}
+
+	/**
+	 * Ensure that a recurring cron hook has exactly one pending action.
+	 *
+	 * Action Scheduler does not apply uniqueness when a recurring action creates
+	 * its next occurrence, so old duplicate chains also need to be collapsed.
+	 *
+	 * @since n.e.x.t
+	 * @param string $hook Action Scheduler hook name.
+	 * @param int    $timestamp First run timestamp.
+	 * @param int    $interval Interval in seconds.
+	 * @return void
+	 */
+	private function ensure_single_recurring_action(string $hook, int $timestamp, int $interval): void {
+
 		if (false === wu_next_scheduled_action($hook, [], 'wu_cron')) {
-			wu_schedule_recurring_action($timestamp, $interval, $hook, [], 'wu_cron');
+			wu_schedule_recurring_action($timestamp, $interval, $hook, [], 'wu_cron', true);
+		}
+
+		$pending_actions = wu_get_scheduled_actions(
+			[
+				'hook'     => $hook,
+				'args'     => [],
+				'group'    => 'wu_cron',
+				'status'   => \ActionScheduler_Store::STATUS_PENDING,
+				'per_page' => -1,
+			],
+			'ids'
+		);
+
+		while (count($pending_actions) > 1) {
+			if (null === wu_unschedule_action($hook, [], 'wu_cron')) {
+				break;
+			}
+
+			array_shift($pending_actions);
 		}
 	}
 
@@ -162,9 +198,7 @@ class Cron implements \WP_Ultimo\Interfaces\Singleton {
 
 		$interval = apply_filters('wu_schedule_membership_check_interval', 1 * HOUR_IN_SECONDS);
 
-		if (wu_next_scheduled_action('wu_membership_check') === false) {
-			wu_schedule_recurring_action(time(), $interval, 'wu_membership_check', [], 'wu_cron');
-		}
+		$this->ensure_single_recurring_action('wu_membership_check', time(), $interval);
 	}
 
 	/**
@@ -459,32 +493,33 @@ class Cron implements \WP_Ultimo\Interfaces\Singleton {
 	 */
 	public function async_create_renewal_payment($membership_id, $trial = false) {
 
-		$membership = wu_get_membership($membership_id);
+		global $wpdb;
 
-		if (empty($membership)) {
+		$membership_id = absint($membership_id);
+		$lock          = sprintf('wu_renewal_payment_%d_%d', get_current_network_id(), $membership_id);
+
+		if ( ! $membership_id || '1' !== (string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock))) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Named locks are connection-scoped and expire when the connection closes.
 			return;
 		}
 
-		/*
-		 * List of things to do:
-		 *
-		 * 1. Check for an existing pending payment.
-		 * - If it exists, bail.
-		 * 2. Create a new pending payment.
-		 * 3. Change the status to on-hold.
-		 * 4. Add note to membership about this.
-		 */
-		$pending_payment = $membership->get_last_pending_payment();
+		try {
+			$membership = wu_get_membership($membership_id);
 
-		if (empty($pending_payment)) {
+			if (empty($membership) || $membership->get_last_pending_payment()) {
+				return;
+			}
+
 			$new_payment = wu_membership_create_new_payment($membership, false, ! $trial);
+
+			if (is_wp_error($new_payment)) {
+				return;
+			}
 
 			/*
 			 * Update the membership status.
 			 */
 			$membership->set_status(Membership_Status::ON_HOLD);
-
-			$saved = $membership->save();
+			$membership->save();
 
 			$payment_url = add_query_arg(
 				[
@@ -503,8 +538,8 @@ class Cron implements \WP_Ultimo\Interfaces\Singleton {
 			);
 
 			wu_do_event('renewal_payment_created', $payload);
-
-			return;
+		} finally {
+			$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Named locks are connection-scoped and never cached.
 		}
 	}
 

@@ -58,6 +58,29 @@ class Scheduler_Functions_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test unique recurring actions are not inserted twice.
+	 */
+	public function test_schedule_unique_recurring_action_once(): void {
+
+		$hook = 'wu_test_unique_recurring_hook_' . wp_rand();
+
+		wu_schedule_recurring_action(time() + 3600, 86400, $hook, [], 'wu-test', true);
+		wu_schedule_recurring_action(time() + 3600, 86400, $hook, [], 'wu-test', true);
+
+		$actions = wu_get_scheduled_actions(
+			[
+				'hook'     => $hook,
+				'group'    => 'wu-test',
+				'status'   => \ActionScheduler_Store::STATUS_PENDING,
+				'per_page' => -1,
+			],
+			'ids'
+		);
+
+		$this->assertCount(1, $actions);
+	}
+
+	/**
 	 * Test wu_next_scheduled_action returns false when no action scheduled.
 	 */
 	public function test_next_scheduled_action_not_found(): void {
