@@ -40,6 +40,7 @@ class Passwordless_Auth_Test extends \WP_UnitTestCase {
 
 		remove_all_filters('wu_passwordless_otp_code');
 		remove_all_filters('wu_passwordless_should_send_otp');
+		remove_all_filters('check_password');
 
 		$this->truncate_auth_tables();
 		wu_save_setting('use_passwordless_login', 0);
@@ -87,6 +88,89 @@ class Passwordless_Auth_Test extends \WP_UnitTestCase {
 		$second_try = $service->verify($created['token'], '123456');
 
 		$this->assertWPError($second_try);
+	}
+
+	/**
+	 * Tests an OTP attempt is counted before its code is compared.
+	 */
+	public function test_otp_attempt_is_counted_before_code_is_compared() {
+
+		[$service, $created] = $this->create_otp_attempt('otp-counted-before-check@example.test');
+
+		add_filter(
+			'check_password',
+			function ($check) use ($service, $created) {
+
+				$row = $service->get_attempt_by_token($created['token']);
+
+				$this->assertSame(1, (int) $row->attempts);
+
+				return $check;
+			}
+		);
+
+		$result = $service->verify($created['token'], '000000');
+
+		$this->assertWPError($result);
+		$this->assertSame('invalid_otp', $result->get_error_code());
+	}
+
+	/**
+	 * Tests a concurrent attempt update is not overwritten after comparison.
+	 */
+	public function test_otp_attempt_does_not_overwrite_concurrent_update() {
+
+		global $wpdb;
+
+		[$service, $created] = $this->create_otp_attempt('otp-concurrent-update@example.test');
+
+		add_filter(
+			'check_password',
+			function ($check) use ($wpdb, $service, $created) {
+
+				$row = $service->get_attempt_by_token($created['token']);
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->update(
+					$service->get_table_name(),
+					['attempts' => 4],
+					['id' => (int) $row->id],
+					['%d'],
+					['%d']
+				);
+
+				return $check;
+			}
+		);
+
+		$result = $service->verify($created['token'], '000000');
+		$row    = $service->get_attempt_by_token($created['token']);
+
+		$this->assertWPError($result);
+		$this->assertSame('invalid_otp', $result->get_error_code());
+		$this->assertGreaterThanOrEqual(4, (int) $row->attempts);
+	}
+
+	/**
+	 * Tests a code cannot be used after all verification attempts are spent.
+	 */
+	public function test_otp_rejects_correct_code_after_attempt_limit() {
+
+		[$service, $created] = $this->create_otp_attempt('otp-attempt-limit@example.test');
+
+		for ($attempt = 0; $attempt < Email_OTP_Service::MAX_ATTEMPTS; $attempt++) {
+			$result = $service->verify($created['token'], '000000');
+
+			$this->assertWPError($result);
+			$this->assertSame('invalid_otp', $result->get_error_code());
+		}
+
+		$result = $service->verify($created['token'], '123456');
+		$row    = $service->get_attempt_by_token($created['token']);
+
+		$this->assertWPError($result);
+		$this->assertSame('otp_attempts_exceeded', $result->get_error_code());
+		$this->assertSame(Email_OTP_Service::MAX_ATTEMPTS, (int) $row->attempts);
 	}
 
 	/**
@@ -524,6 +608,36 @@ class Passwordless_Auth_Test extends \WP_UnitTestCase {
 		$reflection = new \ReflectionProperty($target, $property);
 		$reflection->setAccessible(true);
 		$reflection->setValue($target, $value);
+	}
+
+	/**
+	 * Creates an OTP attempt with a known code and no email delivery.
+	 *
+	 * @param string $email User email address.
+	 * @return array
+	 */
+	protected function create_otp_attempt($email) {
+
+		$user = self::factory()->user->create_and_get(
+			[
+				'user_email' => $email,
+			]
+		);
+
+		add_filter(
+			'wu_passwordless_otp_code',
+			function () {
+				return '123456';
+			}
+		);
+		add_filter('wu_passwordless_should_send_otp', '__return_false');
+
+		$service = new Email_OTP_Service();
+		$created = $service->create_and_send($user, $user->user_email);
+
+		$this->assertIsArray($created);
+
+		return [$service, $created];
 	}
 
 	/**

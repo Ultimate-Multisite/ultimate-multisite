@@ -177,13 +177,11 @@ class Email_OTP_Service {
 			return new \WP_Error('invalid_otp', __('That code has expired or is no longer valid. Send a new code, and make sure you entered the right email address.', 'ultimate-multisite'));
 		}
 
-		if ((int) $attempt->attempts >= self::MAX_ATTEMPTS) {
+		if ( ! $this->increment_attempts((int) $attempt->id)) {
 			return new \WP_Error('otp_attempts_exceeded', __('Too many code attempts. Request a new code and try again.', 'ultimate-multisite'));
 		}
 
 		if ( ! wp_check_password($code, $attempt->code_hash)) {
-			$this->increment_attempts((int) $attempt->id, (int) $attempt->attempts + 1);
-
 			return new \WP_Error('invalid_otp', __("That code isn't right. Check the code in your most recent email, or send a new code.", 'ultimate-multisite'));
 		}
 
@@ -311,26 +309,27 @@ class Email_OTP_Service {
 	 * Increments OTP attempts.
 	 *
 	 * @since 2.13.2
-	 * @param int $id       Attempt ID.
-	 * @param int $attempts Attempt count.
-	 * @return void
+	 * @param int $id Attempt ID.
+	 * @return bool
 	 */
-	protected function increment_attempts($id, $attempts) {
+	protected function increment_attempts($id) {
 
 		global $wpdb;
 
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->update(
-			$this->get_table_name(),
-			[
-				'attempts' => absint($attempts),
-			],
-			[
-				'id' => absint($id),
-			],
-			['%d'],
-			['%d']
+		$table = $this->get_table_name();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$result = $wpdb->query(
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"UPDATE {$table} SET attempts = attempts + 1 WHERE id = %d AND attempts < %d AND consumed_at IS NULL",
+				absint($id),
+				self::MAX_ATTEMPTS
+			)
 		);
+
+		return 1 === $result;
 	}
 
 	/**
