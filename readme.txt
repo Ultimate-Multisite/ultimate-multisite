@@ -256,7 +256,7 @@ No personal data, domains, IP addresses, or payment information are collected.
 = n.e.x.t =
 Version [n.e.x.t] - Released on 2026-XX-XX
 - Improved: Add-on update checks from sites connected to UltimateMultisite.com now identify the connected account. Update notices still work without an account or an active subscription.
-- Security: Template switching now only accepts site templates, or the customer's own sites when "Allow Users to use their own Sites as Templates" is on. Other sites on the network can no longer be used as the source.
+- Security: Template switching requests now require a valid nonce, so another site can no longer trigger a template switch for a logged-in customer.
 
 = 2.22.1 =
 Version [2.22.1] - Released on 2026-12-24

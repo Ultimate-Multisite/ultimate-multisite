@@ -66,6 +66,17 @@ class Light_Ajax {
 				'wu_check_user_exists',
 				'wu_inline_login',
 
+				/**
+				 * Template Switching Action
+				 *
+				 * Skips only the generic `r` referer check. The handler,
+				 * Template_Switching_Element::switch_template(), verifies its
+				 * own `wu_switch_template` nonce and answers with a JSON
+				 * `invalid_nonce` error the UI can display, instead of the
+				 * bare `-1` the generic check would produce.
+				 */
+				'wu_switch_template',
+
 			]
 		);
 
