@@ -124,12 +124,17 @@ class Membership_Edit_Admin_Page extends Edit_Admin_Page {
 				'title' => __('Preview', 'ultimate-multisite'),
 				'url'   => add_query_arg('preview-swap', 1),
 			],
+			'cancel'  => [
+				'title'   => __('Cancel scheduled change', 'ultimate-multisite'),
+				'url'     => \WP_Ultimo\UI\Current_Membership_Element::get_instance()->get_cancel_scheduled_change_url($this->get_object()),
+				'classes' => 'wubox',
+			],
 		];
 
-		$date = new \DateTime($swap_order->scheduled_date);
+		$date = date_i18n(get_option('date_format'), strtotime($swap_order->scheduled_date));
 
 		// translators: %s is the date, using the site format options
-		$message = sprintf(__('There is a change scheduled to take place on this membership in <strong>%s</strong>. You can preview the changes here. Scheduled changes are usually created by downgrades.', 'ultimate-multisite'), $date->format(get_option('date_format')));
+		$message = sprintf(__('There is a change scheduled to take place on this membership in <strong>%s</strong>. You can preview the changes here. Scheduled changes are usually created by downgrades.', 'ultimate-multisite'), $date);
 
 		WP_Ultimo()->notices->add($message, 'warning', 'network-admin', false, $actions);
 	}
@@ -1114,10 +1119,10 @@ class Membership_Edit_Admin_Page extends Edit_Admin_Page {
 				],
 			];
 
-			$date = new \DateTime($swap_order->scheduled_date);
+			$date = date_i18n(get_option('date_format'), strtotime($swap_order->scheduled_date));
 
 			// translators: %s is the date, using the site format options
-			$message = sprintf(__('This is a <strong>preview</strong>. This page displays the final stage of the membership after the changes scheduled for <strong>%s</strong>. Saving here will persist these changes, so be careful.', 'ultimate-multisite'), $date->format(get_option('date_format')));
+			$message = sprintf(__('This is a <strong>preview</strong>. This page displays the final stage of the membership after the changes scheduled for <strong>%s</strong>. Saving here will persist these changes, so be careful.', 'ultimate-multisite'), $date);
 
 			WP_Ultimo()->notices->add($message, 'info', 'network-admin', false, $actions);
 
@@ -1715,6 +1720,12 @@ class Membership_Edit_Admin_Page extends Edit_Admin_Page {
 		if (is_wp_error($saved)) {
 			wp_send_json_error($saved);
 		}
+
+		// The plan chosen here replaces a change that was scheduled before.
+		if ($membership->get_scheduled_swap()) {
+			$membership->delete_scheduled_swap();
+		}
+
 		$referer = isset($_SERVER['HTTP_REFERER']) ? sanitize_url(wp_unslash($_SERVER['HTTP_REFERER'])) : '';
 
 		wp_send_json_success(

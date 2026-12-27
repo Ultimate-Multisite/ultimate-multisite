@@ -298,7 +298,11 @@ class Manual_Gateway extends Base_Gateway {
 		if ($payment->get_total() === 0.00) {
 			$payment->set_status(Payment_Status::COMPLETED);
 			$payment->save();
-			if ($cart->has_trial()) {
+			if ('downgrade' === $type) {
+				// Nothing to confirm: the current period is already paid.
+				$membership->set_status(Membership_Status::ACTIVE);
+				$membership->save();
+			} elseif ($cart->has_trial()) {
 				$membership->set_status(Membership_Status::TRIALING);
 				$membership->save();
 			}

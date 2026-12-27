@@ -47,6 +47,14 @@ class Query extends \BerlinDB\Database\Query {
 	protected static $added_globals = [];
 
 	/**
+	 * Metadata cache groups already registered as non-persistent.
+	 *
+	 * @since n.e.x.t
+	 * @var array
+	 */
+	protected static $added_non_persistent = [];
+
+	/**
 	 * Plural version for a group of items.
 	 *
 	 * @since  2.0.0
@@ -100,6 +108,20 @@ class Query extends \BerlinDB\Database\Query {
 			wp_cache_add_global_groups([$cache_group]);
 
 			self::$added_globals[] = $cache_group;
+		}
+
+		/*
+		 * WordPress caches metadata per site, but these rows belong to the
+		 * network: a change made on the main site would stay invisible on the
+		 * customer's site. The group cannot be global, because networks share
+		 * the group name and reuse the same IDs, so it is not persisted.
+		 */
+		$meta_group = $this->get_meta_type() . '_meta';
+
+		if ($this->global_cache && str_starts_with($meta_group, 'wu_') && ! in_array($meta_group, self::$added_non_persistent, true)) {
+			wp_cache_add_non_persistent_groups([$meta_group]);
+
+			self::$added_non_persistent[] = $meta_group;
 		}
 
 		parent::__construct($query);
