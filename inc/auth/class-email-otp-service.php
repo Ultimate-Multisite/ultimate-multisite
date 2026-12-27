@@ -355,7 +355,7 @@ class Email_OTP_Service {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->prepare(
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				"UPDATE {$table} SET consumed_at = %s WHERE id = %d",
+				"UPDATE {$table} SET consumed_at = %s WHERE id = %d AND consumed_at IS NULL",
 				current_time('mysql', true),
 				absint($id)
 			)

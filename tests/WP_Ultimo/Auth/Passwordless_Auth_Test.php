@@ -132,8 +132,14 @@ class Passwordless_Auth_Test extends \WP_UnitTestCase {
 
 		$row = $service->get_attempt_by_token($created['token']);
 
-		// Consume the row after verify() has read it and before it counts the attempt.
-		$consume_before_count = function ($query) use ($wpdb, $service, $row, &$consume_before_count) {
+		/*
+		 * Consume the row after verify() has read it and before it counts the
+		 * attempt. The timestamp is in the past so it differs from the one
+		 * verify() would write: a consume() without its unconsumed-row guard
+		 * would then update the row and log the user in a second time.
+		 */
+		$consumed_at          = gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS);
+		$consume_before_count = function ($query) use ($wpdb, $service, $row, $consumed_at, &$consume_before_count) {
 
 			if (str_contains($query, 'SET attempts = attempts + 1')) {
 				remove_filter('query', $consume_before_count);
@@ -141,7 +147,7 @@ class Passwordless_Auth_Test extends \WP_UnitTestCase {
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 				$wpdb->update(
 					$service->get_table_name(),
-					['consumed_at' => current_time('mysql', true)],
+					['consumed_at' => $consumed_at],
 					['id' => (int) $row->id],
 					['%s'],
 					['%d']
@@ -159,6 +165,7 @@ class Passwordless_Auth_Test extends \WP_UnitTestCase {
 
 		$this->assertWPError($result);
 		$this->assertSame('invalid_otp', $result->get_error_code());
+		$this->assertSame($consumed_at, $service->get_attempt_by_token($created['token'])->consumed_at, 'The first consume must not be overwritten.');
 	}
 
 	/**
