@@ -73,7 +73,7 @@ all changes from the import at one time preventing the write from overwhelming t
 You can also pass `--blog_id` to the `import all` command, in that case the import will override an existing subsite.
 
 ```
-$ wp mu-migration import all site.zip --new_url=multisite.dev/site --blog_id=3
+$ wp mu-migration import all site.zip --new_url=multisite.dev/site --blog_id=3 --overwrite
 ```
 
 In some edge cases it's possible that MU-Migration won't be able to recognize all custom tables while doing the export of a subsite in multisite

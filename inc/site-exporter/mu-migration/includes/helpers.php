@@ -304,18 +304,119 @@ function extract_sql_table_names($filename) {
 		return [];
 	}
 
-	$pattern = '/^\s*(?:\/\*!\d+\s+)?(?:DROP\s+TABLE(?:\s+IF\s+EXISTS)?|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|INSERT(?:\s+IGNORE)?\s+INTO|REPLACE(?:\s+INTO)?|LOCK\s+TABLES|ALTER\s+TABLE|TRUNCATE(?:\s+TABLE)?|DELETE\s+FROM|UPDATE|RENAME\s+TABLE)\s+`?([A-Za-z0-9_$]+)`?/i';
+	$pattern = '/^\s*(?:\/\*!\d+\s+)?(DROP\s+TABLES?(?:\s+IF\s+EXISTS)?|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|INSERT(?:\s+IGNORE)?\s+INTO|REPLACE(?:\s+INTO)?|LOCK\s+TABLES|ALTER\s+TABLE|TRUNCATE(?:\s+TABLE)?|DELETE\s+FROM|UPDATE|RENAME\s+TABLE)\s+/i';
 	$tables  = [];
 
 	while ( false !== ($line = fgets($handle)) ) {
-		if ( preg_match($pattern, $line, $matches) ) {
-			$tables[ $matches[1] ] = true;
+		if ( ! preg_match($pattern, $line, $matches) ) {
+			continue;
+		}
+
+		foreach ( parse_sql_statement_tables(strtoupper(preg_replace('/\s+/', ' ', $matches[1])), substr($line, strlen($matches[0]))) as $name ) {
+			$tables[ $name ] = true;
 		}
 	}
 
 	fclose($handle);
 
 	return array_map('strval', array_keys($tables));
+}
+
+/**
+ * Name reported for a statement the extractor cannot fully parse.
+ *
+ * It never starts with a valid table prefix, so validation rejects it.
+ *
+ * @since n.e.x.t
+ */
+const UNPARSEABLE_SQL_TABLE = '(unparseable SQL statement)';
+
+/**
+ * Parses the table operands of one SQL statement line.
+ *
+ * Every operand of DROP/LOCK/RENAME lists is returned, quoted identifiers are
+ * read in full (hyphens, escaped backticks), and anything the parser cannot
+ * account for (a second statement on the line, `INSERT ... SELECT`, trailing
+ * operands) yields UNPARSEABLE_SQL_TABLE so the archive is refused.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $kind Normalised statement keywords, e.g. `DROP TABLE IF EXISTS`.
+ * @param string $rest The line after the statement keywords.
+ * @return array<int,string>
+ */
+function parse_sql_statement_tables($kind, $rest) {
+	$ident = '(?:`((?:[^`]|``)+)`|([A-Za-z0-9_$]+))';
+	$names = [];
+	$read  = static function (&$text) use ($ident, &$names) {
+		if ( ! preg_match('/^\s*' . $ident . '/', $text, $m) ) {
+			return false;
+		}
+
+		$name    = isset($m[2]) && '' !== $m[2] ? $m[2] : str_replace('``', '`', $m[1]);
+		$names[] = $name;
+		$text    = substr($text, strlen($m[0]));
+
+		return true;
+	};
+
+	if ( ! $read($rest) ) {
+		return [ UNPARSEABLE_SQL_TABLE ];
+	}
+
+	$is_list = 0 === strpos($kind, 'DROP') || 0 === strpos($kind, 'LOCK') || 0 === strpos($kind, 'RENAME');
+
+	if ( $is_list ) {
+		while ( true ) {
+			if ( 0 === strpos($kind, 'LOCK') ) {
+				$rest = (string) preg_replace('/^\s+(?:AS\s+' . $ident . '\s+)?(?:READ(?:\s+LOCAL)?|(?:LOW_PRIORITY\s+)?WRITE)\b/i', '', $rest);
+			} elseif ( 0 === strpos($kind, 'RENAME') ) {
+				if ( ! preg_match('/^\s+TO\b/i', $rest, $m) ) {
+					return [ UNPARSEABLE_SQL_TABLE ];
+				}
+
+				$rest = substr($rest, strlen($m[0]));
+
+				if ( ! $read($rest) ) {
+					return [ UNPARSEABLE_SQL_TABLE ];
+				}
+			}
+
+			if ( ! preg_match('/^\s*,/', $rest, $m) ) {
+				break;
+			}
+
+			$rest = substr($rest, strlen($m[0]));
+
+			if ( ! $read($rest) ) {
+				return [ UNPARSEABLE_SQL_TABLE ];
+			}
+		}
+
+		if ( ! preg_match('/^\s*(?:(?:RESTRICT|CASCADE)\s*)?;?\s*(?:(?:--|#).*)?$/i', $rest) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return $names;
+	}
+
+	if ( 0 === strpos($kind, 'INSERT') || 0 === strpos($kind, 'REPLACE') ) {
+		// Data lines may legitimately contain quoted semicolons; only the shape of the statement head is checked.
+		if ( ! preg_match('/^\s*(?:\([^)]*\)\s*)?(?:VALUES?|SET)\b/i', $rest) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return $names;
+	}
+
+	// Remove quoted strings and identifiers, then refuse a second statement on the line.
+	$stripped = (string) preg_replace([ "/'(?:[^'\\\\]|\\\\.|'')*'/s", '/`(?:[^`]|``)*`/' ], '', $rest);
+
+	if ( preg_match('/;\s*[^\s;]/', $stripped) && ! preg_match('/;\s*(?:--|#)/', $stripped) ) {
+		$names[] = UNPARSEABLE_SQL_TABLE;
+	}
+
+	return $names;
 }
 
 /**

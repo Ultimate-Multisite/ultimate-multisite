@@ -600,7 +600,12 @@ final class Site_Exporter {
 				<tbody>
 					<?php foreach ($pending_imports as $hash => $pending) : ?>
 					<tr>
-						<td><?php echo esc_html(basename($pending->options[0] ?? '')); ?></td>
+						<td>
+							<?php echo esc_html(basename($pending->options[0] ?? '')); ?>
+							<?php if ( ! empty($pending->options[1]['error']) ) : ?>
+								<br><strong><?php esc_html_e('Import failed:', 'ultimate-multisite'); ?></strong> <?php echo esc_html($pending->options[1]['error']); ?>
+							<?php endif; ?>
+						</td>
 						<td>
 							<a href="<?php echo esc_url(wp_nonce_url(add_query_arg('wu-cancel-import', $hash), 'wu-cancel-import')); ?>" class="button button-small">
 								<?php esc_html_e('Cancel', 'ultimate-multisite'); ?>
@@ -980,7 +985,12 @@ final class Site_Exporter {
 				<tbody>
 					<?php foreach ($pending_imports as $hash => $pending) : ?>
 					<tr>
-						<td><?php echo esc_html(basename($pending->options[0] ?? '')); ?></td>
+						<td>
+							<?php echo esc_html(basename($pending->options[0] ?? '')); ?>
+							<?php if ( ! empty($pending->options[1]['error']) ) : ?>
+								<br><strong><?php esc_html_e('Import failed:', 'ultimate-multisite'); ?></strong> <?php echo esc_html($pending->options[1]['error']); ?>
+							<?php endif; ?>
+						</td>
 						<td><?php echo esc_html($pending->options[1]['new_url'] ?? ''); ?></td>
 						<td>
 							<a href="<?php echo esc_url(wp_nonce_url(add_query_arg('wu-cancel-import', $hash), 'wu-cancel-import')); ?>" class="button button-small">

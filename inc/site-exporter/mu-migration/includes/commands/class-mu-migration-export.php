@@ -452,6 +452,10 @@ class ExportCommand extends MUMigrationBase {
 			$this->assoc_args['non-default-tables']
 		);
 
+		if ( ! is_array($export_tables) || empty($export_tables) ) {
+			\WP_CLI::error(__('Unable to get the list of tables to be exported', 'mu-migration'));
+		}
+
 		$site_data['tables'] = $export_tables;
 
 		$tables_assoc_args = [

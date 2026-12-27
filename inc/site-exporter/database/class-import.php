@@ -196,7 +196,17 @@ class Import {
 	private function query(string $query) {
 
 		try {
-			return $this->db->query($query);
+			$statement = $this->db->query($query);
+
+			// A multi-statement query reports later failures only when
+			// its remaining result sets are consumed.
+			if ($statement instanceof \PDOStatement) {
+				while ($statement->nextRowset()) {
+					continue;
+				}
+			}
+
+			return $statement;
 		} catch (PDOException $e) {
 			$this->errors[] = 'Error with query: ' . $e->getMessage();
 			return false;
@@ -236,6 +246,8 @@ class Import {
 		}
 
 		foreach ($partition['allowed'] as $table) {
+			$table = str_replace('`', '``', $table);
+
 			if ($this->forceDropTables === true) {
 				// Delete table with foreign key checks disabled — split into
 				// separate statements because PDO does not support multi-statement
