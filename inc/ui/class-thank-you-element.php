@@ -414,6 +414,42 @@ class Thank_You_Element extends Base_Element {
 	}
 
 	/**
+	 * Returns the confirmation of a scheduled plan change, if the payment made one.
+	 *
+	 * Nothing is charged on that day, so thanking for a payment is misleading.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment    $payment    The payment being displayed.
+	 * @param \WP_Ultimo\Models\Membership $membership The membership of the payment.
+	 * @return string Empty when the payment did not schedule the pending change.
+	 */
+	public function get_scheduled_change_message($payment, $membership) {
+
+		$cart = $payment->get_meta('wu_original_cart');
+		$swap = $membership->get_scheduled_swap();
+
+		if ( ! $swap || ! is_a($cart, \WP_Ultimo\Checkout\Cart::class) || 'downgrade' !== $cart->get_cart_type() || $cart->get_plan_id() !== $swap->order->get_plan_id()) {
+			return '';
+		}
+
+		$new_plan     = wu_get_product($cart->get_plan_id());
+		$current_plan = $membership->get_plan();
+
+		if ( ! $new_plan || ! $current_plan) {
+			return '';
+		}
+
+		return sprintf(
+			// translators: %1$s is the new plan name, %2$s is a date, %3$s is the current plan name.
+			esc_html__('Your plan will change to %1$s on %2$s. You were not charged today, and you keep %3$s until then. You can cancel this change from your account page.', 'ultimate-multisite'),
+			'<strong>' . esc_html($new_plan->get_name()) . '</strong>',
+			'<strong>' . esc_html(wu_date($swap->scheduled_date)->format(get_option('date_format'))) . '</strong>',
+			esc_html($current_plan->get_name())
+		);
+	}
+
+	/**
 	 * Runs early on the request lifecycle as soon as we detect the shortcode is present.
 	 *
 	 * @since 2.0.0
@@ -491,6 +527,12 @@ class Thank_You_Element extends Base_Element {
 		$atts = wp_parse_args($atts, $this->defaults());
 
 		$atts['thank_you_message_pending'] = $this->get_pending_thank_you_message($this->payment, $atts['thank_you_message_pending']);
+
+		$scheduled_change_message = $this->get_scheduled_change_message($this->payment, $this->membership);
+
+		if ($scheduled_change_message) {
+			$atts['thank_you_message'] = $scheduled_change_message;
+		}
 
 		/*
 		 * Deal with conversion tracking
