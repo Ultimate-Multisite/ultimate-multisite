@@ -157,6 +157,7 @@ class Template_Switching_Element extends Base_Element {
 			'wu_template_switching_params',
 			[
 				'ajaxurl' => wu_ajax_url(),
+				'nonce'   => wp_create_nonce('wu_switch_template'),
 				'i18n'    => [
 					'reset_confirm' => __('Re-apply your current template? This will overwrite your site content with a fresh copy of the template. This cannot be undone.', 'ultimate-multisite'),
 				],
@@ -376,6 +377,13 @@ class Template_Switching_Element extends Base_Element {
 		 */
 		if ( ! wu_get_setting('allow_template_switching', true)) {
 			wp_send_json_error(new \WP_Error('template_switching_disabled', __('Template switching is disabled.', 'ultimate-multisite')));
+			return;
+		}
+
+		$nonce = wu_request('nonce', '');
+
+		if ( ! is_string($nonce) || ! wp_verify_nonce($nonce, 'wu_switch_template')) {
+			wp_send_json_error(new \WP_Error('invalid_nonce', __('Your template switch request expired. Please reload the page and try again.', 'ultimate-multisite')));
 			return;
 		}
 
