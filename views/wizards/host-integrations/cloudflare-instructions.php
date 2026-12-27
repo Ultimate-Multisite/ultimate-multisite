@@ -78,3 +78,25 @@ defined('ABSPATH') || exit;
 	<strong><?php esc_html_e('Customer DNS requirement:', 'ultimate-multisite'); ?></strong><br>
 	<?php esc_html_e('Your customers must add a CNAME record pointing their custom domain to your fallback origin (e.g. your main domain or a dedicated CNAME target). Cloudflare will verify domain ownership via HTTP before issuing the certificate.', 'ultimate-multisite'); ?>
 </p>
+
+<hr class="wu-my-6">
+
+<h3 class="wu-m-0 wu-py-4 wu-text-lg" id="cloudflare-zone-onboarding">
+	<?php esc_html_e('Automatic Zones for Mapped Domains (Optional)', 'ultimate-multisite'); ?>
+</h3>
+
+<p class="wu-text-sm wu-bg-green-100 wu-p-4 wu-text-green-700 wu-rounded">
+	<strong><?php esc_html_e('What is this?', 'ultimate-multisite'); ?></strong><br>
+	<?php esc_html_e('When you add your Cloudflare Account ID, mapping a domain that has no zone yet creates the zone in your account. The customer only has to change their nameservers to the two shown in their dashboard. Once Cloudflare reports the zone as active, the web records for the domain, and any email records supplied by an email provider, are published automatically.', 'ultimate-multisite'); ?>
+</p>
+
+<ol class="wu-text-sm wu-list-decimal wu-pl-6 wu-space-y-2">
+	<li><?php esc_html_e('Copy your Account ID from the Cloudflare dashboard (the Overview page of any zone shows it in the sidebar).', 'ultimate-multisite'); ?></li>
+	<li><?php esc_html_e('Make sure your API token has the "Zone: Edit" and "DNS: Edit" permissions for all zones in that account.', 'ultimate-multisite'); ?></li>
+	<li><?php esc_html_e('Paste the Account ID into the Account ID field on the next step.', 'ultimate-multisite'); ?></li>
+</ol>
+
+<p class="wu-text-sm wu-bg-yellow-100 wu-p-4 wu-text-yellow-700 wu-rounded wu-mt-4">
+	<strong><?php esc_html_e('About imported records:', 'ultimate-multisite'); ?></strong><br>
+	<?php esc_html_e('Cloudflare copies the domain’s existing DNS records into a new zone. Every imported record other than the mapped website hostnames is set to DNS only, so mail servers, autodiscover and mail-provider records keep working. Removing a domain from a site never deletes the zone, and only the website records created by Ultimate Multisite are removed.', 'ultimate-multisite'); ?>
+</p>

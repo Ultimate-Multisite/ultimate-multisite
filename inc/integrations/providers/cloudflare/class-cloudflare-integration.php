@@ -35,7 +35,7 @@ class Cloudflare_Integration extends Integration {
 		$this->set_logo(function_exists('wu_get_asset') ? wu_get_asset('cloudflare.svg', 'img/hosts') : '');
 		$this->set_tutorial_link('https://ultimatemultisite.com/docs/user-guide/host-integrations/cloudflare');
 		$this->set_constants(['WU_CLOUDFLARE_API_KEY', 'WU_CLOUDFLARE_ZONE_ID']);
-		$this->set_optional_constants(['WU_CLOUDFLARE_SAAS_ZONE_ID']);
+		$this->set_optional_constants(['WU_CLOUDFLARE_SAAS_ZONE_ID', 'WU_CLOUDFLARE_ACCOUNT_ID']);
 		$this->set_supports(['autossl']);
 	}
 
@@ -104,7 +104,136 @@ class Cloudflare_Integration extends Integration {
 				'placeholder' => __('e.g. 644c7705723d62e31f700bb798219c75', 'ultimate-multisite'),
 				'desc'        => __('Optional. The Zone ID of the Cloudflare zone with Custom Hostnames enabled. When set, custom domains added to subsites will be registered as Custom Hostnames in that zone, enabling automatic SSL provisioning for mapped domains.', 'ultimate-multisite'),
 			],
+			'WU_CLOUDFLARE_ACCOUNT_ID'   => [
+				'title'       => __('Account ID', 'ultimate-multisite'),
+				'placeholder' => __('e.g. 023e105f4ecef8ad9ca31a8372d0c353', 'ultimate-multisite'),
+				'desc'        => __('Optional. When set, mapping a domain that has no Cloudflare zone yet creates the zone in this account and shows the customer the nameservers to switch to. The API token needs the Zone:Edit and DNS:Edit permissions for the account.', 'ultimate-multisite'),
+			],
 		];
+	}
+
+	/**
+	 * Returns the configured Cloudflare account ID, or an empty string.
+	 *
+	 * @since n.e.x.t
+	 * @return string
+	 */
+	public function get_account_id() {
+
+		return trim($this->get_credential('WU_CLOUDFLARE_ACCOUNT_ID'));
+	}
+
+	/**
+	 * Whether full-zone onboarding is enabled (an account ID is configured).
+	 *
+	 * @since n.e.x.t
+	 * @return bool
+	 */
+	public function is_zone_onboarding_enabled() {
+
+		return '' !== $this->get_account_id();
+	}
+
+	/**
+	 * Fetches a zone by ID.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $zone_id The Cloudflare zone ID.
+	 * @return object|\WP_Error The zone object (the API `result`).
+	 */
+	public function get_zone(string $zone_id) {
+
+		$response = $this->cloudflare_api_call('client/v4/zones/' . rawurlencode($zone_id));
+
+		if (is_wp_error($response)) {
+			return $response;
+		}
+
+		if (empty($response->result)) {
+			return new \WP_Error('cloudflare-zone-not-found', __('Cloudflare returned no zone for this ID.', 'ultimate-multisite'));
+		}
+
+		return $response->result;
+	}
+
+	/**
+	 * Finds a zone by its exact name, limited to the configured account.
+	 *
+	 * Zones of any status are returned (pending zones included).
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $name The zone name, e.g. example.com.
+	 * @return object|null|\WP_Error The zone, null when none exists, or an error when the lookup failed.
+	 */
+	public function find_zone_by_name(string $name) {
+
+		$query      = ['name' => $name];
+		$account_id = $this->get_account_id();
+
+		if ('' !== $account_id) {
+			$query['account.id'] = $account_id;
+		}
+
+		$response = $this->cloudflare_api_call('client/v4/zones', 'GET', $query);
+
+		if (is_wp_error($response)) {
+			return $response;
+		}
+
+		foreach ((array) ($response->result ?? []) as $zone) {
+			if (strtolower((string) ($zone->name ?? '')) !== strtolower($name)) {
+				continue;
+			}
+
+			// Only operate on zones that belong to the configured account.
+			if ('' !== $account_id && isset($zone->account->id) && $account_id !== (string) $zone->account->id) {
+				continue;
+			}
+
+			return $zone;
+		}
+
+		return null;
+	}
+
+	/**
+	 * Creates a full (nameserver-delegated) zone in the configured account.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $name The zone name, e.g. example.com.
+	 * @return object|\WP_Error The created zone (the API `result`).
+	 */
+	public function create_zone(string $name) {
+
+		$account_id = $this->get_account_id();
+
+		if ('' === $account_id) {
+			return new \WP_Error('cloudflare-no-account-id', __('No Cloudflare account ID is configured.', 'ultimate-multisite'));
+		}
+
+		$response = $this->cloudflare_api_call(
+			'client/v4/zones',
+			'POST',
+			[
+				'name'       => $name,
+				'account'    => ['id' => $account_id],
+				'type'       => 'full',
+				'jump_start' => true,
+			]
+		);
+
+		if (is_wp_error($response)) {
+			return $response;
+		}
+
+		if (empty($response->result)) {
+			return new \WP_Error('cloudflare-zone-create-failed', __('Cloudflare did not return the created zone.', 'ultimate-multisite'));
+		}
+
+		return $response->result;
 	}
 
 	/**
