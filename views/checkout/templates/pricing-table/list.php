@@ -22,6 +22,9 @@ foreach ($products as $index => &$_product) {
 	}
 }
 
+$current_membership = wu_is_update_page() ? WP_Ultimo()->currents->get_membership() : false;
+$current_plan_id    = $current_membership ? (int) $current_membership->get_plan_id() : 0;
+
 ?>
 <div class="">
 
@@ -56,6 +59,9 @@ foreach ($products as $index => &$_product) {
 			<div class="wu-text-sm">
 			<span id="server-size-0-label" class="wu-font-semibold wu-block wu-text-gray-900">
 				<?php echo esc_html($product->get_name()); ?>
+				<?php if ($current_plan_id && in_array($current_plan_id, [(int) $product->get_id(), (int) $product->get_parent_id()], true)) : ?>
+				<span class="wu-current-plan wu-bg-green-200 wu-text-green-700 wu-rounded wu-px-2 wu-py-1 wu-text-xs wu-font-normal"><?php esc_html_e('Current plan', 'ultimate-multisite'); ?></span>
+				<?php endif; ?>
 			</span>
 			<div id="server-size-0-description-0" class="wu-text-gray-600">
 				<p class="sm:wu-inline">
