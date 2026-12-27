@@ -136,6 +136,22 @@ class Light_Ajax_Test extends WP_UnitTestCase {
 		unset($_REQUEST['action']);
 	}
 
+	public function test_should_not_skip_referer_check_for_template_switching() {
+		$instance = Light_Ajax::get_instance();
+
+		$method = new \ReflectionMethod(Light_Ajax::class, 'should_skip_referer_check');
+
+		if (PHP_VERSION_ID < 80100) {
+			$method->setAccessible(true);
+		}
+
+		$_REQUEST['action'] = 'wu_switch_template';
+		$result             = $method->invoke($instance);
+		$this->assertFalse($result);
+
+		unset($_REQUEST['action']);
+	}
+
 	public function test_should_not_skip_referer_check_when_no_action() {
 		$instance = Light_Ajax::get_instance();
 
