@@ -10,6 +10,7 @@
 namespace WP_Ultimo\UI;
 
 use Psr\Log\LogLevel;
+use WP_Ultimo\Database\Sites\Site_Type;
 use WP_Ultimo\Managers\Field_Templates_Manager;
 
 // Exit if accessed directly
@@ -389,16 +390,34 @@ class Template_Switching_Element extends Base_Element {
 
 		$template_id = (int) wu_request('template_id', '');
 
-		// false means MODE_DEFAULT (no restriction) — all templates are allowed.
-		$available_templates = $this->site->get_limitations()->site_templates->get_available_site_templates();
-
-		if (false !== $available_templates && ! in_array($template_id, array_map('intval', $available_templates), true)) {
+		if ( ! $this->is_template_allowed_by_plan($template_id)) {
 			wp_send_json_error(new \WP_Error('not_authorized', __('You are not allowed to use this template.', 'ultimate-multisite')));
 			return;
 		}
 
 		if ( ! $template_id) {
 			wp_send_json_error(new \WP_Error('template_id_required', __('You need to provide a valid template to duplicate.', 'ultimate-multisite')));
+			return;
+		}
+
+		/*
+		 * The plan's template list above only restricts the choice when the
+		 * plan sets one. The requested ID must also be a site the customer may
+		 * copy, or any site on the network could be used as the source.
+		 */
+		if ( ! $this->is_switchable_template($template_id)) {
+			wu_log_add(
+				'template-switching',
+				sprintf(
+					'switch_template: template_not_allowed — wp_user_id=%d, site_id=%d, template_id=%d',
+					get_current_user_id(),
+					(int) $this->site->get_id(),
+					$template_id
+				),
+				LogLevel::WARNING
+			);
+
+			wp_send_json_error(new \WP_Error('not_authorized', __('You are not allowed to use this template.', 'ultimate-multisite')));
 			return;
 		}
 
@@ -478,6 +497,66 @@ class Template_Switching_Element extends Base_Element {
 				),
 			]
 		);
+	}
+
+	/**
+	 * Checks whether the plan of the current site allows a template.
+	 *
+	 * A plan with no template list allows every template.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $template_id ID of the site requested as the template.
+	 * @return bool
+	 */
+	private function is_template_allowed_by_plan(int $template_id): bool {
+
+		// false means MODE_DEFAULT (no restriction) — all templates are allowed.
+		$available_templates = $this->site->get_limitations()->site_templates->get_available_site_templates();
+
+		return false === $available_templates || in_array($template_id, array_map('intval', $available_templates), true);
+	}
+
+	/**
+	 * Checks whether a site may be used as the source of a template switch.
+	 *
+	 * A switch copies the source site's database tables, files and users into
+	 * the customer's site, so the source must be a site the customer is allowed
+	 * to copy. This follows the checkout rule in
+	 * \WP_Ultimo\Helpers\Validation_Rules\Site_Template: a template site, or
+	 * one of the customer's own sites when "allow own site as template" is on.
+	 * The second case keeps "Reset" working for sites created from the
+	 * customer's own site.
+	 *
+	 * Network admins get no exception: the switching screen only offers
+	 * templates, and admins can copy any other site from the network admin.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $template_id ID of the site requested as the template.
+	 * @return bool
+	 */
+	private function is_switchable_template(int $template_id): bool {
+
+		$template = wu_get_site($template_id);
+
+		if ( ! $template) {
+			return false;
+		}
+
+		$type = $template->get_type();
+
+		if (Site_Type::SITE_TEMPLATE === $type) {
+			return true;
+		}
+
+		if (Site_Type::CUSTOMER_OWNED !== $type || ! wu_get_setting('allow_own_site_as_template', false)) {
+			return false;
+		}
+
+		$customer = wu_get_current_customer();
+
+		return $customer && (int) $template->get_customer_id() === (int) $customer->get_id();
 	}
 
 	/**
@@ -618,12 +697,18 @@ class Template_Switching_Element extends Base_Element {
 				}
 			};
 
-			$current_card_renderer = function () use ($current_template, $current_template_id) {
+			// Reset re-applies the stored template, so only offer it when the handler would accept that site.
+			$can_reset = $current_template_id > 0
+				&& $this->is_template_allowed_by_plan($current_template_id)
+				&& $this->is_switchable_template($current_template_id);
+
+			$current_card_renderer = function () use ($current_template, $current_template_id, $can_reset) {
 				wu_get_template(
 					'ui/template-switching-current',
 					[
 						'current_template'     => $current_template,
 						'original_template_id' => $current_template_id,
+						'can_reset'            => $can_reset,
 					]
 				);
 			};
