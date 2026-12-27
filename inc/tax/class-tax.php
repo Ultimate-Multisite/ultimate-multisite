@@ -294,7 +294,16 @@ class Tax {
 	 */
 	public function save_taxes_rates(): void {
 
-		if ( ! check_ajax_referer('wu_tax_editing')) {
+		if ( ! current_user_can('manage_network')) {
+			wp_send_json(
+				[
+					'code'    => 'not-enough-permissions',
+					'message' => __('You don\'t have permission to alter tax rates', 'ultimate-multisite'),
+				]
+			);
+		}
+
+		if ( ! check_ajax_referer('wu_tax_editing', false, false)) {
 			wp_send_json(
 				[
 					'code'    => 'not-enough-permissions',

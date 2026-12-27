@@ -9,11 +9,14 @@
 namespace WP_Ultimo\Tax;
 
 use WP_UnitTestCase;
+use WP_Ultimo\Tests\Ajax_JSON_Test_Trait;
 
 /**
  * Test Tax class functionality.
  */
 class Tax_Test extends WP_UnitTestCase {
+
+	use Ajax_JSON_Test_Trait;
 
 	/**
 	 * The Tax instance under test.
@@ -38,6 +41,10 @@ class Tax_Test extends WP_UnitTestCase {
 	 * Tear down test fixtures.
 	 */
 	public function tear_down(): void {
+
+		unset($_REQUEST['_ajax_nonce'], $_GET['_ajax_nonce'], $_POST['_ajax_nonce']);
+		wp_set_current_user(0);
+
 		parent::tear_down();
 
 		// Clean up settings.
@@ -48,6 +55,159 @@ class Tax_Test extends WP_UnitTestCase {
 		remove_all_filters('wu_get_tax_rate_types');
 		remove_all_filters('wu_get_tax_rate_defaults');
 		remove_all_filters('wu_get_tax_rates');
+	}
+
+	/**
+	 * Call the tax-rate save handler and capture its JSON response.
+	 *
+	 * @param array|null $body Optional request body.
+	 * @return array{output: string, decoded: array, exception: bool}
+	 */
+	private function call_save_taxes_rates(?array $body = null): array {
+
+		if (null === $body) {
+			return $this->capture_ajax_json_response([$this->tax, 'save_taxes_rates']);
+		}
+
+		$stream_class = get_class(
+			new class() {
+
+				public static string $contents = '';
+
+				private int $position = 0;
+
+				public function stream_open(): bool {
+
+					$this->position = 0;
+
+					return true;
+				}
+
+				public function stream_read(int $count): string {
+
+					$data            = substr(self::$contents, $this->position, $count);
+					$this->position += strlen($data);
+
+					return $data;
+				}
+
+				public function stream_eof(): bool {
+
+					return $this->position >= strlen(self::$contents);
+				}
+
+				public function stream_stat(): array {
+
+					return [];
+				}
+			}
+		);
+
+		$stream_class::$contents = wp_json_encode($body);
+
+		$this->assertTrue(stream_wrapper_unregister('php'));
+		$this->assertTrue(stream_wrapper_register('php', $stream_class));
+
+		try {
+			return $this->capture_ajax_json_response([$this->tax, 'save_taxes_rates']);
+		} finally {
+			$this->assertTrue(stream_wrapper_restore('php'));
+		}
+	}
+
+	/**
+	 * Users without network-management access cannot save tax rates.
+	 */
+	public function test_save_taxes_rates_rejects_user_without_capability(): void {
+
+		$original_rates = [
+			'default' => [
+				'name'  => 'Original',
+				'rates' => [],
+			],
+		];
+
+		wu_save_option('tax_rates', $original_rates);
+
+		$user_id = $this->factory()->user->create(['role' => 'subscriber']);
+		wp_set_current_user($user_id);
+
+		$_REQUEST['_ajax_nonce'] = wp_create_nonce('wu_tax_editing');
+
+		$response = $this->call_save_taxes_rates();
+
+		$this->assertTrue($response['exception']);
+		$this->assertSame('not-enough-permissions', $response['decoded']['code']);
+		$this->assertSame($original_rates, wu_get_option('tax_rates'));
+	}
+
+	/**
+	 * Network administrators receive JSON when the nonce is invalid.
+	 */
+	public function test_save_taxes_rates_rejects_invalid_nonce_with_json(): void {
+
+		$original_rates = [
+			'default' => [
+				'name'  => 'Original',
+				'rates' => [],
+			],
+		];
+
+		wu_save_option('tax_rates', $original_rates);
+
+		$user_id = $this->factory()->user->create(['role' => 'administrator']);
+		grant_super_admin($user_id);
+		wp_set_current_user($user_id);
+
+		$_REQUEST['_ajax_nonce'] = 'invalid';
+
+		$response = $this->call_save_taxes_rates();
+
+		$this->assertTrue($response['exception']);
+		$this->assertSame('not-enough-permissions', $response['decoded']['code']);
+		$this->assertSame($original_rates, wu_get_option('tax_rates'));
+	}
+
+	/**
+	 * Network administrators with a valid nonce can save tax rates.
+	 */
+	public function test_save_taxes_rates_allows_network_admin_with_valid_nonce(): void {
+
+		$user_id = $this->factory()->user->create(['role' => 'administrator']);
+		grant_super_admin($user_id);
+		wp_set_current_user($user_id);
+
+		$_REQUEST['_ajax_nonce'] = wp_create_nonce('wu_tax_editing');
+
+		$response = $this->call_save_taxes_rates(
+			[
+				'tax_category' => 'Regional Taxes',
+				'tax_rates'    => [
+					'Regional Taxes' => [
+						'name'  => 'Regional Taxes',
+						'rates' => [
+							[
+								'title'         => 'Regional Rate',
+								'country'       => 'US',
+								'tax_rate'      => 10,
+								'selected'      => true,
+								'state_options' => ['CA'],
+							],
+						],
+					],
+				],
+			]
+		);
+
+		$saved_rates = wu_get_option('tax_rates');
+
+		$this->assertTrue($response['exception']);
+		$this->assertSame('success', $response['decoded']['code']);
+		$this->assertSame('regional-taxes', $response['decoded']['tax_category']);
+		$this->assertArrayHasKey('regional-taxes', $saved_rates);
+		$this->assertSame('Regional Rate', $saved_rates['regional-taxes']['rates'][0]['title']);
+		$this->assertArrayNotHasKey('selected', $saved_rates['regional-taxes']['rates'][0]);
+		$this->assertArrayNotHasKey('state_options', $saved_rates['regional-taxes']['rates'][0]);
 	}
 
 	/**
