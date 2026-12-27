@@ -390,10 +390,7 @@ class Template_Switching_Element extends Base_Element {
 
 		$template_id = (int) wu_request('template_id', '');
 
-		// false means MODE_DEFAULT (no restriction) — all templates are allowed.
-		$available_templates = $this->site->get_limitations()->site_templates->get_available_site_templates();
-
-		if (false !== $available_templates && ! in_array($template_id, array_map('intval', $available_templates), true)) {
+		if ( ! $this->is_template_allowed_by_plan($template_id)) {
 			wp_send_json_error(new \WP_Error('not_authorized', __('You are not allowed to use this template.', 'ultimate-multisite')));
 			return;
 		}
@@ -500,6 +497,24 @@ class Template_Switching_Element extends Base_Element {
 				),
 			]
 		);
+	}
+
+	/**
+	 * Checks whether the plan of the current site allows a template.
+	 *
+	 * A plan with no template list allows every template.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int $template_id ID of the site requested as the template.
+	 * @return bool
+	 */
+	private function is_template_allowed_by_plan(int $template_id): bool {
+
+		// false means MODE_DEFAULT (no restriction) — all templates are allowed.
+		$available_templates = $this->site->get_limitations()->site_templates->get_available_site_templates();
+
+		return false === $available_templates || in_array($template_id, array_map('intval', $available_templates), true);
 	}
 
 	/**
@@ -683,7 +698,9 @@ class Template_Switching_Element extends Base_Element {
 			};
 
 			// Reset re-applies the stored template, so only offer it when the handler would accept that site.
-			$can_reset = $current_template_id > 0 && $this->is_switchable_template($current_template_id);
+			$can_reset = $current_template_id > 0
+				&& $this->is_template_allowed_by_plan($current_template_id)
+				&& $this->is_switchable_template($current_template_id);
 
 			$current_card_renderer = function () use ($current_template, $current_template_id, $can_reset) {
 				wu_get_template(
