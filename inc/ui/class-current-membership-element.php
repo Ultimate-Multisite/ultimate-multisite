@@ -459,7 +459,7 @@ class Current_Membership_Element extends Base_Element {
 
 			if ($pending_swap_order) {
 				$atts['pending_change']      = $pending_swap_order->order->get_cart_descriptor();
-				$atts['pending_change_date'] = wu_date($pending_swap_order->scheduled_date)->format(get_option('date_format'));
+				$atts['pending_change_date'] = date_i18n(get_option('date_format'), strtotime($pending_swap_order->scheduled_date));
 
 				$swap_membership = (clone $this->membership)->swap($pending_swap_order->order);
 
