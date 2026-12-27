@@ -123,6 +123,14 @@ defined('ABSPATH') || exit;
 				<?php // translators: %1$s: date, %2$s: amount. ?>
 				<?php printf(esc_html__('There\'s a pending change for this membership, scheduled to take place on %1$s. Changing to %2$s.', 'ultimate-multisite'), '<strong>' . esc_html($pending_change_date) . '</strong>', '<strong>' . esc_html($pending_change) . '</strong>'); ?>
 
+				<a
+					title="<?php esc_attr_e('Cancel scheduled change', 'ultimate-multisite'); ?>"
+					class="wubox wu-block wu-mt-2 wu-text-yellow-700"
+					href="<?php echo esc_attr($element->get_cancel_scheduled_change_url($membership)); ?>"
+				>
+					<?php esc_html_e('Cancel scheduled change', 'ultimate-multisite'); ?>
+				</a>
+
 				</div>
 
 			</div>

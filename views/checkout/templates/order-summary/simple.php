@@ -221,7 +221,26 @@ defined('ABSPATH') || exit;
 
 		</tr>
 
-		<tr v-if="order.has_trial">
+		<tr v-if="order.has_trial && order.type === 'downgrade'">
+
+			<td class="" colspan="<?php echo esc_attr('simple' === $table_columns) ? 1 : 4; ?>">
+
+			<small>
+				<?php // translators: %1$s is the date the new plan starts. ?>
+				<?php printf(esc_html__('New plan starts on %1$s. You will be charged on that day.', 'ultimate-multisite'), '{{ $moment.unix(order.dates.date_next_charge).utc().format(`LL`) }}'); ?>
+			</small>
+
+			</td>
+
+			<td class="">
+
+			{{ wu_format_money(order.totals.recurring.total) }}
+
+			</td>
+
+		</tr>
+
+		<tr v-else-if="order.has_trial">
 
 			<td class="" colspan="<?php echo esc_attr('simple' === $table_columns) ? 1 : 4; ?>">
 

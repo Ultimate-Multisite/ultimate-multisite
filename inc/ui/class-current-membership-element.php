@@ -86,6 +86,148 @@ class Current_Membership_Element extends Base_Element {
 				'capability' => 'exist',
 			]
 		);
+
+		// Also used by the network admin membership page.
+		wu_register_form(
+			'cancel_scheduled_change',
+			[
+				'render'     => [$this, 'render_cancel_scheduled_change'],
+				'handler'    => [$this, 'handle_cancel_scheduled_change'],
+				'capability' => 'exist',
+			]
+		);
+	}
+
+	/**
+	 * Returns the URL of the form that cancels a scheduled change.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Membership $membership The membership.
+	 * @return string
+	 */
+	public function get_cancel_scheduled_change_url($membership) {
+
+		return wu_get_form_url(
+			'cancel_scheduled_change',
+			[
+				'membership' => $membership->get_hash(),
+				'width'      => 500,
+			]
+		);
+	}
+
+	/**
+	 * Returns the requested membership if the current user can change it.
+	 *
+	 * @since n.e.x.t
+	 * @return \WP_Ultimo\Models\Membership|\WP_Error
+	 */
+	private function get_membership_with_scheduled_change() {
+
+		$membership = wu_get_membership_by_hash(wu_request('membership'));
+
+		if ( ! $membership) {
+			return new \WP_Error('membership-not-found', __('Membership not found.', 'ultimate-multisite'));
+		}
+
+		$customer = wu_get_current_customer();
+
+		if ( ! current_user_can('wu_edit_memberships') && (! $customer || (int) $customer->get_id() !== (int) $membership->get_customer_id())) {
+			return new \WP_Error('not-allowed', __('You are not allowed to do this.', 'ultimate-multisite'));
+		}
+
+		if ( ! $membership->get_scheduled_swap()) {
+			return new \WP_Error('no-scheduled-swap', __('There is no scheduled change to cancel.', 'ultimate-multisite'));
+		}
+
+		return $membership;
+	}
+
+	/**
+	 * Renders the form that cancels a scheduled change.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function render_cancel_scheduled_change(): void {
+
+		$membership = $this->get_membership_with_scheduled_change();
+
+		if (is_wp_error($membership)) {
+			$fields = [
+				'error_message' => [
+					'type' => 'note',
+					'desc' => esc_html($membership->get_error_message()),
+				],
+			];
+		} else {
+			$plan = $membership->get_plan();
+
+			$fields = [
+				'membership'    => [
+					'type'  => 'hidden',
+					'value' => $membership->get_hash(),
+				],
+				'note'          => [
+					'type' => 'note',
+					'desc' => sprintf(
+						// translators: %1$s is the current plan name, %2$s is its price, e.g. $79.00 / month.
+						esc_html__('The membership stays on %1$s and renews at %2$s.', 'ultimate-multisite'),
+						'<strong>' . esc_html($plan ? $plan->get_name() : '') . '</strong>',
+						esc_html($membership->get_price_description())
+					),
+				],
+				'submit_button' => [
+					'type'            => 'submit',
+					'title'           => __('Cancel scheduled change', 'ultimate-multisite'),
+					'value'           => 'save',
+					'classes'         => 'wu-w-full button button-primary',
+					'wrapper_classes' => 'wu-items-end',
+				],
+			];
+		}
+
+		$form = new \WP_Ultimo\UI\Form(
+			'cancel_scheduled_change',
+			$fields,
+			[
+				'views'                 => 'admin-pages/fields',
+				'classes'               => 'wu-modal-form wu-widget-list wu-striped wu-m-0 wu-mt-0',
+				'field_wrapper_classes' => 'wu-w-full wu-box-border wu-items-center wu-flex wu-justify-between wu-p-4 wu-m-0 wu-border-t wu-border-l-0 wu-border-r-0 wu-border-b-0 wu-border-gray-300 wu-border-solid',
+			]
+		);
+
+		$form->render();
+	}
+
+	/**
+	 * Cancels the scheduled change of a membership.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	public function handle_cancel_scheduled_change(): void {
+
+		$membership = $this->get_membership_with_scheduled_change();
+
+		if (is_wp_error($membership)) {
+			wp_send_json_error($membership);
+		}
+
+		$cancelled = $membership->cancel_scheduled_swap();
+
+		if (is_wp_error($cancelled)) {
+			wp_send_json_error($cancelled);
+		}
+
+		$referer = isset($_SERVER['HTTP_REFERER']) ? sanitize_url(wp_unslash($_SERVER['HTTP_REFERER'])) : '';
+
+		wp_send_json_success(
+			[
+				'redirect_url' => add_query_arg('updated', 1, remove_query_arg('preview-swap', $referer)),
+			]
+		);
 	}
 
 	/**

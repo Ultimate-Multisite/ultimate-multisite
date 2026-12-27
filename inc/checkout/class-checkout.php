@@ -1162,6 +1162,13 @@ class Checkout {
 				 * @since 2.0.10
 				 */
 				$gateway->trigger_payment_processed($this->payment, $this->membership);
+			} elseif ('downgrade' === $this->order->get_cart_type() && ! str_starts_with((string) $gateway->get_id(), 'paypal')) {
+				/*
+				 * The customer already paid for the current period: this is not a trial,
+				 * and the membership dates do not change. PayPal still goes through the
+				 * next branch, as it starts the new subscription on the trial end date.
+				 */
+				$gateway->trigger_payment_processed($this->payment, $this->membership);
 			} elseif ($this->order->has_trial()) {
 				$this->membership->set_date_trial_end(gmdate('Y-m-d 23:59:59', $this->order->get_billing_start_date()));
 				$this->membership->set_date_expiration(gmdate('Y-m-d 23:59:59', $this->order->get_billing_start_date()));
