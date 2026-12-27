@@ -97,9 +97,13 @@ class Passwordless_Auth_Test extends \WP_UnitTestCase {
 
 		[$service, $created] = $this->create_otp_attempt('otp-counted-before-check@example.test');
 
+		$compared = false;
+
 		add_filter(
 			'check_password',
-			function ($check) use ($service, $created) {
+			function ($check) use ($service, $created, &$compared) {
+
+				$compared = true;
 
 				$row = $service->get_attempt_by_token($created['token']);
 
@@ -110,6 +114,48 @@ class Passwordless_Auth_Test extends \WP_UnitTestCase {
 		);
 
 		$result = $service->verify($created['token'], '000000');
+
+		$this->assertTrue($compared, 'The code comparison must run so the count is checked.');
+		$this->assertWPError($result);
+		$this->assertSame('invalid_otp', $result->get_error_code());
+	}
+
+	/**
+	 * Tests a code consumed by a parallel request is reported as no longer
+	 * valid, not as too many attempts.
+	 */
+	public function test_otp_consumed_by_parallel_request_is_reported_as_invalid() {
+
+		global $wpdb;
+
+		[$service, $created] = $this->create_otp_attempt('otp-consumed-in-parallel@example.test');
+
+		$row = $service->get_attempt_by_token($created['token']);
+
+		// Consume the row after verify() has read it and before it counts the attempt.
+		$consume_before_count = function ($query) use ($wpdb, $service, $row, &$consume_before_count) {
+
+			if (str_contains($query, 'SET attempts = attempts + 1')) {
+				remove_filter('query', $consume_before_count);
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->update(
+					$service->get_table_name(),
+					['consumed_at' => current_time('mysql', true)],
+					['id' => (int) $row->id],
+					['%s'],
+					['%d']
+				);
+			}
+
+			return $query;
+		};
+
+		add_filter('query', $consume_before_count);
+
+		$result = $service->verify($created['token'], '123456');
+
+		remove_filter('query', $consume_before_count);
 
 		$this->assertWPError($result);
 		$this->assertSame('invalid_otp', $result->get_error_code());

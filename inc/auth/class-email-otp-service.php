@@ -306,11 +306,16 @@ class Email_OTP_Service {
 	}
 
 	/**
-	 * Increments OTP attempts.
+	 * Counts one verification attempt, unless the limit is already reached.
+	 *
+	 * The limit is enforced by the statement itself, so parallel requests
+	 * cannot share one attempt. A code consumed by a parallel request is still
+	 * counted: verify() then reports it as no longer valid when consume()
+	 * fails, not as too many attempts.
 	 *
 	 * @since 2.13.2
 	 * @param int $id Attempt ID.
-	 * @return bool
+	 * @return bool False when the limit is reached or the row could not be updated.
 	 */
 	protected function increment_attempts($id) {
 
@@ -323,7 +328,7 @@ class Email_OTP_Service {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->prepare(
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				"UPDATE {$table} SET attempts = attempts + 1 WHERE id = %d AND attempts < %d AND consumed_at IS NULL",
+				"UPDATE {$table} SET attempts = attempts + 1 WHERE id = %d AND attempts < %d",
 				absint($id),
 				self::MAX_ATTEMPTS
 			)
@@ -350,7 +355,7 @@ class Email_OTP_Service {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->prepare(
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				"UPDATE {$table} SET consumed_at = %s WHERE id = %d AND consumed_at IS NULL",
+				"UPDATE {$table} SET consumed_at = %s WHERE id = %d",
 				current_time('mysql', true),
 				absint($id)
 			)
