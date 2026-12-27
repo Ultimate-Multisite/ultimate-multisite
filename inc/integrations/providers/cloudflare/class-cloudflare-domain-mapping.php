@@ -261,6 +261,17 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 
 		wu_log_add('integration-cloudflare', sprintf('Selected Cloudflare zone "%1$s" for %2$s DNS records on "%3$s".', $zone->name, $context, $domain));
 
+		// Hosts that MX records point at must stay DNS-only, whatever their label is.
+		$mx_targets = [];
+
+		foreach ($dns_records as $candidate) {
+			$candidate = $this->normalize_transactional_dns_record((array) $candidate, $domain);
+
+			if ($candidate && 'MX' === $candidate['type']) {
+				$mx_targets[] = $this->normalize_dns_name($candidate['value']);
+			}
+		}
+
 		foreach ($dns_records as $record) {
 			$record = $this->normalize_transactional_dns_record((array) $record, $domain);
 
@@ -268,6 +279,10 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 				wu_log_add('integration-cloudflare', sprintf('Skipped invalid %1$s DNS record for "%2$s".', $context, $domain), LogLevel::WARNING);
 
 				continue;
+			}
+
+			if (in_array($record['name'], $mx_targets, true)) {
+				$record['proxied'] = false;
 			}
 
 			if ('domain' === $context) {
@@ -350,24 +365,31 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 		if ($default_zone_id) {
 			$default_zone = $this->get_cloudflare()->cloudflare_api_call("client/v4/zones/$default_zone_id");
 
-			if ( ! is_wp_error($default_zone) && ! empty($default_zone->result)) {
+			if ( ! is_wp_error($default_zone) && ! empty($default_zone->result) && $this->is_zone_usable($default_zone->result)) {
 				$zones[ $default_zone->result->id ] = $default_zone->result;
 			}
+		}
+
+		$zone_query = ['status' => 'active'];
+		$account_id = $this->get_cloudflare()->get_account_id();
+
+		if ('' !== $account_id) {
+			$zone_query['account.id'] = $account_id;
 		}
 
 		$cloudflare_zones = $this->get_cloudflare()->cloudflare_api_call(
 			'client/v4/zones',
 			'GET',
-			[
-				'status' => 'active',
-			]
+			$zone_query
 		);
 
 		if (is_wp_error($cloudflare_zones)) {
 			wu_log_add('integration-cloudflare', sprintf('Could not list Cloudflare zones while publishing transactional DNS for "%s". Reason: %s', $domain, $cloudflare_zones->get_error_message()), LogLevel::WARNING);
 		} else {
 			foreach ((array) $cloudflare_zones->result as $zone) {
-				$zones[ $zone->id ] = $zone;
+				if ($this->is_zone_usable($zone)) {
+					$zones[ $zone->id ] = $zone;
+				}
 			}
 		}
 
@@ -397,6 +419,43 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	}
 
 	/**
+	 * Whether a zone may receive records: it is active and, when an Account ID
+	 * is configured, belongs to that account.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param object $zone Cloudflare zone.
+	 * @return bool
+	 */
+	private function is_zone_usable(object $zone): bool {
+
+		if ('active' !== strtolower((string) ($zone->status ?? ''))) {
+			return false;
+		}
+
+		return $this->is_zone_in_account($zone);
+	}
+
+	/**
+	 * Whether a zone belongs to the configured account (always true when none is configured).
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param object $zone Cloudflare zone.
+	 * @return bool
+	 */
+	private function is_zone_in_account(object $zone): bool {
+
+		$account_id = $this->get_cloudflare()->get_account_id();
+
+		if ('' === $account_id) {
+			return true;
+		}
+
+		return isset($zone->account->id) && $account_id === (string) $zone->account->id;
+	}
+
+	/**
 	 * Normalizes a provider-supplied DNS record.
 	 *
 	 * @since 2.5.0
@@ -416,7 +475,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 			$name = $this->normalize_dns_name($domain);
 		}
 
-		if ( ! $type || ! $name || ! $value) {
+		if ('' === $type || '' === $name || '' === $value) {
 			return null;
 		}
 
@@ -588,7 +647,10 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 		$existing_record = $existing_records[0] ?? null;
 
 		if ($existing_record) {
-			if ($record['value'] === (string) $existing_record->content) {
+			$proxy_matches = ! in_array($record['type'], ['A', 'AAAA', 'CNAME'], true)
+				|| (bool) ($existing_record->proxied ?? false) === $this->should_proxy_record($record);
+
+			if ($record['value'] === (string) $existing_record->content && $proxy_matches) {
 				wu_log_add('integration-cloudflare', sprintf('Skipped DNS record "%1$s" (%2$s) because it already matches Cloudflare.', $record['name'], $record['type']));
 
 				return;
@@ -895,7 +957,8 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 			return $zone;
 		}
 
-		$created = ! empty($state['created']);
+		$created     = ! empty($state['created']);
+		$created_now = false;
 
 		if (null === $zone) {
 			$zone = $cloudflare->create_zone($apex);
@@ -923,8 +986,16 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 						);
 				}
 			} else {
-				$created = true;
+				$created     = true;
+				$created_now = true;
 			}
+		}
+
+		// A replacement zone (the old one was deleted outside the plugin) starts onboarding from scratch.
+		if ( ! empty($state['zone_id']) && (string) $state['zone_id'] !== (string) $zone->id) {
+			unset($state['complete'], $state['done'], $state['pending_notified'], $state['gave_up'], $state['since'], $state['attempts']);
+
+			$created = $created_now;
 		}
 
 		if ( ! empty($state['gave_up'])) {
@@ -1246,7 +1317,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 		if ($default_zone_id) {
 			$default_zone = $cloudflare->get_zone($default_zone_id);
 
-			if ( ! is_wp_error($default_zone)) {
+			if ( ! is_wp_error($default_zone) && $this->is_zone_in_account($default_zone)) {
 				$zone_name = $this->normalize_dns_name((string) ($default_zone->name ?? ''));
 
 				if ($zone_name && ($domain === $zone_name || str_ends_with($domain, '.' . $zone_name))) {
@@ -1291,8 +1362,15 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 		if ( ! empty($state['zone_id'])) {
 			$zone = $this->get_cloudflare()->get_zone($state['zone_id']);
 
-			if ( ! is_wp_error($zone) && 'active' === strtolower((string) ($zone->status ?? ''))) {
-				return $zone;
+			if ( ! is_wp_error($zone)) {
+				if ($this->is_zone_usable($zone)) {
+					return $zone;
+				}
+
+				// A stored zone that is still pending must defer publication, not fall through to another zone.
+				if ($this->is_zone_in_account($zone) && 'active' !== strtolower((string) ($zone->status ?? ''))) {
+					return null;
+				}
 			}
 		}
 
@@ -1318,8 +1396,14 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 
 		if ($count > 2) {
 			$second_levels = ['co', 'com', 'org', 'net', 'gov', 'edu', 'ac', 'or', 'ne', 'go', 'mil', 'nom', 'gob'];
-			$keep          = 2 === strlen($labels[ $count - 1 ]) && in_array($labels[ $count - 2 ], $second_levels, true) ? 3 : 2;
-			$registrable   = implode('.', array_slice($labels, -$keep));
+			$suffix        = $labels[ $count - 2 ] . '.' . $labels[ $count - 1 ];
+
+			// Registry-specific multi-label suffixes that the generic second-level list misses.
+			$known_suffixes = ['ltd.uk', 'plc.uk', 'me.uk', 'sch.uk', 'nhs.uk', 'police.uk', 'mod.uk', 'ltd.au', 'asn.au', 'id.au', 'ltd.nz', 'geek.nz', 'school.nz', 'net.nz', 'org.nz', 'ltd.za', 'co.za'];
+
+			$is_multi_label = in_array($suffix, $known_suffixes, true) || (2 === strlen($labels[ $count - 1 ]) && in_array($labels[ $count - 2 ], $second_levels, true));
+			$keep           = $is_multi_label ? 3 : 2;
+			$registrable    = implode('.', array_slice($labels, -$keep));
 		}
 
 		/**
@@ -1387,9 +1471,26 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 */
 	private function get_zone_state(string $domain): array {
 
-		$all = get_network_option(null, self::ZONE_STATE_OPTION, []);
+		$state = get_network_option(null, $this->get_domain_option_name(self::ZONE_STATE_OPTION, $domain), []);
 
-		return is_array($all) && is_array($all[ $domain ] ?? null) ? $all[ $domain ] : [];
+		return is_array($state) ? $state : [];
+	}
+
+	/**
+	 * Returns the per-domain option name for a state store.
+	 *
+	 * One option per domain keeps concurrent requests for different domains
+	 * from overwriting each other's read-modify-write.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $base   Base option name.
+	 * @param string $domain Normalized domain name.
+	 * @return string
+	 */
+	private function get_domain_option_name(string $base, string $domain): string {
+
+		return $base . '_' . md5($domain);
 	}
 
 	/**
@@ -1403,12 +1504,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 */
 	private function save_zone_state(string $domain, array $state): void {
 
-		$all = get_network_option(null, self::ZONE_STATE_OPTION, []);
-		$all = is_array($all) ? $all : [];
-
-		$all[ $domain ] = $state;
-
-		update_network_option(null, self::ZONE_STATE_OPTION, $all);
+		update_network_option(null, $this->get_domain_option_name(self::ZONE_STATE_OPTION, $domain), $state);
 
 		$model = wu_get_domain_by_domain($domain);
 
@@ -1430,13 +1526,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	private function delete_zone_state(string $domain): void {
 
 		foreach ([self::ZONE_STATE_OPTION, self::DEFERRED_RECORDS_OPTION] as $option) {
-			$all = get_network_option(null, $option, []);
-
-			if (is_array($all) && isset($all[ $domain ])) {
-				unset($all[ $domain ]);
-
-				update_network_option(null, $option, $all);
-			}
+			delete_network_option(null, $this->get_domain_option_name($option, $domain));
 		}
 	}
 
@@ -1454,9 +1544,9 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	private function defer_dns_records(string $domain, int $site_id, array $records, string $context): bool {
 
 		$domain = $this->normalize_dns_name($domain);
-		$all    = get_network_option(null, self::DEFERRED_RECORDS_OPTION, []);
-		$all    = is_array($all) ? $all : [];
-		$entry  = $all[ $domain ] ?? ['batches' => []];
+		$option = $this->get_domain_option_name(self::DEFERRED_RECORDS_OPTION, $domain);
+		$entry  = get_network_option(null, $option, ['batches' => []]);
+		$entry  = is_array($entry) ? $entry : ['batches' => []];
 
 		$entry['site_id'] = $site_id;
 
@@ -1465,9 +1555,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 			'records' => array_values($records),
 		];
 
-		$all[ $domain ] = $entry;
-
-		update_network_option(null, self::DEFERRED_RECORDS_OPTION, $all);
+		update_network_option(null, $option, $entry);
 
 		return true;
 	}
@@ -1482,17 +1570,14 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 */
 	private function publish_deferred_records(string $domain): void {
 
-		$all = get_network_option(null, self::DEFERRED_RECORDS_OPTION, []);
+		$option = $this->get_domain_option_name(self::DEFERRED_RECORDS_OPTION, $domain);
+		$entry  = get_network_option(null, $option, []);
 
-		if ( ! is_array($all) || empty($all[ $domain ])) {
+		if ( ! is_array($entry) || empty($entry)) {
 			return;
 		}
 
-		$entry = $all[ $domain ];
-
-		unset($all[ $domain ]);
-
-		update_network_option(null, self::DEFERRED_RECORDS_OPTION, $all);
+		delete_network_option(null, $option);
 
 		foreach ((array) ($entry['batches'] ?? []) as $batch) {
 			$context = (string) ($batch['context'] ?? 'domain');
