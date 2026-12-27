@@ -33,7 +33,7 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 		parent::set_up();
 
 		// Reset request globals between tests.
-		foreach ( ['template_id'] as $key ) {
+		foreach ( ['template_id', 'nonce'] as $key ) {
 			unset( $_REQUEST[ $key ], $_GET[ $key ], $_POST[ $key ] );
 		}
 	}
@@ -43,7 +43,7 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 	 */
 	public function tear_down(): void {
 
-		foreach ( ['template_id'] as $key ) {
+		foreach ( ['template_id', 'nonce'] as $key ) {
 			unset( $_REQUEST[ $key ], $_GET[ $key ], $_POST[ $key ] );
 		}
 
@@ -148,6 +148,7 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 		}
 
 		$ref->setValue( $element, $site );
+		$_REQUEST['nonce'] = wp_create_nonce( 'wu_switch_template' );
 
 		// No template_id set in $_REQUEST.
 		$result = $this->call_switch_template();
@@ -224,6 +225,7 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 		}
 
 		$site_ref->setValue( $element, $site );
+		$_REQUEST['nonce'] = wp_create_nonce( 'wu_switch_template' );
 
 		// No template_id: stops the switch BEFORE override_site() runs but
 		// only after the is_customer_allowed() gate, which is what we test.
@@ -333,6 +335,114 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 			$log_messages[0],
 			'Log line must include the site_customer_id so the admin can triage data-shape issues.'
 		);
+	}
+
+	/**
+	 * Create a customer with a site of their own.
+	 *
+	 * @return array{0: \WP_Ultimo\Models\Site, 1: \WP_Ultimo\Models\Customer, 2: int} Site, customer and user ID.
+	 */
+	private function create_customer_site(): array {
+
+		$user_id  = $this->factory()->user->create( ['role' => 'subscriber'] );
+		$customer = wu_create_customer(
+			[
+				'user_id'       => $user_id,
+				'email_address' => 'switch-source-' . uniqid() . '@example.com',
+			]
+		);
+
+		if ( is_wp_error( $customer ) ) {
+			$this->markTestSkipped( 'Customer creation failed: ' . $customer->get_error_message() );
+		}
+
+		$site = wu_get_site( $this->factory()->blog->create() );
+		$site->set_type( 'customer_owned' );
+		$site->set_customer_id( $customer->get_id() );
+		$site->save();
+
+		return [$site, $customer, $user_id];
+	}
+
+	/**
+	 * Log in as the owner of a new site and point the element at that site.
+	 *
+	 * The site has no membership, so its template limitation is in the default
+	 * (unrestricted) mode: the plan's template list does not filter the request.
+	 *
+	 * @return \WP_Ultimo\Models\Site The site whose template is being switched.
+	 */
+	private function log_in_as_site_owner() {
+
+		[$site, $customer, $user_id] = $this->create_customer_site();
+
+		WP_Ultimo()->currents->set_customer( $customer );
+		wp_set_current_user( $user_id );
+
+		$element = Template_Switching_Element::get_instance();
+		$ref     = new \ReflectionProperty( $element, 'site' );
+
+		$ref->setValue( $element, $site );
+
+		return $site;
+	}
+
+	/**
+	 * Assert that a missing or invalid nonce stops the switch before copying.
+	 *
+	 * @param mixed $nonce Nonce value, or null to omit it.
+	 */
+	private function assert_nonce_rejected($nonce): void {
+
+		$this->log_in_as_site_owner();
+
+		$copies  = 0;
+		$counter = function () use (&$copies) {
+			++$copies;
+		};
+
+		add_action( 'wu_before_site_clone', $counter );
+
+		$_REQUEST['template_id'] = '1';
+
+		if ( null !== $nonce ) {
+			$_REQUEST['nonce'] = $nonce;
+		}
+
+		$result = $this->call_switch_template();
+
+		remove_action( 'wu_before_site_clone', $counter );
+
+		$decoded = $this->decode_json( $result['output'] );
+
+		$this->assertSame( false, $decoded['success'] );
+		$this->assertSame( 'invalid_nonce', $decoded['data'][0]['code'] );
+		$this->assertStringContainsString( 'reload the page', $decoded['data'][0]['message'] );
+		$this->assertSame( 0, $copies, 'An invalid template-switch nonce must stop the site copy.' );
+	}
+
+	/**
+	 * A request without the handler-level nonce must be rejected.
+	 */
+	public function test_switch_template_rejects_missing_nonce(): void {
+
+		$this->assert_nonce_rejected( null );
+	}
+
+	/**
+	 * A request with an invalid handler-level nonce must be rejected.
+	 */
+	public function test_switch_template_rejects_invalid_nonce(): void {
+
+		$this->assert_nonce_rejected( 'invalid' );
+	}
+
+	/**
+	 * A malformed nonce value must be rejected without a PHP warning.
+	 */
+	public function test_switch_template_rejects_non_string_nonce(): void {
+
+		$this->assert_nonce_rejected( ['invalid'] );
 	}
 
 	/**
