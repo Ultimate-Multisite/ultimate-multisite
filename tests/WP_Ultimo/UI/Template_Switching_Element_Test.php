@@ -446,12 +446,128 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Request a switch to the given source with a valid nonce and assert it is
+	 * refused before any copy starts. Call after log_in_as_site_owner().
+	 *
+	 * @param int $template_id Site ID requested as the template.
+	 */
+	private function assert_switch_source_rejected(int $template_id): void {
+
+		$copies  = 0;
+		$counter = function () use (&$copies) {
+			++$copies;
+		};
+
+		add_action( 'wu_before_site_clone', $counter );
+
+		$_REQUEST['template_id'] = (string) $template_id;
+		$_REQUEST['nonce']       = wp_create_nonce( 'wu_switch_template' );
+
+		$result = $this->call_switch_template();
+
+		remove_action( 'wu_before_site_clone', $counter );
+
+		$decoded = $this->decode_json( $result['output'] );
+
+		$this->assertSame( false, $decoded['success'] );
+		$this->assertSame( 'not_authorized', $decoded['data'][0]['code'] );
+		$this->assertSame( 0, $copies, 'The requested site must not be copied into the customer site.' );
+	}
+
+	/**
+	 * Call the private is_switchable_template() check.
+	 *
+	 * @param int $template_id Site ID requested as the template.
+	 */
+	private function is_switchable_template(int $template_id): bool {
+
+		$method = new \ReflectionMethod( Template_Switching_Element::class, 'is_switchable_template' );
+
+		return $method->invoke( Template_Switching_Element::get_instance(), $template_id );
+	}
+
+	/**
+	 * Turn the "allow own site as template" setting on for the current test.
+	 */
+	private function allow_own_site_as_template(): void {
+
+		add_filter(
+			'wu_get_setting',
+			static fn($value, $setting) => 'allow_own_site_as_template' === $setting ? true : $value,
+			10,
+			2
+		);
+	}
+
+	/**
+	 * A customer must not be able to copy another customer's site into their
+	 * own by passing its ID as the template.
+	 */
+	public function test_switch_template_rejects_another_customers_site(): void {
+
+		[$other_site] = $this->create_customer_site();
+
+		$this->log_in_as_site_owner();
+
+		$this->assert_switch_source_rejected( (int) $other_site->get_id() );
+	}
+
+	/**
+	 * The main site is not a template either.
+	 */
+	public function test_switch_template_rejects_main_site(): void {
+
+		$this->log_in_as_site_owner();
+
+		$this->assert_switch_source_rejected( (int) wu_get_main_site_id() );
+	}
+
+	/**
+	 * Another customer's site stays off limits when customers may use their
+	 * own sites as templates.
+	 */
+	public function test_switch_template_rejects_another_customers_site_when_own_sites_are_allowed(): void {
+
+		[$other_site] = $this->create_customer_site();
+
+		$this->log_in_as_site_owner();
+		$this->allow_own_site_as_template();
+
+		$this->assert_switch_source_rejected( (int) $other_site->get_id() );
+	}
+
+	/**
+	 * Template sites remain valid sources, and the customer's own sites are
+	 * valid only while the setting allows it.
+	 */
+	public function test_is_switchable_template_accepts_templates_and_allowed_own_sites(): void {
+
+		$this->log_in_as_site_owner();
+
+		[$own_site] = $this->create_customer_site();
+		$own_site->set_customer_id( wu_get_current_customer()->get_id() );
+		$own_site->save();
+
+		$template = wu_get_site( $this->factory()->blog->create() );
+		$template->set_type( 'site_template' );
+		$template->save();
+
+		$this->assertTrue( $this->is_switchable_template( (int) $template->get_id() ) );
+		$this->assertFalse( $this->is_switchable_template( (int) $own_site->get_id() ), 'Own sites are not templates while the setting is off.' );
+
+		$this->allow_own_site_as_template();
+
+		$this->assertTrue( $this->is_switchable_template( (int) $own_site->get_id() ) );
+	}
+
+	/**
 	 * Capture the rendered output of the element with a usable site/customer
 	 * context. Used by the layout tests below.
 	 *
+	 * @param int $template_id Site ID to store as the site's current template, or 0 for none.
 	 * @return string
 	 */
-	private function render_element_with_context(): string {
+	private function render_element_with_context(int $template_id = 0): string {
 
 		$user_id  = $this->factory()->user->create( ['role' => 'subscriber'] );
 		$customer = wu_create_customer(
@@ -469,6 +585,11 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 		$site    = wu_get_site( $site_id );
 		$site->set_type( 'customer_owned' );
 		$site->set_customer_id( $customer->get_id() );
+
+		if ( $template_id ) {
+			$site->set_template_id( $template_id );
+		}
+
 		$site->save();
 
 		WP_Ultimo()->currents->set_customer( $customer );
@@ -515,6 +636,34 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 			'Available Templates',
 			$html,
 			'Rendered output must include the "Available Templates" heading that visually separates the card from the grid.'
+		);
+	}
+
+	/**
+	 * Reset re-applies the stored template, so the card must only offer it
+	 * when the switch handler would accept that site as a source.
+	 */
+	public function test_render_offers_reset_only_for_a_switchable_current_template(): void {
+
+		$template = wu_get_site( $this->factory()->blog->create() );
+		$template->set_type( 'site_template' );
+		$template->save();
+
+		$this->assertStringContainsString(
+			'Reset Current Template',
+			$this->render_element_with_context( (int) $template->get_id() ),
+			'Reset must be offered when the stored template is a template site.'
+		);
+
+		[$other_site] = $this->create_customer_site();
+
+		$html = $this->render_element_with_context( (int) $other_site->get_id() );
+
+		$this->assertStringContainsString( 'wu-template-switching-current', $html );
+		$this->assertStringNotContainsString(
+			'Reset Current Template',
+			$html,
+			'Reset must not be offered when the handler would refuse the stored template.'
 		);
 	}
 
