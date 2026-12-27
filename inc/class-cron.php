@@ -157,13 +157,14 @@ class Cron implements \WP_Ultimo\Interfaces\Singleton {
 			],
 			'ids'
 		);
+		$pending_count   = count($pending_actions);
 
-		while (count($pending_actions) > 1) {
+		while ($pending_count > 1) {
 			if (null === wu_unschedule_action($hook, [], 'wu_cron')) {
 				break;
 			}
 
-			array_shift($pending_actions);
+			--$pending_count;
 		}
 	}
 
