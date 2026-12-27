@@ -2841,7 +2841,18 @@ final class Site_Exporter {
 		try {
 			$command->all([$file_name], $args);
 		} catch (\RuntimeException $exception) {
-			wu_exporter_delete_transient("wu_pending_site_import_{$hash}");
+			if ($command::has_database_error()) {
+				/*
+				 * The database import failed part-way. Keep the queue entry (marked
+				 * with the error) and the extracted package so the site can be
+				 * inspected and recovered; deleting them would hide a partial import.
+				 */
+				$base[1]['error'] = $exception->getMessage();
+
+				wu_exporter_set_transient("wu_pending_site_import_{$hash}", $base, 2 * HOUR_IN_SECONDS);
+			} else {
+				wu_exporter_delete_transient("wu_pending_site_import_{$hash}");
+			}
 
 			error_log($exception->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Preserve import failure details for administrators instead of fataling in web/AJAX imports.
 

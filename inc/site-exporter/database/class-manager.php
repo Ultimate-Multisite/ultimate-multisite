@@ -43,28 +43,41 @@ class Manager {
 	/**
 	 * Returns an array of tables in the database.
 	 *
-	 * If multisite && mainsite: all tables of the site
-	 * If multisite && subsite: all tables of current blog
+	 * If multisite && mainsite: the main site's tables only (the base prefix
+	 *                           also begins every subsite table, so other
+	 *                           sites' and network-wide tables are excluded)
+	 * If multisite && subsite: all tables of that blog
 	 * If single site: all tables of the site
+	 *
+	 * A blog ID of 0 means the current blog.
 	 *
 	 * @param int $blog_id The blog ID.
 	 * @return array
 	 */
 	public function get_tables(int $blog_id = 0): array {
 
-		if (function_exists('is_multisite') && is_multisite()) {
-			if (is_main_site() && $blog_id === 0) {
-				$tables = $this->wpdb->get_col("SHOW TABLES LIKE'" . $this->wpdb->base_prefix . "%'");
-			} else {
-				$tables = $this->wpdb->get_col(
-					"SHOW TABLES LIKE '" . $this->wpdb->base_prefix . absint($blog_id) . "\_%'"
-				);
-			}
-		} else {
-			$tables = $this->wpdb->get_col("SHOW TABLES LIKE'" . $this->wpdb->base_prefix . "%'");
+		$is_multisite = function_exists('is_multisite') && is_multisite();
+
+		if ($blog_id <= 0) {
+			$blog_id = function_exists('get_current_blog_id') ? get_current_blog_id() : 1;
 		}
 
-		return $tables;
+		$base_prefix = $this->wpdb->base_prefix;
+		$prefix      = ($is_multisite && $blog_id > 1) ? $base_prefix . $blog_id . '_' : $base_prefix;
+
+		$tables = $this->wpdb->get_col(
+			$this->wpdb->prepare('SHOW TABLES LIKE %s', $this->wpdb->esc_like($prefix) . '%')
+		);
+
+		if (! is_array($tables)) {
+			return [];
+		}
+
+		if (! $is_multisite) {
+			return $tables;
+		}
+
+		return \TenUp\MU_Migration\Helpers\partition_tables_for_blog($tables, $blog_id, $base_prefix, true)['allowed'];
 	}
 
 	/**

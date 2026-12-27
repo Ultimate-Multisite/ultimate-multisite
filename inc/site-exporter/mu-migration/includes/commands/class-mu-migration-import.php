@@ -11,6 +11,28 @@ use Alchemy\Zippy\Zippy;
 class ImportCommand extends MUMigrationBase {
 
 	/**
+	 * Set when the database import itself failed (as opposed to a validation
+	 * failure before any database work), so callers can keep the recovery
+	 * state of a half-applied import.
+	 *
+	 * Static so it is not registered as a WP-CLI subcommand.
+	 *
+	 * @since n.e.x.t
+	 * @var bool
+	 */
+	protected static $database_error = false;
+
+	/**
+	 * Whether the last tables() run failed while importing into the database.
+	 *
+	 * @since n.e.x.t
+	 * @return bool
+	 */
+	public static function has_database_error() {
+		return self::$database_error;
+	}
+
+	/**
 	 * Imports all users from .csv file.
 	 *
 	 * This command will create a map file containing the new user_id for each user, we do this because with this map file
@@ -256,7 +278,7 @@ class ImportCommand extends MUMigrationBase {
 	 *
 	 *   wp mu-migration import tables site.sql --old_prefix=wp_ --old_url=old_domain.com --new_url=new_domain.com
 	 *
-	 * @synopsis <inputfile> --blog_id=<blog_id> --old_prefix=<old> --new_prefix=<new> [--original_blog_id=<ID>] [--old_url=<olddomain>] [--new_url=<newdomain>]
+	 * @synopsis <inputfile> --blog_id=<blog_id> --old_prefix=<old> --new_prefix=<new> [--original_blog_id=<ID>] [--allowed_tables=<table_list>] [--old_url=<olddomain>] [--new_url=<newdomain>]
 	 *
 	 * @param array $args
 	 * @param array $assoc_args
@@ -265,17 +287,21 @@ class ImportCommand extends MUMigrationBase {
 	public function tables($args = [], $assoc_args = [], $verbose = true) {
 		global $wpdb, $wu_site_exporter_site_id;
 
+		self::$database_error = false;
+
 		$this->process_args(
 			[
 				0 => '', // .sql file to import.
 			],
 			$args,
 			[
-				'blog_id'    => '',
-				'old_url'    => '',
-				'new_url'    => '',
-				'old_prefix' => $wpdb->prefix,
-				'new_prefix' => '',
+				'blog_id'          => '',
+				'old_url'          => '',
+				'new_url'          => '',
+				'old_prefix'       => $wpdb->prefix,
+				'new_prefix'       => '',
+				'original_blog_id' => 0,
+				'allowed_tables'   => null,
 			],
 			$assoc_args
 		);
@@ -292,12 +318,39 @@ class ImportCommand extends MUMigrationBase {
 
 		$wu_site_exporter_site_id = $this->assoc_args['blog_id'];
 
+		/*
+		 * Check what the SQL touches before anything is rewritten or run:
+		 * first against the source site, then against the target site.
+		 */
+		$this->assert_source_tables_are_valid(
+			$filename,
+			$this->assoc_args['old_prefix'],
+			(int) $this->assoc_args['original_blog_id'],
+			$this->assoc_args['allowed_tables']
+		);
+
 		// Replaces the db prefix and saves back the modifications to the sql file.
 		if ( ! empty($this->assoc_args['new_prefix']) ) {
 			$this->replace_db_prefix($filename, $this->assoc_args['old_prefix'], $this->assoc_args['new_prefix']);
 		}
 
+		$this->assert_tables_belong_to_target($filename, (int) $this->assoc_args['blog_id']);
+
 		$import = Helpers\runcommand('db import', [$filename]);
+
+		if ( 0 !== $import->return_code ) {
+			self::$database_error = true;
+
+			WP_CLI::error(
+				sprintf(
+					/* translators: %s: database error message(s) */
+					__('The database import failed and was stopped. The site may be partially imported; the import package has been kept for recovery. %s', 'mu-migration'),
+					trim((string) $import->stderr)
+				)
+			);
+
+			return;
+		}
 
 		if ( 0 === $import->return_code ) {
 			$this->log(__('Database imported', 'mu-migration'), $verbose);
@@ -396,21 +449,30 @@ class ImportCommand extends MUMigrationBase {
 	 * <file>
 	 * : The name of the exported .zip file
 	 *
+	 * [--blog_id=<blog_id>]
+	 * : Import into this existing site instead of creating a new one. Requires --overwrite.
+	 *
+	 * [--overwrite]
+	 * : Confirm that the existing site given by --blog_id may have its tables replaced.
+	 *
 	 * ## EXAMPLES
 	 *
 	 *      wp mu-migration import all site.zip --uid_fields=_content_audit_owner
 	 *
-	 * @synopsis <zipfile> [--blog_id=<blog_id>] [--new_url=<new_url>] [--verbose] [--mysql-single-transaction] [--uid_fields=<uid_fields>]
+	 * @synopsis <zipfile> [--blog_id=<blog_id>] [--overwrite] [--new_url=<new_url>] [--verbose] [--mysql-single-transaction] [--uid_fields=<uid_fields>]
 	 *
 	 * @param array $args
 	 * @param array $assoc_args
 	 */
 	public function all($args = [], $assoc_args = []) {
+		self::$database_error = false;
+
 		$this->process_args(
 			[],
 			$args,
 			[
 				'blog_id'                  => '',
+				'overwrite'                => false,
 				'new_url'                  => '',
 				'mysql-single-transaction' => false,
 				'uid_fields'               => '',
@@ -429,6 +491,35 @@ class ImportCommand extends MUMigrationBase {
 		$assoc_args = $this->assoc_args;
 
 		$filename = $this->args[0];
+
+		/*
+		 * Importing into an existing site replaces its tables. Refuse unless the
+		 * caller explicitly confirmed it, and do so before extracting or
+		 * touching the database. Creating a new site needs no confirmation.
+		 */
+		if ( ! empty($assoc_args['blog_id']) && $is_multisite ) {
+			$target_blog_id = (int) $assoc_args['blog_id'];
+
+			if ( ! get_site($target_blog_id) ) {
+				WP_CLI::error(
+					sprintf(
+						/* translators: %d: blog ID */
+						__('Site %d does not exist. Omit --blog_id to create a new site.', 'mu-migration'),
+						$target_blog_id
+					)
+				);
+			}
+
+			if ( empty($assoc_args['overwrite']) ) {
+				WP_CLI::error(
+					sprintf(
+						/* translators: %d: blog ID */
+						__('Site %d already exists and importing would replace its tables. Re-run with --overwrite to confirm, or omit --blog_id to create a new site.', 'mu-migration'),
+						$target_blog_id
+					)
+				);
+			}
+		}
 
 		if ( ! Helpers\is_zip_file($filename) ) {
 			WP_CLI::error(__('The provided file does not appear to be a zip file', 'mu-migration'));
@@ -459,6 +550,39 @@ class ImportCommand extends MUMigrationBase {
 		}
 
 		$site_meta_data = json_decode(file_get_contents($site_meta_data[0]));
+
+		if ( ! is_object($site_meta_data) || ! isset($site_meta_data->url, $site_meta_data->db_prefix) ) {
+			Helpers\delete_folder($temp_dir);
+			WP_CLI::error(__("There's something wrong with your zip package, the site meta data is invalid", 'mu-migration'));
+		}
+
+		/*
+		 * Validate the SQL against the source site before creating a site or
+		 * touching the database, so a rejected archive leaves nothing behind
+		 * but a removed temp folder. Packages exported by this version declare
+		 * their tables; older ones are checked against the source prefix.
+		 */
+		$allowed_tables = ( isset($site_meta_data->tables) && is_array($site_meta_data->tables) ) ? $site_meta_data->tables : null;
+		$source_blog_id = isset($site_meta_data->blog_id) ? (int) $site_meta_data->blog_id : 0;
+
+		$problems = Helpers\validate_source_tables(
+			Helpers\extract_sql_table_names($sql[0]),
+			$site_meta_data->db_prefix,
+			$source_blog_id,
+			$allowed_tables
+		);
+
+		if ( ! empty($problems) ) {
+			Helpers\delete_folder($temp_dir);
+
+			WP_CLI::error(
+				sprintf(
+					/* translators: %s: description of the unexpected tables */
+					__('The package cannot be imported safely, it contains %s', 'mu-migration'),
+					implode('; ', $problems)
+				)
+			);
+		}
 
 		$old_url = $site_meta_data->url;
 
@@ -502,9 +626,10 @@ class ImportCommand extends MUMigrationBase {
 
 		$tables_assoc_args = [
 			'blog_id'          => $blog_id,
-			'original_blog_id' => $site_meta_data->blog_id,
+			'original_blog_id' => $source_blog_id,
 			'old_prefix'       => $site_meta_data->db_prefix,
 			'new_prefix'       => Helpers\get_db_prefix($blog_id),
+			'allowed_tables'   => $allowed_tables,
 		];
 
 		/*
@@ -823,23 +948,80 @@ class ImportCommand extends MUMigrationBase {
 	 */
 	private function get_imported_table_names($filename) {
 
-		$handle = fopen($filename, 'r');
+		return Helpers\extract_sql_table_names($filename);
+	}
 
-		if ( false === $handle ) {
-			return [];
+	/**
+	 * Fails the import when the SQL names tables that are not the source site's.
+	 *
+	 * Runs before any rewrite or database work. See
+	 * Helpers\validate_source_tables() for the rules.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string            $filename       SQL file path.
+	 * @param string            $old_prefix     Source site table prefix.
+	 * @param int               $source_blog_id Source blog ID (0 when unknown).
+	 * @param array|string|null $allowed_tables Tables the archive declares, if any.
+	 * @return void
+	 */
+	private function assert_source_tables_are_valid($filename, $old_prefix, $source_blog_id, $allowed_tables) {
+
+		if ( is_string($allowed_tables) ) {
+			$allowed_tables = '' === $allowed_tables ? null : array_map('trim', explode(',', $allowed_tables));
 		}
 
-		$tables = [];
+		$problems = Helpers\validate_source_tables(
+			Helpers\extract_sql_table_names($filename),
+			$old_prefix,
+			$source_blog_id,
+			$allowed_tables
+		);
 
-		while ( false !== ($line = fgets($handle)) ) {
-			if ( preg_match('/^\s*(?:CREATE TABLE(?: IF NOT EXISTS)?|INSERT INTO|LOCK TABLES)\s+`?([A-Za-z0-9_]+)`?/i', $line, $matches) ) {
-				$tables[$matches[1]] = true;
-			}
+		if ( ! empty($problems) ) {
+			WP_CLI::error(
+				sprintf(
+					/* translators: %s: description of the unexpected tables */
+					__('The SQL file cannot be imported safely, it contains %s', 'mu-migration'),
+					implode('; ', $problems)
+				)
+			);
 		}
+	}
 
-		fclose($handle);
+	/**
+	 * Fails the import when, after the prefix rewrite, the SQL names a table
+	 * that does not belong to the target site.
+	 *
+	 * This also catches statements the prefix rewrite does not cover, which
+	 * would otherwise run against the source-prefixed live tables.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $filename SQL file path.
+	 * @param int    $blog_id  Target blog ID.
+	 * @return void
+	 */
+	private function assert_tables_belong_to_target($filename, $blog_id) {
+		global $wpdb;
 
-		return array_keys($tables);
+		$partition = Helpers\partition_tables_for_blog(
+			Helpers\extract_sql_table_names($filename),
+			$blog_id,
+			$wpdb->base_prefix,
+			is_multisite()
+		);
+
+		if ( ! empty($partition['rejected']) ) {
+			WP_CLI::error(
+				sprintf(
+					/* translators: 1: blog ID, 2: comma separated list of table names */
+					__('Refusing to import: these tables do not belong to site %1$d: %2$s', 'mu-migration'),
+					(int) $blog_id,
+					implode(', ', array_slice($partition['rejected'], 0, 10))
+				)
+			);
+		}
 	}
 
 	/**

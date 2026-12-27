@@ -77,15 +77,13 @@ class ExportCommand extends MUMigrationBase {
 	 * @param bool  $verbose
 	 */
 	public function tables($args = [], $assoc_args = [], $verbose = true) {
-		global $wpdb;
-
 		$this->process_args(
 			[
 				0 => '', // output file name
 			],
 			$args,
 			[
-				'blog_id'            => 1,
+				'blog_id'            => 0,
 				'tables'             => '',
 				'non-default-tables' => '',
 			],
@@ -94,56 +92,9 @@ class ExportCommand extends MUMigrationBase {
 
 		$filename = $this->args[0];
 
-		if ( isset($this->assoc_args['blog_id']) ) {
-			$url = get_home_url((int) $this->assoc_args['blog_id']);
-		}
+		$blog_id = ! empty($this->assoc_args['blog_id']) ? (int) $this->assoc_args['blog_id'] : get_current_blog_id();
 
-		/*
-		 * If the user hasn't supplied the tables he wants to export, let's get them automatically
-		 */
-		if ( empty($this->assoc_args['tables']) ) {
-			$assoc_args = ['format' => 'csv'];
-
-			if ( empty($this->assoc_args['non-default-tables']) && ($this->assoc_args['blog_id'] != 1 || ! is_multisite()) ) {
-				$assoc_args['all-tables-with-prefix'] = 1;
-			}
-
-			$tables = Helpers\runcommand('db tables', [], $assoc_args, ['url' => $url]);
-
-			if ( 0 === $tables->return_code ) {
-				$tables = $tables->stdout;
-				$tables = explode(',', $tables);
-
-				$tables_to_remove = [
-					$wpdb->prefix . 'users',
-					$wpdb->prefix . 'usermeta',
-					$wpdb->prefix . 'blog_versions',
-					$wpdb->prefix . 'blogs',
-					$wpdb->prefix . 'site',
-					$wpdb->prefix . 'sitemeta',
-					$wpdb->prefix . 'registration_log',
-					$wpdb->prefix . 'signups',
-					$wpdb->prefix . 'sitecategories',
-				];
-
-				foreach ( $tables as $key => &$table ) {
-					$table = trim($table);
-
-					if ( in_array($table, $tables_to_remove) ) {
-						unset($tables[ $key ]);
-					}
-				}
-			}
-
-			if ( ! empty($this->assoc_args['non-default-tables']) ) {
-				$non_default_tables = explode(',', $this->assoc_args['non-default-tables']);
-
-				$tables = array_unique(array_merge($tables, $non_default_tables));
-			}
-		} else {
-			// get the user supplied tables list
-			$tables = explode(',', $this->assoc_args['tables']);
-		}
+		$tables = $this->resolve_tables($blog_id, $this->assoc_args['tables'], $this->assoc_args['non-default-tables']);
 
 		if ( is_array($tables) && ! empty($tables) ) {
 			$export = Helpers\runcommand('db export', [$filename], ['tables' => implode(',', $tables)]);
@@ -156,6 +107,52 @@ class ExportCommand extends MUMigrationBase {
 		} else {
 			\WP_CLI::error(__('Unable to get the list of tables to be exported', 'mu-migration'));
 		}
+	}
+
+	/**
+	 * Works out the exact set of tables to export for a blog.
+	 *
+	 * The set is an explicit allowlist: the blog's own tables, including
+	 * custom per-site plugin tables, plus any `--non-default-tables`. For the
+	 * main site on multisite that excludes every other site's tables
+	 * (`base_prefix + <blog_id> + _*`, which the base prefix also begins) and
+	 * the network-wide tables. A user supplied list is validated against the
+	 * same rule rather than trusted.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int    $blog_id            Blog to export.
+	 * @param string $tables             Comma separated user supplied tables.
+	 * @param string $non_default_tables Comma separated extra tables.
+	 * @return array<int,string>
+	 */
+	protected function resolve_tables($blog_id, $tables = '', $non_default_tables = '') {
+		global $wpdb;
+
+		if ( empty($tables) ) {
+			$selected = Helpers\get_blog_table_names($blog_id);
+
+			if ( ! empty($non_default_tables) ) {
+				$selected = array_merge($selected, explode(',', $non_default_tables));
+			}
+		} else {
+			$selected = explode(',', $tables);
+		}
+
+		$partition = Helpers\partition_tables_for_blog($selected, $blog_id, $wpdb->base_prefix, is_multisite());
+
+		if ( ! empty($partition['rejected']) ) {
+			\WP_CLI::error(
+				sprintf(
+					/* translators: 1: blog ID, 2: comma separated list of table names */
+					__('These tables do not belong to site %1$d and cannot be part of its export: %2$s', 'mu-migration'),
+					(int) $blog_id,
+					implode(', ', array_slice($partition['rejected'], 0, 10))
+				)
+			);
+		}
+
+		return $partition['allowed'];
 	}
 
 	/**
@@ -419,12 +416,9 @@ class ExportCommand extends MUMigrationBase {
 			'plugins'         => get_plugins(),
 			'blog_plugins'    => get_option('active_plugins'),
 			'network_plugins' => is_multisite() ? get_site_option('active_sitewide_plugins') : [],
-			'blog_id'         => 1,
+			'blog_id'         => get_current_blog_id(),
+			'tables'          => [],
 		];
-
-		if ( isset($assoc_args['blog_id']) ) {
-			$site_data['blog_id'] = get_current_blog_id();
-		}
 
 		$this->process_args(
 			[
@@ -445,15 +439,29 @@ class ExportCommand extends MUMigrationBase {
 		$include_themes  = isset($this->assoc_args['themes']) ? true : false;
 		$include_uploads = isset($this->assoc_args['uploads']) ? true : false;
 
-		$users_assoc_args  = [];
+		$users_assoc_args = [];
+
+		/*
+		 * Resolve the exported table set once, up front. It is passed to the
+		 * SQL export as an explicit list and stored in the archive's meta data
+		 * so the importer can reject any table that is not on it.
+		 */
+		$export_tables = $this->resolve_tables(
+			$site_data['blog_id'],
+			$this->assoc_args['tables'],
+			$this->assoc_args['non-default-tables']
+		);
+
+		$site_data['tables'] = $export_tables;
+
 		$tables_assoc_args = [
-			'tables'             => $this->assoc_args['tables'],
-			'non-default-tables' => $this->assoc_args['non-default-tables'],
+			'tables'             => implode(',', $export_tables),
+			'non-default-tables' => '',
+			'blog_id'            => $site_data['blog_id'],
 		];
 
 		if ( $this->assoc_args['blog_id'] ) {
-			$users_assoc_args['blog_id']  = (int) $this->assoc_args['blog_id'];
-			$tables_assoc_args['blog_id'] = (int) $this->assoc_args['blog_id'];
+			$users_assoc_args['blog_id'] = (int) $this->assoc_args['blog_id'];
 		}
 
 		$rand = rand();
