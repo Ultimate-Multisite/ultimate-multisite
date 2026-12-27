@@ -190,7 +190,7 @@ const confirmStripeIntent = function (checkout, results, useElements) {
  */
 const stripeElements = function (publicKey) {
 
-	_stripe = Stripe(publicKey);
+	_stripe = Stripe(publicKey, { locale: wu_stripe.locale || 'auto' });
 
 	/**
 	 * Filter to validate payment before form submission.

@@ -342,6 +342,8 @@ class Stripe_Gateway_Process_Checkout_Test extends \WP_UnitTestCase {
 				'plan_id'         => 'downgrade' === $type ? $second_product->get_id() : $product->get_id(),
 				'status'          => Membership_Status::TRIALING,
 				'recurring'       => $recurring,
+				// Without the price being paid today, a cheaper plan is not a downgrade.
+				'amount'          => 'downgrade' === $type ? $second_product->get_amount() : 0,
 				'date_expiration' => gmdate('Y-m-d 23:59:59', strtotime('+5 days')),
 			]
 		);
@@ -435,12 +437,19 @@ class Stripe_Gateway_Process_Checkout_Test extends \WP_UnitTestCase {
 
 		// Assert membership status
 		if ('downgrade' === $type) {
-			// For downgrades, verify scheduled swap
-			// Not working in stripe. I think we need to call process_order first or preflight or some other method actually schedules the swap instead of process_checkout.
-			// $this->assertTrue((bool) $membership->get_scheduled_swap());
-			// $scheduled_swap = $membership->get_scheduled_swap();
-			// $this->assertEquals($product->get_id(), $scheduled_swap->order->get_plan_id());
+			// The current plan stays until the scheduled swap, and nothing was billed.
+			$scheduled_swap = $membership->get_scheduled_swap();
+			$this->assertNotFalse($scheduled_swap);
+			$this->assertEquals($product->get_id(), $scheduled_swap->order->get_plan_id());
+			$this->assertEquals($second_product->get_id(), $membership->get_plan_id());
+			$this->assertSame($times_billed_before, $membership->get_times_billed());
 			$this->assertNotEmpty($membership->get_gateway_subscription_id());
+
+			// The credit that zeroes today's total must not discount the first renewal.
+			$this->assertNotEmpty($cart->get_line_items_by_type('credit'));
+			$get_credit_coupon = new \ReflectionMethod($this->gateway, 'get_credit_coupon');
+			$get_credit_coupon->setAccessible(true);
+			$this->assertFalse($get_credit_coupon->invoke($this->gateway, $cart));
 		} elseif ('upgrade' === $type || 'addon' === $type) {
 			// For upgrades and addons, the swap is applied once payment succeeds (GH#2186).
 			$this->assertEquals($second_product->get_id(), $membership->get_plan_id());

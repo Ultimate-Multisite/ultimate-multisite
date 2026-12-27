@@ -444,6 +444,45 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A webhook that finishes the checkout before the browser returns must store
+	 * the Stripe customer, or the saved card is not offered on a plan change.
+	 */
+	public function test_charge_webhook_stores_stripe_customer(): void {
+		$this->membership->set_gateway_customer_id('');
+		$this->membership->save();
+
+		$payment = wu_create_payment(
+			[
+				'customer_id'   => self::$customer->get_id(),
+				'membership_id' => $this->membership->get_id(),
+				'gateway'       => 'stripe',
+				'status'        => 'pending',
+				'subtotal'      => 29,
+				'total'         => 29,
+			]
+		);
+
+		$this->dispatch_webhook(
+			$this->make_stripe_event(
+				'charge.succeeded',
+				[
+					'id'       => 'ch_first_payment',
+					'object'   => 'charge',
+					'customer' => 'cus_first_payment',
+					'amount'   => 2900,
+					'currency' => 'usd',
+					'metadata' => ['membership_id' => $this->membership->get_id()],
+				]
+			)
+		);
+
+		$this->assertSame('cus_first_payment', wu_get_membership($this->membership->get_id())->get_gateway_customer_id());
+		$this->assertSame('completed', wu_get_payment($payment->get_id())->get_status());
+
+		$payment->delete();
+	}
+
+	/**
 	 * Basil renewal charges carry no invoice reference, so a paid
 	 * subscription_cycle invoice without a pending payment must create the
 	 * renewal payment and extend the membership exactly once.

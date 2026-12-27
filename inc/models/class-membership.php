@@ -918,10 +918,8 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 		$order          = $this->get_meta(self::META_SWAP_ORDER);
 		$scheduled_date = $this->get_meta(self::META_SWAP_SCHEDULED_DATE);
 
-		if ( ! $scheduled_date || ! $order) {
-			$this->delete_meta(self::META_SWAP_ORDER);
-			$this->delete_meta(self::META_SWAP_SCHEDULED_DATE);
-
+		// Do not clean up here: a read on another site must never drop a scheduled change.
+		if ( ! $scheduled_date || ! is_a($order, Cart::class)) {
 			return false;
 		}
 
@@ -943,7 +941,45 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 
 		$this->delete_meta(self::META_SWAP_SCHEDULED_DATE);
 
+		wu_unschedule_action(
+			'wu_async_membership_swap',
+			[
+				'membership_id' => $this->get_id(),
+			],
+			'membership'
+		);
+
 		do_action('wu_membership_delete_scheduled_swap', $this);
+	}
+
+	/**
+	 * Cancels a scheduled swap and keeps the current products.
+	 *
+	 * The gateway subscription may already charge the scheduled price from the
+	 * next billing date, so it is set back to the current products first.
+	 *
+	 * @since n.e.x.t
+	 * @return true|\WP_Error
+	 */
+	public function cancel_scheduled_swap() {
+
+		if ( ! $this->get_scheduled_swap()) {
+			return new \WP_Error('no-scheduled-swap', __('There is no scheduled change to cancel.', 'ultimate-multisite'));
+		}
+
+		$gateway = wu_get_gateway($this->get_gateway());
+
+		if ($gateway && $this->get_gateway_subscription_id()) {
+			$updated = $gateway->process_membership_update($this, $this->get_customer());
+
+			if (is_wp_error($updated)) {
+				return $updated;
+			}
+		}
+
+		$this->delete_scheduled_swap();
+
+		return true;
 	}
 
 	/**

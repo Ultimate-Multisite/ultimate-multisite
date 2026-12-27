@@ -294,6 +294,14 @@ class Signup_Field_Pricing_Table extends Base_Signup_Field {
 
 		$desc = function () use ($template_attributes, $template_class) {
 			if ($template_class) {
+				/*
+				 * The checkout loads the plans in a separate request, which does not
+				 * know the page: pass the current plan along with the attributes.
+				 */
+				$membership = wu_is_update_page() || wu_request('membership') ? WP_Ultimo()->currents->get_membership() : false;
+
+				$template_attributes['current_plan_id'] = $membership ? (int) $membership->get_plan_id() : 0;
+
 				$template_class->render_container($template_attributes);
 			} else {
 				esc_html_e('Template does not exist.', 'ultimate-multisite');
