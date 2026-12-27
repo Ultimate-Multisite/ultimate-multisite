@@ -564,9 +564,10 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 	 * Capture the rendered output of the element with a usable site/customer
 	 * context. Used by the layout tests below.
 	 *
+	 * @param int $template_id Site ID to store as the site's current template, or 0 for none.
 	 * @return string
 	 */
-	private function render_element_with_context(): string {
+	private function render_element_with_context(int $template_id = 0): string {
 
 		$user_id  = $this->factory()->user->create( ['role' => 'subscriber'] );
 		$customer = wu_create_customer(
@@ -584,6 +585,11 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 		$site    = wu_get_site( $site_id );
 		$site->set_type( 'customer_owned' );
 		$site->set_customer_id( $customer->get_id() );
+
+		if ( $template_id ) {
+			$site->set_template_id( $template_id );
+		}
+
 		$site->save();
 
 		WP_Ultimo()->currents->set_customer( $customer );
@@ -630,6 +636,34 @@ class Template_Switching_Element_Test extends WP_UnitTestCase {
 			'Available Templates',
 			$html,
 			'Rendered output must include the "Available Templates" heading that visually separates the card from the grid.'
+		);
+	}
+
+	/**
+	 * Reset re-applies the stored template, so the card must only offer it
+	 * when the switch handler would accept that site as a source.
+	 */
+	public function test_render_offers_reset_only_for_a_switchable_current_template(): void {
+
+		$template = wu_get_site( $this->factory()->blog->create() );
+		$template->set_type( 'site_template' );
+		$template->save();
+
+		$this->assertStringContainsString(
+			'Reset Current Template',
+			$this->render_element_with_context( (int) $template->get_id() ),
+			'Reset must be offered when the stored template is a template site.'
+		);
+
+		[$other_site] = $this->create_customer_site();
+
+		$html = $this->render_element_with_context( (int) $other_site->get_id() );
+
+		$this->assertStringContainsString( 'wu-template-switching-current', $html );
+		$this->assertStringNotContainsString(
+			'Reset Current Template',
+			$html,
+			'Reset must not be offered when the handler would refuse the stored template.'
 		);
 	}
 

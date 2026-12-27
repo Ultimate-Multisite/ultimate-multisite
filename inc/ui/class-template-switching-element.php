@@ -682,12 +682,16 @@ class Template_Switching_Element extends Base_Element {
 				}
 			};
 
-			$current_card_renderer = function () use ($current_template, $current_template_id) {
+			// Reset re-applies the stored template, so only offer it when the handler would accept that site.
+			$can_reset = $current_template_id > 0 && $this->is_switchable_template($current_template_id);
+
+			$current_card_renderer = function () use ($current_template, $current_template_id, $can_reset) {
 				wu_get_template(
 					'ui/template-switching-current',
 					[
 						'current_template'     => $current_template,
 						'original_template_id' => $current_template_id,
+						'can_reset'            => $can_reset,
 					]
 				);
 			};

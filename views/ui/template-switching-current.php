@@ -10,6 +10,7 @@
  *
  * @var \WP_Ultimo\Models\Site $current_template Current template site (or false).
  * @var int                    $original_template_id Current template ID (0 if none).
+ * @var bool                   $can_reset Whether the current template may be re-applied. Defaults to true.
  *
  * @package WP_Ultimo
  * @subpackage UI/Views
@@ -20,6 +21,9 @@
 defined('ABSPATH') || exit;
 
 $has_current_template = $current_template instanceof \WP_Ultimo\Models\Site && $original_template_id > 0;
+
+// The switch handler refuses a source that is not an allowed template, so do not offer Reset for one.
+$can_reset = $can_reset ?? true;
 ?>
 
 <div
@@ -73,6 +77,7 @@ $has_current_template = $current_template instanceof \WP_Ultimo\Models\Site && $
 				</p>
 			</div>
 
+			<?php if ($can_reset) : ?>
 			<div class="wu-flex-shrink-0">
 				<?php
 				/*
@@ -105,6 +110,7 @@ $has_current_template = $current_template instanceof \WP_Ultimo\Models\Site && $
 					<?php esc_html_e('Reset Current Template', 'ultimate-multisite'); ?>
 				</a>
 			</div>
+			<?php endif; ?>
 
 		</div>
 
