@@ -103,11 +103,33 @@ function wu_rest_generate_schema($class_name, $context = 'create') {
  * @since 2.0.11
  *
  * @param string $type The type detected.
- * @return string
+ * @return string|string[] A JSON Schema type, or a list of types for union types.
  */
 function wu_rest_treat_argument_type($type) {
 
 	$type = (string) $type;
+
+	if (str_contains($type, '|')) {
+		$types = [];
+
+		foreach (explode('|', $type) as $part) {
+			$part = trim($part);
+
+			if (str_ends_with($part, '[]')) {
+				$part = 'array';
+			} elseif (str_contains($part, '\\')) {
+				$part = 'object';
+			} else {
+				$part = wu_rest_treat_argument_type($part);
+			}
+
+			if ('' !== $part && ! in_array($part, $types, true)) {
+				$types[] = $part;
+			}
+		}
+
+		return 1 === count($types) ? $types[0] : $types;
+	}
 
 	if ('bool' === $type) {
 		$type = 'boolean';
