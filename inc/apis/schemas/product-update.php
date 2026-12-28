@@ -199,7 +199,7 @@ return [
 	],
 	'demo_behavior'         => [
 		'description' => __("Either 'delete_after_time' or 'keep_until_live'. Null is ignored (default applied at read time).", 'ultimate-multisite'),
-		'type'        => 'string|null',
+		'type'        => ['string', 'null'],
 		'required'    => false,
 	],
 	'pwyw_minimum_amount'   => [
@@ -219,7 +219,7 @@ return [
 	],
 	'network_id'            => [
 		'description' => __('Network ID.', 'ultimate-multisite'),
-		'type'        => 'int|null',
+		'type'        => ['integer', 'null'],
 		'required'    => false,
 	],
 ];

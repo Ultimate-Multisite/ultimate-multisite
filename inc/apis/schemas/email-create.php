@@ -158,7 +158,7 @@ return [
 	],
 	'products'            => [
 		'description' => __('Product IDs, as an array or a comma-separated list.', 'ultimate-multisite'),
-		'type'        => 'int[]|string',
+		'type'        => ['array', 'string'],
 		'required'    => false,
 	],
 ];
