@@ -35,14 +35,7 @@ final class API_Schema_Test extends TestCase {
 		'array',
 		'object',
 		'mixed',
-		// Union types, copied from the setter docblocks. The REST API leaves
-		// these unvalidated, so null and alternate shapes keep being accepted,
-		// and MCP resolves them in sanitize_json_schema_type().
-		'int|null',
-		'string|null',
-		'array|string',
-		'int[]|string',
-		'string|\WP_Ultimo\Models\Discount_Code',
+		'null',
 	];
 
 	/**
@@ -108,11 +101,13 @@ final class API_Schema_Test extends TestCase {
 			$field_def['description'],
 			"Field '{$field_name}' description in {$schema_file} must not be empty"
 		);
-		$this->assertContains(
-			$field_def['type'],
-			self::VALID_TYPES,
-			"Field '{$field_name}' type '{$field_def['type']}' in {$schema_file} must be a valid type"
-		);
+		foreach ((array) $field_def['type'] as $type) {
+			$this->assertContains(
+				$type,
+				self::VALID_TYPES,
+				"Field '{$field_name}' type '{$type}' in {$schema_file} must be a valid type"
+			);
+		}
 		$this->assertIsBool(
 			$field_def['required'],
 			"Field '{$field_name}' 'required' in {$schema_file} must be a boolean"
@@ -274,7 +269,7 @@ final class API_Schema_Test extends TestCase {
 	 */
 	public function test_checkout_form_create_settings_type(): void {
 		$schema = $this->load_schema('checkout-form-create.php');
-		$this->assertSame('array|string', $schema['settings']['type']);
+		$this->assertSame(['array', 'object', 'string'], $schema['settings']['type']);
 	}
 
 	/**
@@ -310,7 +305,7 @@ final class API_Schema_Test extends TestCase {
 	public function test_checkout_form_update_settings_type_is_array(): void {
 		$schema = $this->load_schema('checkout-form-update.php');
 		$this->assertArrayHasKey('settings', $schema);
-		$this->assertSame('array|string', $schema['settings']['type']);
+		$this->assertSame(['array', 'object', 'string'], $schema['settings']['type']);
 	}
 
 	/**

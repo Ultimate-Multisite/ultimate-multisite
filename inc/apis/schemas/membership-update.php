@@ -185,12 +185,12 @@ return [
 	],
 	'discount_code'               => [
 		'description' => __('Discount code object.', 'ultimate-multisite'),
-		'type'        => 'string|\WP_Ultimo\Models\Discount_Code',
+		'type'        => ['string', 'object', 'boolean', 'null'],
 		'required'    => false,
 	],
 	'network_id'                  => [
 		'description' => __('Network ID.', 'ultimate-multisite'),
-		'type'        => 'int|null',
+		'type'        => ['integer', 'null'],
 		'required'    => false,
 	],
 ];

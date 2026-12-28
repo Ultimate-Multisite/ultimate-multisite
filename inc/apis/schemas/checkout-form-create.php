@@ -41,7 +41,7 @@ return [
 	],
 	'settings'                    => [
 		'description' => __('The checkout form settings and configurations.', 'ultimate-multisite'),
-		'type'        => 'array|string',
+		'type'        => ['array', 'object', 'string'],
 		'required'    => false,
 	],
 	'allowed_countries'           => [
