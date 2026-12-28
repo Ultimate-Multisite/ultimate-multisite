@@ -545,10 +545,26 @@ trait MCP_Abilities {
 	 * and fully-qualified class names by mapping them to valid JSON Schema types.
 	 *
 	 * @since 2.5.0
-	 * @param string $type The PHP type hint.
+	 * @param string|string[] $type The PHP type hint, or a list of JSON Schema types.
 	 * @return string|array A valid JSON Schema type string or array for nullable types.
 	 */
-	protected static function sanitize_json_schema_type(string $type) {
+	protected static function sanitize_json_schema_type($type) {
+
+		if (is_array($type)) {
+			$json_types = [];
+
+			foreach ($type as $single_type) {
+				$mapped = self::sanitize_json_schema_type((string) $single_type);
+
+				foreach ((array) $mapped as $item) {
+					if (! in_array($item, $json_types, true)) {
+						$json_types[] = $item;
+					}
+				}
+			}
+
+			return 1 === count($json_types) ? $json_types[0] : $json_types;
+		}
 
 		$type_map = [
 			'bool'   => 'boolean',

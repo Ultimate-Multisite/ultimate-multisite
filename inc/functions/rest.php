@@ -50,7 +50,13 @@ function wu_rest_get_endpoint_schema($class_name, $context = 'create', $force_ge
 
 	$endpoint = wu_rest_get_endpoint_from_class_name($class_name);
 
-	$schema_file = wu_path("inc/api/schemas/$endpoint-$context.php");
+	/*
+	 * Schema files are named after the model with hyphens (checkout-form-create.php),
+	 * while the endpoint name keeps the underscores of the class name (checkout_form).
+	 */
+	$file_name = sanitize_key(str_replace('_', '-', $endpoint) . '-' . $context);
+
+	$schema_file = wu_path("inc/apis/schemas/$file_name.php");
 
 	if (file_exists($schema_file) && apply_filters('wu_rest_get_endpoint_schema_use_cache', true)) {
 		$schema = include $schema_file;
@@ -97,11 +103,33 @@ function wu_rest_generate_schema($class_name, $context = 'create') {
  * @since 2.0.11
  *
  * @param string $type The type detected.
- * @return string
+ * @return string|string[] A JSON Schema type, or a list of types for union types.
  */
 function wu_rest_treat_argument_type($type) {
 
 	$type = (string) $type;
+
+	if (str_contains($type, '|')) {
+		$types = [];
+
+		foreach (explode('|', $type) as $part) {
+			$part = trim($part);
+
+			if (str_ends_with($part, '[]')) {
+				$part = 'array';
+			} elseif (str_contains($part, '\\')) {
+				$part = 'object';
+			} else {
+				$part = wu_rest_treat_argument_type($part);
+			}
+
+			if ('' !== $part && ! in_array($part, $types, true)) {
+				$types[] = $part;
+			}
+		}
+
+		return 1 === count($types) ? $types[0] : $types;
+	}
 
 	if ('bool' === $type) {
 		$type = 'boolean';
