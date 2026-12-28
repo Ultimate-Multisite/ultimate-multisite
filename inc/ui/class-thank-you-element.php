@@ -444,7 +444,7 @@ class Thank_You_Element extends Base_Element {
 			// translators: %1$s is the new plan name, %2$s is a date, %3$s is the current plan name.
 			esc_html__('Your plan will change to %1$s on %2$s. You were not charged today, and you keep %3$s until then. You can cancel this change from your account page.', 'ultimate-multisite'),
 			'<strong>' . esc_html($new_plan->get_name()) . '</strong>',
-			'<strong>' . esc_html(wu_date($swap->scheduled_date)->format(get_option('date_format'))) . '</strong>',
+			'<strong>' . esc_html(date_i18n(get_option('date_format'), strtotime($swap->scheduled_date))) . '</strong>',
 			esc_html($current_plan->get_name())
 		);
 	}

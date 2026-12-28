@@ -22,8 +22,8 @@ foreach ($products as $index => &$_product) {
 	}
 }
 
-$current_membership = wu_is_update_page() ? WP_Ultimo()->currents->get_membership() : false;
-$current_plan_id    = $current_membership ? (int) $current_membership->get_plan_id() : 0;
+// Set on the page where a customer changes the plan. Sent back by the browser, so only used for the mark.
+$current_plan_id = absint($current_plan_id ?? 0);
 
 ?>
 <div class="">
