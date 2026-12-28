@@ -169,6 +169,31 @@ class Tax_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Network administrators receive JSON when the nonce is missing.
+	 */
+	public function test_save_taxes_rates_rejects_missing_nonce_with_json(): void {
+
+		$original_rates = [
+			'default' => [
+				'name'  => 'Original',
+				'rates' => [],
+			],
+		];
+
+		wu_save_option('tax_rates', $original_rates);
+
+		$user_id = $this->factory()->user->create(['role' => 'administrator']);
+		grant_super_admin($user_id);
+		wp_set_current_user($user_id);
+
+		$response = $this->call_save_taxes_rates();
+
+		$this->assertTrue($response['exception']);
+		$this->assertSame('not-enough-permissions', $response['decoded']['code']);
+		$this->assertSame($original_rates, wu_get_option('tax_rates'));
+	}
+
+	/**
 	 * Network administrators with a valid nonce can save tax rates.
 	 */
 	public function test_save_taxes_rates_allows_network_admin_with_valid_nonce(): void {
