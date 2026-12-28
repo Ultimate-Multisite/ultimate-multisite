@@ -146,6 +146,7 @@
                 <element key="22" value="wu_read_discount_codes" />
                 <element key="23" value="wu_read_settings" />
                 <element key="24" value="wu_manage_membership" />
+                <element key="25" value="wu_edit_memberships" />
             </property>
         </properties>
     </rule>
