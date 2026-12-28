@@ -256,6 +256,7 @@ No personal data, domains, IP addresses, or payment information are collected.
 = n.e.x.t =
 Version [n.e.x.t] - Released on 2026-XX-XX
 - Improved: Add-on update checks from sites connected to UltimateMultisite.com now identify the connected account. Update notices still work without an account or an active subscription.
+- Fix: REST API: network_id, demo_behavior, discount_code, email products and checkout form settings now declare valid types, so values of the wrong type are rejected and WordPress no longer logs a notice for them.
 - Security: Template switching requests now require a valid nonce, so another site can no longer trigger a template switch for a logged-in customer.
 - Security: Template switching now only accepts site templates, or the customer's own sites when "Allow Users to use their own Sites as Templates" is on. Other sites on the network can no longer be used as the source.
 - Fix: REST API and MCP: Creating or updating a membership with a status of active, trialing, expired or on-hold is no longer rejected as an invalid value. Payment-only statuses such as completed or refunded are now rejected for memberships.

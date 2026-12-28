@@ -104,7 +104,7 @@ return [
 	],
 	'network_id'         => [
 		'description' => __('Network ID.', 'ultimate-multisite'),
-		'type'        => 'int|null',
+		'type'        => ['integer', 'null'],
 		'required'    => false,
 	],
 ];
