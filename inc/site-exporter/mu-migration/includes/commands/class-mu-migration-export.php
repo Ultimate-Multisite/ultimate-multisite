@@ -417,6 +417,7 @@ class ExportCommand extends MUMigrationBase {
 			'blog_plugins'    => get_option('active_plugins'),
 			'network_plugins' => is_multisite() ? get_site_option('active_sitewide_plugins') : [],
 			'blog_id'         => get_current_blog_id(),
+			'is_multisite'     => is_multisite(),
 			'tables'          => [],
 		];
 

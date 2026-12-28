@@ -264,6 +264,19 @@ class Table_Scoping_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A second executable statement after INSERT is rejected, while quoted
+	 * semicolons remain valid data.
+	 */
+	public function test_insert_parser_rejects_trailing_statement_but_accepts_quoted_semicolon(): void {
+
+		$unsafe = Helpers\parse_sql_statement_tables('INSERT INTO', '`wp_3_a` VALUES (1); DROP TABLE `wp_5_posts`;');
+		$safe   = Helpers\parse_sql_statement_tables('INSERT INTO', '`wp_3_a` VALUES (1, \'value; still data\');');
+
+		$this->assertContains(Helpers\UNPARSEABLE_SQL_TABLE, $unsafe);
+		$this->assertNotContains(Helpers\UNPARSEABLE_SQL_TABLE, $safe);
+	}
+
+	/**
 	 * A declared allowlist rejects anything outside it.
 	 */
 	public function test_validation_uses_the_declared_allowlist(): void {
@@ -293,6 +306,15 @@ class Table_Scoping_Test extends WP_UnitTestCase {
 
 		// A subsite archive legitimately contains its own numeric prefix.
 		$this->assertSame([], Helpers\validate_source_tables($tables['site2'], $wpdb->base_prefix, 2));
+	}
+
+	/**
+	 * Explicit single-site source mode preserves numeric custom table names.
+	 */
+	public function test_single_site_source_validation_keeps_numeric_table_names(): void {
+
+		$this->assertSame([], Helpers\validate_source_tables(['wp_2_things'], 'wp_', 0, null, false));
+		$this->assertNotEmpty(Helpers\validate_source_tables(['wp_2_things'], 'wp_', 0, null, true));
 	}
 
 	/**
@@ -363,6 +385,44 @@ class Table_Scoping_Test extends WP_UnitTestCase {
 		} catch (\RuntimeException $exception) {
 			$this->assertStringNotContainsString('--overwrite', $exception->getMessage());
 		}
+	}
+
+	/**
+	 * The standalone tables command also requires destructive confirmation.
+	 */
+	public function test_standalone_table_import_requires_overwrite(): void {
+
+		$file    = $this->temp_file('.sql', "CREATE TABLE `wp_posts` (`id` int);\n");
+		$command = new \TenUp\MU_Migration\Commands\ImportCommand();
+
+		$this->expectException(\RuntimeException::class);
+		$this->expectExceptionMessage('--overwrite');
+
+		$command->tables([$file], [
+			'blog_id'    => 1,
+			'old_prefix' => 'wp_',
+			'new_prefix' => 'wp_',
+		]);
+	}
+
+	/**
+	 * Prefix replacement writes a working copy and leaves source SQL retryable.
+	 */
+	public function test_prefix_replacement_preserves_source_sql(): void {
+
+		$source_sql = "CREATE TABLE `wp_posts` (`id` int);\n";
+		$file       = $this->temp_file('.sql', $source_sql);
+		$command    = new \TenUp\MU_Migration\Commands\ImportCommand();
+		$reflection = new \ReflectionMethod($command, 'replace_db_prefix');
+
+		$reflection->setAccessible(true);
+
+		$transformed = $reflection->invoke($command, $file, 'wp_', 'wp_2_');
+
+		$this->temp_files[] = $transformed;
+
+		$this->assertSame($source_sql, file_get_contents($file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local test fixture.
+		$this->assertStringContainsString('`wp_2_posts`', file_get_contents($transformed)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local test fixture.
 	}
 
 	/**
@@ -469,6 +529,41 @@ class Table_Scoping_Test extends WP_UnitTestCase {
 
 		$this->assertTrue($import->has_errors(), 'A failing statement must be reported');
 		$this->assertNotEmpty($import->get_errors());
+	}
+
+	/**
+	 * An incomplete dump is rejected before the existing table is dropped.
+	 */
+	public function test_incomplete_sql_is_rejected_before_drop(): void {
+
+		global $wpdb;
+
+		$table = $wpdb->base_prefix . '2_gh1691_incomplete';
+
+		$this->create_real_table($table);
+
+		$import = $this->run_import($this->temp_file('.sql', "CREATE TABLE `{$table}` (`id` int)"), true, 2);
+
+		$this->assertTrue($import->has_errors());
+		$this->assertTrue($this->real_table_exists($table), 'Pre-existing table must survive a dump with an incomplete statement');
+	}
+
+	/**
+	 * A terminator followed by a comment is executed instead of discarded.
+	 */
+	public function test_sql_statement_with_trailing_comment_is_executed(): void {
+
+		global $wpdb;
+
+		$table = $wpdb->base_prefix . '2_gh1691_comment';
+
+		$this->create_real_table($table);
+
+		$sql    = "CREATE TABLE `{$table}` (`id` int); -- retained comment\n";
+		$import = $this->run_import($this->temp_file('.sql', $sql), true, 2);
+
+		$this->assertFalse($import->has_errors(), implode('; ', $import->get_errors()));
+		$this->assertTrue($this->real_table_exists($table));
 	}
 
 	/**

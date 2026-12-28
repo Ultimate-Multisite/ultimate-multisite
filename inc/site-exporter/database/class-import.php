@@ -125,8 +125,10 @@ class Import {
 			return;
 		}
 
+		$this->validateStatementBoundaries();
+
 		// If dropTables is true then delete the tables
-		if ($dropTables === true) {
+		if ($dropTables === true && empty($this->errors)) {
 			$this->dropTables($site_id);
 		}
 
@@ -217,6 +219,63 @@ class Import {
 	}
 
 	/**
+	 * Refuse an SQL file with a statement the executor would leave buffered.
+	 *
+	 * This runs before any table is dropped. It deliberately uses the same
+	 * line-boundary rules as openfile(), including trailing SQL comments.
+	 *
+	 * @since n.e.x.t
+	 * @return void
+	 */
+	private function validateStatementBoundaries(): void {
+
+		if (! is_readable($this->filename)) {
+			$this->errors[] = 'Error importing: File could not be opened.';
+			return;
+		}
+
+		$fp       = fopen($this->filename, 'r');
+		$buffered = '';
+
+		if (false === $fp) {
+			$this->errors[] = 'Error importing: File could not be opened.';
+			return;
+		}
+
+		while (($line = fgets($fp)) !== false) {
+			$trimmed = trim($line);
+
+			if ('' === $trimmed || 0 === strpos($trimmed, '--') || 0 === strpos($trimmed, '#')) {
+				continue;
+			}
+
+			$buffered .= $line;
+
+			if ($this->lineEndsStatement($line)) {
+				$buffered = '';
+			}
+		}
+
+		fclose($fp);
+
+		if ('' !== trim($buffered)) {
+			$this->errors[] = 'Refusing to import: the SQL file ends with an incomplete statement.';
+		}
+	}
+
+	/**
+	 * Whether a line closes a statement, optionally followed by a SQL comment.
+	 *
+	 * @since n.e.x.t
+	 * @param string $line SQL line.
+	 * @return bool
+	 */
+	private function lineEndsStatement(string $line): bool {
+
+		return 1 === preg_match('/;\s*(?:(?:--|#).*)?$/', trim($line));
+	}
+
+	/**
 	 * Drop the tables the SQL file is about to recreate.
 	 *
 	 * The set is exactly the tables named in the file, never a prefix match:
@@ -303,8 +362,8 @@ class Import {
 				// Add this line to the current segment
 				$templine .= $line;
 
-				// If it has a semicolon at the end, it's the end of the query
-				if (substr(trim($line), -1, 1) === ';') {
+				// A trailing SQL comment after the terminator is still the end.
+				if ($this->lineEndsStatement($line)) {
 					if (false === $this->query($templine)) {
 						$this->query('ROLLBACK');
 						break;
@@ -313,6 +372,10 @@ class Import {
 					// Reset temp variable to empty
 					$templine = '';
 				}
+			}
+
+			if ('' !== trim($templine) && empty($this->errors)) {
+				$this->errors[] = 'Error importing: the SQL file ended with an incomplete statement.';
 			}
 
 			// Close the file

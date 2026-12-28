@@ -2490,6 +2490,7 @@ final class Site_Exporter {
 		$hash = wu_request('wu-cancel-import');
 
 		wu_exporter_delete_transient("wu_pending_site_import_{$hash}");
+		wu_exporter_delete_import_recovery($hash);
 
 		wp_safe_redirect(
 			add_query_arg(
@@ -2827,6 +2828,19 @@ final class Site_Exporter {
 			$hash,
 		];
 
+		/*
+		 * Persist the running state outside the database before the import can
+		 * replace wp_options. Refuse destructive work if that safety record cannot
+		 * be written.
+		 */
+		if (! wu_exporter_save_import_recovery($hash, $base)) {
+			$base[1]['error'] = __('The import did not start because its recovery state could not be saved.', 'ultimate-multisite');
+			wu_exporter_set_transient("wu_pending_site_import_{$hash}", $base, 2 * HOUR_IN_SECONDS);
+			error_log('Ultimate Multisite site import aborted: recovery state could not be saved.'); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+
+			return false;
+		}
+
 		wu_exporter_set_transient("wu_pending_site_import_{$hash}", $base, 2 * HOUR_IN_SECONDS);
 
 		require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -2859,9 +2873,14 @@ final class Site_Exporter {
 				 */
 				$base[1]['error'] = $exception->getMessage();
 
+				if (! wu_exporter_save_import_recovery($hash, $base)) {
+					error_log('Ultimate Multisite site import recovery state could not be updated after a database failure.'); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
+
 				wu_exporter_set_transient("wu_pending_site_import_{$hash}", $base, 2 * HOUR_IN_SECONDS);
 			} else {
 				wu_exporter_delete_transient("wu_pending_site_import_{$hash}");
+				wu_exporter_delete_import_recovery($hash);
 			}
 
 			error_log($exception->getMessage()); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Preserve import failure details for administrators instead of fataling in web/AJAX imports.
@@ -2874,6 +2893,7 @@ final class Site_Exporter {
 		wu_exporter_save_import_time($file_name, $time);
 
 		wu_exporter_delete_transient("wu_pending_site_import_{$hash}");
+		wu_exporter_delete_import_recovery($hash);
 
 		$delete_file = ! empty($options['delete_file']);
 

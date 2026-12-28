@@ -127,10 +127,90 @@ function wu_exporter_add_pending_import(string $file_name, array $options = [], 
 
 	$base[] = $hash;
 
-	wu_exporter_set_transient("wu_pending_site_import_{$hash}", $base, 2 * HOUR_IN_SECONDS);
+	if (! wu_exporter_save_import_recovery($hash, $base)) {
+		return new \WP_Error('recovery-state-failed', __('The import could not be queued because its recovery state could not be saved.', 'ultimate-multisite'));
+	}
+
+	if (! wu_exporter_set_transient("wu_pending_site_import_{$hash}", $base, 2 * HOUR_IN_SECONDS)) {
+		wu_exporter_delete_import_recovery($hash);
+
+		return new \WP_Error('queue-state-failed', __('The import could not be queued.', 'ultimate-multisite'));
+	}
+
 	wu_exporter_schedule_import_cron('wu_import_site');
 
 	return $hash;
+}
+
+/**
+ * Get the path for an import recovery record outside the WordPress tables.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $hash Import hash.
+ * @return string|false
+ */
+function wu_exporter_get_import_recovery_path(string $hash) {
+
+	if (1 !== preg_match('/^[a-f0-9]{32}$/', $hash)) {
+		return false;
+	}
+
+	$directory = trailingslashit(wu_maybe_create_folder('wu-site-exports')) . 'import-recovery';
+
+	if (! is_dir($directory) && ! wp_mkdir_p($directory)) {
+		return false;
+	}
+
+	return trailingslashit($directory) . $hash . '.json';
+}
+
+/**
+ * Save import recovery state in the protected exporter directory.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $hash Import hash.
+ * @param array  $state Pending import state.
+ * @return bool
+ */
+function wu_exporter_save_import_recovery(string $hash, array $state): bool {
+
+	$path = wu_exporter_get_import_recovery_path($hash);
+	$json = wp_json_encode($state);
+
+	if (false === $path || false === $json) {
+		return false;
+	}
+
+	$temp_path = $path . '.tmp-' . wp_generate_password(8, false, false);
+	$written   = file_put_contents($temp_path, $json, LOCK_EX); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Atomic recovery record independent of the database being replaced.
+
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- Atomic replacement keeps a complete recovery record on disk.
+	if (false === $written || ! rename($temp_path, $path)) {
+		if (is_file($temp_path)) {
+			wp_delete_file($temp_path);
+		}
+
+		return false;
+	}
+
+	return true;
+}
+
+/**
+ * Delete a durable import recovery record.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $hash Import hash.
+ * @return bool
+ */
+function wu_exporter_delete_import_recovery(string $hash): bool {
+
+	$path = wu_exporter_get_import_recovery_path($hash);
+
+	return false === $path || ! is_file($path) || wp_delete_file($path);
 }
 
 /**
@@ -175,6 +255,7 @@ function wu_exporter_get_pending_imports(): array {
 	}
 
 	$results = $wpdb->get_results($query); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+	$results = is_array($results) ? $results : [];
 
 	$results = array_map(
 		function ($item) {
@@ -186,7 +267,35 @@ function wu_exporter_get_pending_imports(): array {
 		$results
 	);
 
-	return $results;
+	$pending = [];
+
+	foreach ($results as $item) {
+		$hash = $item->options[2] ?? '';
+
+		if (is_string($hash) && 1 === preg_match('/^[a-f0-9]{32}$/', $hash)) {
+			$pending[ $hash ] = $item;
+		}
+	}
+
+	$recovery_directory = trailingslashit(wu_maybe_create_folder('wu-site-exports')) . 'import-recovery';
+	$recovery_files     = is_dir($recovery_directory) ? glob(trailingslashit($recovery_directory) . '*.json') : [];
+
+	foreach (is_array($recovery_files) ? $recovery_files : [] as $recovery_file) {
+		$hash  = basename($recovery_file, '.json');
+		$state = json_decode((string) file_get_contents($recovery_file), true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local protected recovery record.
+
+		if (1 !== preg_match('/^[a-f0-9]{32}$/', $hash) || ! is_array($state) || ($state[2] ?? '') !== $hash) {
+			continue;
+		}
+
+		$item = new \stdClass();
+
+		$item->options = $state;
+
+		$pending[ $hash ] = $item;
+	}
+
+	return $pending;
 }
 
 /**

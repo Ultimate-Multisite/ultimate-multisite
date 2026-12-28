@@ -400,23 +400,32 @@ function parse_sql_statement_tables($kind, $rest) {
 		return $names;
 	}
 
+	// Remove quoted values and identifiers before looking for another executable
+	// statement. Semicolons inside values are data, while an unquoted semicolon
+	// followed by anything except a SQL comment is a second statement.
+	$stripped = (string) preg_replace(
+		[
+			"/'(?:[^'\\\\]|\\\\.|'')*'/s",
+			'/"(?:[^"\\\\]|\\\\.|"")*"/s',
+			'/`(?:[^`]|``)*`/',
+		],
+		'',
+		$rest
+	);
+
+	if ( preg_match('/;\s*(?!(?:--|#))\S/', $stripped) ) {
+		$names[] = UNPARSEABLE_SQL_TABLE;
+	}
+
 	if ( 0 === strpos($kind, 'INSERT') || 0 === strpos($kind, 'REPLACE') ) {
-		// Data lines may legitimately contain quoted semicolons; only the shape of the statement head is checked.
 		if ( ! preg_match('/^\s*(?:\([^)]*\)\s*)?(?:VALUES?|SET)\b/i', $rest) ) {
 			$names[] = UNPARSEABLE_SQL_TABLE;
 		}
 
-		return $names;
+		return array_values(array_unique($names));
 	}
 
-	// Remove quoted strings and identifiers, then refuse a second statement on the line.
-	$stripped = (string) preg_replace([ "/'(?:[^'\\\\]|\\\\.|'')*'/s", '/`(?:[^`]|``)*`/' ], '', $rest);
-
-	if ( preg_match('/;\s*[^\s;]/', $stripped) && ! preg_match('/;\s*(?:--|#)/', $stripped) ) {
-		$names[] = UNPARSEABLE_SQL_TABLE;
-	}
-
-	return $names;
+	return array_values(array_unique($names));
 }
 
 /**
@@ -439,18 +448,21 @@ function parse_sql_statement_tables($kind, $rest) {
  * @param array      $sql_tables     Tables found in the SQL file.
  * @param string     $old_prefix     Source site table prefix.
  * @param int        $source_blog_id Source blog ID.
- * @param array|null $allowed_tables Tables the archive declares, if any.
+ * @param array|null $allowed_tables      Tables the archive declares, if any.
+ * @param bool|null  $source_is_multisite Whether the source is multisite. Null preserves conservative legacy handling.
  * @return array<int,string>
  */
-function validate_source_tables(array $sql_tables, $old_prefix, $source_blog_id, $allowed_tables = null) {
-	$problems     = [];
-	$source_main  = (int) $source_blog_id <= 1;
-	$allowed_map  = null === $allowed_tables ? null : array_flip(array_map('strval', $allowed_tables));
-	$prefix_len   = strlen((string) $old_prefix);
-	$unexpected   = [];
-	$foreign      = [];
-	$network      = [];
-	$undeclared   = [];
+function validate_source_tables(array $sql_tables, $old_prefix, $source_blog_id, $allowed_tables = null, $source_is_multisite = null) {
+	$problems            = [];
+	$source_main         = (int) $source_blog_id <= 1;
+	$source_is_multisite = null === $source_is_multisite ? null : (bool) $source_is_multisite;
+	$multisite_main      = $source_main && false !== $source_is_multisite;
+	$allowed_map         = null === $allowed_tables ? null : array_flip(array_map('strval', $allowed_tables));
+	$prefix_len          = strlen((string) $old_prefix);
+	$unexpected          = [];
+	$foreign             = [];
+	$network             = [];
+	$undeclared          = [];
 
 	foreach ( $sql_tables as $table ) {
 		if ( '' === $old_prefix || 0 !== strpos($table, $old_prefix) ) {
@@ -460,7 +472,7 @@ function validate_source_tables(array $sql_tables, $old_prefix, $source_blog_id,
 
 		$suffix = substr($table, $prefix_len);
 
-		if ( $source_main && is_network_table_suffix($suffix) ) {
+		if ( $multisite_main && is_network_table_suffix($suffix) ) {
 			$network[] = $table;
 			continue;
 		}
@@ -473,7 +485,7 @@ function validate_source_tables(array $sql_tables, $old_prefix, $source_blog_id,
 			continue;
 		}
 
-		if ( $source_main && preg_match('/^\d+_/', $suffix) ) {
+		if ( $multisite_main && preg_match('/^\d+_/', $suffix) ) {
 			$foreign[] = $table;
 		}
 	}
