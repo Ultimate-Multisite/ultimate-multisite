@@ -227,5 +227,4 @@ class Template_Switching_Admin_Page extends \WP_Ultimo\Admin_Pages\Base_Customer
 			}
 		);
 	}
-
 }

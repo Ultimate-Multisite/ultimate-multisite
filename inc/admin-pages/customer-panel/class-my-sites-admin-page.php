@@ -292,5 +292,4 @@ class My_Sites_Admin_Page extends Base_Customer_Facing_Admin_Page {
 			]
 		);
 	}
-
 }
