@@ -20,6 +20,8 @@ defined('ABSPATH') || exit;
  * Implements add/remove domain alias via Hestia API commands:
  * - v-add-web-domain-alias
  * - v-delete-web-domain-alias
+ *
+ * @deprecated n.e.x.t Use the integration in inc/integrations/providers/hestia/ instead.
  */
 class Hestia_Host_Provider extends Base_Host_Provider {
 

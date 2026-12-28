@@ -17,6 +17,8 @@ defined('ABSPATH') || exit;
 
 /**
  * This base class should be extended to implement new host integrations for SSL and domains.
+ *
+ * @deprecated n.e.x.t Use the integration in inc/integrations/providers/cloudflare/ instead.
  */
 class Cloudflare_Host_Provider extends Base_Host_Provider {
 
