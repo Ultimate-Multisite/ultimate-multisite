@@ -112,6 +112,7 @@ try {
 }
 
 $differences = [];
+$reduced     = 0;
 $files       = array_unique(array_merge(array_keys($expected['files'] ?? []), array_keys($current['files'])));
 sort($files);
 
@@ -125,14 +126,17 @@ foreach ($files as $file) {
 		$expected_count = (int) ($expected_sniffs[$sniff] ?? 0);
 		$current_count  = (int) ($current_sniffs[$sniff] ?? 0);
 
-		if ($expected_count !== $current_count) {
-			$differences[] = sprintf('%s: %s expected %d, found %d', $file, $sniff, $expected_count, $current_count);
+		// Only new violations fail. A fixed violation must not block unrelated work.
+		if ($current_count > $expected_count) {
+			$differences[] = sprintf('%s: %s expected at most %d, found %d', $file, $sniff, $expected_count, $current_count);
+		} elseif ($current_count < $expected_count) {
+			++$reduced;
 		}
 	}
 }
 
 if ($differences) {
-	fwrite(STDERR, "PHPCS violations differ from the checked-in baseline:\n");
+	fwrite(STDERR, "PHPCS found violations that are not in the checked-in baseline:\n");
 	foreach (array_slice($differences, 0, 50) as $difference) {
 		fwrite(STDERR, " - {$difference}\n");
 	}
@@ -143,4 +147,8 @@ if ($differences) {
 	exit(1);
 }
 
-echo "PHPCS baseline matched: {$current['totals']['errors']} errors, {$current['totals']['warnings']} warnings.\n";
+if ($reduced) {
+	echo "PHPCS baseline can be tightened: {$reduced} entries are below the baseline. Run: pnpm run lint:php:baseline\n";
+}
+
+echo "PHPCS found no new violations: {$current['totals']['errors']} errors, {$current['totals']['warnings']} warnings.\n";
