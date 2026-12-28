@@ -186,13 +186,14 @@ class Cron_Test extends WP_UnitTestCase {
 	public function test_create_schedules_removes_duplicate_recurring_actions(): void {
 
 		add_action('wu_monthly', [$this, 'dummy_cron_callback']);
-		wu_schedule_recurring_action(time() + HOUR_IN_SECONDS, MONTH_IN_SECONDS, 'wu_monthly', [], 'wu_cron');
-		wu_schedule_recurring_action(time() + HOUR_IN_SECONDS, MONTH_IN_SECONDS, 'wu_monthly', [], 'wu_cron');
+		wu_schedule_recurring_action(time() + DAY_IN_SECONDS, MONTH_IN_SECONDS, 'wu_monthly', [], 'wu_cron');
+		$earliest = wu_schedule_recurring_action(time() + HOUR_IN_SECONDS, MONTH_IN_SECONDS, 'wu_monthly', [], 'wu_cron');
+		wu_schedule_recurring_action(time() + 2 * DAY_IN_SECONDS, MONTH_IN_SECONDS, 'wu_monthly', [], 'wu_cron');
 
 		$this->cron->create_schedules();
 		$this->cron->create_schedules();
 
-		$this->assertCount(1, $this->get_pending_cron_actions('wu_monthly'));
+		$this->assertEquals([$earliest], array_values($this->get_pending_cron_actions('wu_monthly')));
 	}
 
 	/**
@@ -243,6 +244,9 @@ class Cron_Test extends WP_UnitTestCase {
 				'skip_validation' => true,
 			]
 		);
+
+		$this->assertNotWPError($customer);
+		$this->assertNotWPError($product);
 
 		$membership = wu_create_membership(
 			[

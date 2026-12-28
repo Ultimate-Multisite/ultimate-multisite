@@ -147,25 +147,88 @@ class Cron implements \WP_Ultimo\Interfaces\Singleton {
 			wu_schedule_recurring_action($timestamp, $interval, $hook, [], 'wu_cron', true);
 		}
 
-		$pending_actions = wu_get_scheduled_actions(
+		if (count($this->get_pending_recurring_action_ids($hook)) > 1) {
+			$this->cancel_duplicate_recurring_actions($hook);
+		}
+	}
+
+	/**
+	 * Cancel every pending action for a recurring hook except the earliest.
+	 *
+	 * @since n.e.x.t
+	 * @param string $hook Action Scheduler hook name.
+	 * @return void
+	 */
+	private function cancel_duplicate_recurring_actions(string $hook): void {
+
+		global $wpdb;
+
+		$lock = $this->get_lock_name($hook);
+
+		// Another request is already removing the duplicates: do not wait for it.
+		if ('1' !== (string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock))) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Named locks are connection-scoped and never cached.
+			return;
+		}
+
+		try {
+			// Read again under the lock: another request may have just removed them.
+			$duplicates = array_slice($this->get_pending_recurring_action_ids($hook), 1);
+
+			wu_switch_blog_and_run(
+				function () use ($duplicates) {
+					foreach ($duplicates as $action_id) {
+						try {
+							\ActionScheduler::store()->cancel_action($action_id);
+						} catch (\Exception $exception) {
+							// The action no longer exists, so there is nothing to cancel.
+							continue;
+						}
+					}
+				}
+			);
+		} finally {
+			$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock)); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Named locks are connection-scoped and never cached.
+		}
+	}
+
+	/**
+	 * Get the pending action IDs for a recurring hook, earliest first.
+	 *
+	 * @since n.e.x.t
+	 * @param string $hook Action Scheduler hook name.
+	 * @return array
+	 */
+	private function get_pending_recurring_action_ids(string $hook): array {
+
+		return wu_get_scheduled_actions(
 			[
 				'hook'     => $hook,
 				'args'     => [],
 				'group'    => 'wu_cron',
 				'status'   => \ActionScheduler_Store::STATUS_PENDING,
 				'per_page' => -1,
+				'orderby'  => 'date',
+				'order'    => 'ASC',
 			],
 			'ids'
 		);
-		$pending_count   = count($pending_actions);
+	}
 
-		while ($pending_count > 1) {
-			if (null === wu_unschedule_action($hook, [], 'wu_cron')) {
-				break;
-			}
+	/**
+	 * Get a MySQL named lock unique to this installation and network.
+	 *
+	 * Named locks are shared by the whole database server. The hash keeps the
+	 * name within MySQL's 64-character limit.
+	 *
+	 * @since n.e.x.t
+	 * @param string $name What the lock protects.
+	 * @return string
+	 */
+	private function get_lock_name(string $name): string {
 
-			--$pending_count;
-		}
+		global $wpdb;
+
+		return 'wu_cron_' . md5(implode('|', [DB_NAME, $wpdb->base_prefix, get_current_network_id(), $name]));
 	}
 
 	/**
@@ -497,7 +560,7 @@ class Cron implements \WP_Ultimo\Interfaces\Singleton {
 		global $wpdb;
 
 		$membership_id = absint($membership_id);
-		$lock          = sprintf('wu_renewal_payment_%d_%d', get_current_network_id(), $membership_id);
+		$lock          = $this->get_lock_name('renewal_payment_' . $membership_id);
 
 		if ( ! $membership_id || '1' !== (string) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock))) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Named locks are connection-scoped and expire when the connection closes.
 			return;
