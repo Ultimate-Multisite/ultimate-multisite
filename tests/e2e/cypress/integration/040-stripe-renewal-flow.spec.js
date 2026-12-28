@@ -15,22 +15,24 @@ describe("Stripe Subscription Renewal Flow", () => {
 	let setupData = {};
 
 	before(() => {
-		const pkKey = Cypress.env("STRIPE_TEST_PK_KEY");
-		skKey = Cypress.env("STRIPE_TEST_SK_KEY");
+		cy.env(["STRIPE_TEST_PK_KEY", "STRIPE_TEST_SK_KEY"]).then((env) => {
+			const pkKey = env.STRIPE_TEST_PK_KEY;
+			skKey = env.STRIPE_TEST_SK_KEY;
 
-		if (!pkKey || !skKey) {
-			throw new Error(
-				"Skipping Stripe renewal tests: STRIPE_TEST_PK_KEY and STRIPE_TEST_SK_KEY env vars are required"
-			);
-		}
+			if (!pkKey || !skKey) {
+				throw new Error(
+					"Skipping Stripe renewal tests: STRIPE_TEST_PK_KEY and STRIPE_TEST_SK_KEY env vars are required"
+				);
+			}
 
-		// Ensure Stripe gateway is configured
-		cy.exec(
-			`pnpm exec wp-env run tests-cli wp eval-file ${CONTAINER_FIXTURES}/setup-stripe-gateway.php '${pkKey}' '${skKey}'`,
-			{ timeout: 60000 }
-		).then((result) => {
-			const data = JSON.parse(result.stdout.trim());
-			expect(data.success).to.equal(true);
+			// Ensure Stripe gateway is configured
+			cy.exec(
+				`pnpm exec wp-env run tests-cli wp eval-file ${CONTAINER_FIXTURES}/setup-stripe-gateway.php '${pkKey}' '${skKey}'`,
+				{ timeout: 60000 }
+			).then((result) => {
+				const data = JSON.parse(result.stdout.trim());
+				expect(data.success).to.equal(true);
+			});
 		});
 	});
 

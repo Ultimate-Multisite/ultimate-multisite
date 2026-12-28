@@ -1,4 +1,5 @@
 const { defineConfig } = require("cypress");
+const { admin, client, MAILPIT_URL } = require("./cypress.env.json");
 
 module.exports = defineConfig({
   viewportWidth: 1000,
@@ -23,13 +24,17 @@ module.exports = defineConfig({
     responseTimeout: 30000,
     pageLoadTimeout: 60000,
     setupNodeEvents(on, config) {
-      // Forward Stripe test keys from process.env to Cypress.env
+      // Forward Stripe test keys from process.env to cy.env()
       config.env.STRIPE_TEST_PK_KEY = process.env.STRIPE_TEST_PK_KEY || "";
       config.env.STRIPE_TEST_SK_KEY = process.env.STRIPE_TEST_SK_KEY || "";
       return config;
     },
   },
-  env: {
-    MAILPIT_URL: "http://localhost:8025",
+  // Local test-site defaults, read in specs with Cypress.expose(). Keep real
+  // secrets in env and read them with cy.env().
+  expose: {
+    admin,
+    client,
+    MAILPIT_URL,
   },
 });

@@ -12,8 +12,8 @@ describe("Free Trial Checkout Flow", () => {
 
 	before(() => {
 		cy.loginByForm(
-			Cypress.env("admin").username,
-			Cypress.env("admin").password
+			Cypress.expose("admin").username,
+			Cypress.expose("admin").password
 		);
 
 		// Enable trial without payment method

@@ -1,6 +1,6 @@
 describe("Plugin", () => {
   beforeEach(() => {
-    cy.loginByApi(Cypress.env("admin").username, Cypress.env("admin").password);
+    cy.loginByApi(Cypress.expose("admin").username, Cypress.expose("admin").password);
   });
 
   it("Should show an error message that the plugin needs to be network activated", () => {

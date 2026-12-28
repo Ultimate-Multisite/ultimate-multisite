@@ -11,28 +11,30 @@ describe("Stripe Gateway Checkout Flow", () => {
 	};
 
 	before(() => {
-		const pkKey = Cypress.env("STRIPE_TEST_PK_KEY");
-		const skKey = Cypress.env("STRIPE_TEST_SK_KEY");
+		cy.env(["STRIPE_TEST_PK_KEY", "STRIPE_TEST_SK_KEY"]).then((env) => {
+			const pkKey = env.STRIPE_TEST_PK_KEY;
+			const skKey = env.STRIPE_TEST_SK_KEY;
 
-		if (!pkKey || !skKey) {
-			throw new Error(
-				"Skipping Stripe tests: STRIPE_TEST_PK_KEY and STRIPE_TEST_SK_KEY env vars are required"
+			if (!pkKey || !skKey) {
+				throw new Error(
+					"Skipping Stripe tests: STRIPE_TEST_PK_KEY and STRIPE_TEST_SK_KEY env vars are required"
+				);
+			}
+
+			cy.loginByForm(
+				Cypress.expose("admin").username,
+				Cypress.expose("admin").password
 			);
-		}
 
-		cy.loginByForm(
-			Cypress.env("admin").username,
-			Cypress.env("admin").password
-		);
-
-		// Enable Stripe gateway with test keys
-		cy.exec(
-			`pnpm exec wp-env run tests-cli wp eval-file /var/www/html/wp-content/plugins/ultimate-multisite/tests/e2e/cypress/fixtures/setup-stripe-gateway.php '${pkKey}' '${skKey}'`,
-			{ timeout: 60000 }
-		).then((result) => {
-			const data = JSON.parse(result.stdout.trim());
-			cy.log(`Stripe setup: ${JSON.stringify(data)}`);
-			expect(data.success).to.equal(true);
+			// Enable Stripe gateway with test keys
+			cy.exec(
+				`pnpm exec wp-env run tests-cli wp eval-file /var/www/html/wp-content/plugins/ultimate-multisite/tests/e2e/cypress/fixtures/setup-stripe-gateway.php '${pkKey}' '${skKey}'`,
+				{ timeout: 60000 }
+			).then((result) => {
+				const data = JSON.parse(result.stdout.trim());
+				cy.log(`Stripe setup: ${JSON.stringify(data)}`);
+				expect(data.success).to.equal(true);
+			});
 		});
 	});
 
