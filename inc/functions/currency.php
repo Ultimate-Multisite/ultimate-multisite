@@ -450,7 +450,7 @@ function wu_get_recurring_price_description($amount, $currency, $duration, $dura
 		);
 	}
 
-	if ($billing_cycles > 0) {
+	if (! empty($billing_cycles)) {
 		$message .= ' ' . sprintf(
 			// translators: %s is the number of billing cycles.
 			_n('for %s cycle', 'for %s cycles', $billing_cycles, 'ultimate-multisite'),
