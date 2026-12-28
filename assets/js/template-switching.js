@@ -400,6 +400,7 @@
 
 					this.request('wu_switch_template', {
 						template_id: that.template_id,
+						nonce: wu_template_switching_params.nonce,
 					}, function(results) {
 
 						/*

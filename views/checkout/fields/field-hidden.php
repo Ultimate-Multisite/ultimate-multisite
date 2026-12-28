@@ -6,7 +6,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Views
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 defined('ABSPATH') || exit;

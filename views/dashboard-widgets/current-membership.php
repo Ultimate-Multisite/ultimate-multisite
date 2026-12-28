@@ -123,6 +123,14 @@ defined('ABSPATH') || exit;
 				<?php // translators: %1$s: date, %2$s: amount. ?>
 				<?php printf(esc_html__('There\'s a pending change for this membership, scheduled to take place on %1$s. Changing to %2$s.', 'ultimate-multisite'), '<strong>' . esc_html($pending_change_date) . '</strong>', '<strong>' . esc_html($pending_change) . '</strong>'); ?>
 
+				<a
+					title="<?php esc_attr_e('Cancel scheduled change', 'ultimate-multisite'); ?>"
+					class="wubox wu-block wu-mt-2 wu-text-yellow-700"
+					href="<?php echo esc_attr($element->get_cancel_scheduled_change_url($membership)); ?>"
+				>
+					<?php esc_html_e('Cancel scheduled change', 'ultimate-multisite'); ?>
+				</a>
+
 				</div>
 
 			</div>
@@ -287,7 +295,20 @@ defined('ABSPATH') || exit;
 				<span class="wu-text-sm wu-text-gray-600 wu-block">
 
 					<!-- <span class="wu-text-gray-500 wu-line-through">$29 per month</span>  -->
-					<?php echo esc_html($addon['product']->get_price_description()); ?>
+					<?php
+					/**
+					 * Filters the price text of an add-on on the customer's membership.
+					 *
+					 * Use it for products whose price is set at purchase, such as domains.
+					 *
+					 * @since 2.22.1
+					 *
+					 * @param string                       $price_description The price text.
+					 * @param array                        $addon             The product and its quantity.
+					 * @param \WP_Ultimo\Models\Membership $membership        The membership.
+					 */
+					echo esc_html(apply_filters('wu_membership_addon_price_description', $addon['product']->get_price_description(), $addon, $membership));
+					?>
 
 				</span>
 

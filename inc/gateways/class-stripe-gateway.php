@@ -768,7 +768,8 @@ class Stripe_Gateway extends Base_Stripe_Gateway {
 			$membership->set_gateway_customer_id($s_customer->id);
 			$membership->set_gateway_subscription_id($subscription->id);
 
-			if ('addon' !== $type) {
+			// An add-on is not a plan billing cycle, and a downgrade charges nothing until it takes effect.
+			if ( ! in_array($type, ['addon', 'downgrade'], true)) {
 				$membership->add_to_times_billed(1);
 			}
 

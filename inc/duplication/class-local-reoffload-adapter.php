@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Duplication
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 namespace WP_Ultimo\Duplication;
@@ -36,7 +36,7 @@ defined('ABSPATH') || exit;
  * objects, and fires `wu_duplicate_media_reoffload` for plugins that need to
  * queue the upload.
  *
- * @since n.e.x.t
+ * @since 2.22.0
  */
 class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 
@@ -58,7 +58,7 @@ class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 	/**
 	 * Constructor.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string[] $meta_keys Offload postmeta keys. The first key marks an attachment as offloaded.
 	 */
 	public function __construct(array $meta_keys) {
@@ -69,7 +69,7 @@ class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 	/**
 	 * Claims offloaded attachments whose file exists in the current site's uploads folder.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $attachment_id Attachment ID in the destination site.
 	 * @return bool
 	 */
@@ -111,7 +111,7 @@ class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 	/**
 	 * Drop the offload meta of the clone and let the plugin offload the local file again.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog         Template blog ID.
 	 * @param int $to_blog           Destination blog ID (the current blog).
 	 * @param int $source_attachment Attachment ID in the template site.
@@ -130,7 +130,7 @@ class Local_Reoffload_Adapter implements Media_Offload_Adapter {
 		/**
 		 * Fires after the offload meta of a cloned attachment was reset.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 * @param int $new_attachment Attachment ID in the destination site (the current blog).
 		 * @param int $to_blog        Destination blog ID.
 		 * @param int $from_blog      Template blog ID.

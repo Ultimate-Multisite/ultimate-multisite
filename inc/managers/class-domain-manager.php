@@ -505,7 +505,7 @@ class Domain_Manager extends Base_Manager {
 						continue;
 					}
 
-					foreach (preg_split('/\r\n|\r|\n/', $raw) as $line) {
+					foreach (wu_parse_domain_list($raw) as $line) {
 						$host = $this->normalize_base_domain((string) $line);
 
 						if ('' !== $host) {

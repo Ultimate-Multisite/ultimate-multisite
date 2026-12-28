@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Views
- * @since n.e.x.t
+ * @since 2.22.0
  *
  * @var array  $args        The lock context, see Site_Manager::get_backend_lock_context().
  * @var string $title       The banner title.

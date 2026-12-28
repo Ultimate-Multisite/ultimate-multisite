@@ -860,39 +860,13 @@ class Product extends Base_Model implements Limitable {
 		}
 
 		if ($this->is_recurring()) {
-			$duration = $this->get_duration();
-
-			$formatted_price = wu_format_currency($this->get_amount(), $this->get_currency());
-			$duration_unit   = wu_get_translatable_string($duration <= 1 ? $this->get_duration_unit() : $this->get_duration_unit() . 's');
-
-			if ($duration <= 1) {
-				$message = sprintf(
-					// translators: %1$s: the formatted price, %2$s: the duration unit (day, week, month, etc).
-					__('%1$s / %2$s', 'ultimate-multisite'),
-					$formatted_price,
-					$duration_unit
-				);
-			} else {
-				$message = sprintf(
-					// translators: %1$s: the formatted price, %2$s: the duration number, %3$s: the duration unit (days, weeks, months, etc).
-					__('%1$s every %2$s %3$s', 'ultimate-multisite'),
-					$formatted_price,
-					$duration,
-					$duration_unit
-				);
-			}
-
-			$pricing['subscription'] = $message;
-
-			if ( ! $this->is_forever_recurring()) {
-				$billing_cycles_message = sprintf(
-					// translators: %s is the number of billing cycles.
-					_n('for %s cycle', 'for %s cycles', $this->get_billing_cycles(), 'ultimate-multisite'),
-					$this->get_billing_cycles()
-				);
-
-				$pricing['subscription'] .= ' ' . $billing_cycles_message;
-			}
+			$pricing['subscription'] = wu_get_recurring_price_description(
+				$this->get_amount(),
+				$this->get_currency(),
+				$this->get_duration(),
+				$this->get_duration_unit(),
+				$this->is_forever_recurring() ? 0 : $this->get_billing_cycles()
+			);
 		} else {
 			$pricing['subscription'] = sprintf(
 				// translators: %1$s is the formatted price of the product
@@ -928,19 +902,7 @@ class Product extends Base_Model implements Limitable {
 			return __('one-time payment', 'ultimate-multisite');
 		}
 
-		$duration      = $this->get_duration();
-		$duration_unit = wu_get_translatable_string($duration <= 1 ? $this->get_duration_unit() : $this->get_duration_unit() . 's');
-
-		if ($duration <= 1) {
-			return $duration_unit;
-		}
-
-		return sprintf(
-			// translators: %1$s: the duration number, %2$s: the duration unit (days, weeks, months, etc).
-			__('every %1$s %2$s', 'ultimate-multisite'),
-			$duration,
-			$duration_unit
-		);
+		return wu_get_recurring_description($this->get_duration(), $this->get_duration_unit());
 	}
 
 	/**

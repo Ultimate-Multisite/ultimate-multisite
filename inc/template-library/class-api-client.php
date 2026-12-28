@@ -20,96 +20,29 @@ defined('ABSPATH') || exit;
  *
  * @since 2.5.0
  */
-class API_Client {
+class API_Client extends \WP_Ultimo\Helpers\Base_API_Client {
 
 	/**
-	 * Base URL for the WooCommerce API.
+	 * Returns the WP_Error code for a failed request.
 	 *
-	 * @since 2.5.0
-	 * @var string
+	 * @since n.e.x.t
+	 * @return string
 	 */
-	private string $base_url;
+	protected function get_request_error_code() {
 
-	/**
-	 * Constructor.
-	 *
-	 * @since 2.5.0
-	 * @param string $base_url The base URL for the WooCommerce API.
-	 */
-	public function __construct(string $base_url) {
-
-		$this->base_url = trailingslashit($base_url);
+		return 'template_api_error';
 	}
 
 	/**
-	 * Executes the HTTP request.
+	 * Returns the translated message format for a failed request.
 	 *
-	 * @since 2.5.0
-	 * @param string $endpoint The request URL.
-	 * @param array  $params   Query parameters.
-	 * @param string $method   HTTP method.
-	 * @return array|WP_Error API response or WP_Error on failure.
+	 * @since n.e.x.t
+	 * @return string
 	 */
-	private function execute_request(string $endpoint, array $params = [], string $method = 'GET') {
+	protected function get_request_error_message_format() {
 
-		$url = $this->base_url . 'wp-json/wc/store/v1/' . ltrim($endpoint, '/');
-
-		if ('GET' === $method) {
-			$url  = add_query_arg($params, $url);
-			$args = [
-				'method'  => 'GET',
-				'timeout' => 30,
-			];
-		} else {
-			$args = [
-				'method'  => $method,
-				'body'    => wp_json_encode($params),
-				'headers' => [
-					'Content-Type' => 'application/json',
-				],
-				'timeout' => 30,
-			];
-		}
-
-		// Add authorization if available
-		$addon_repo = \WP_Ultimo::get_instance()->get_addon_repository();
-
-		$access_token = $addon_repo->get_access_token();
-		if ($access_token) {
-			$args['headers']['Authorization'] = 'Bearer ' . $access_token;
-		}
-
-		$response = wp_remote_request($url, $args);
-
-		if (is_wp_error($response)) {
-			return $response;
-		}
-
-		$response_code = wp_remote_retrieve_response_code($response);
-		$response_body = wp_remote_retrieve_body($response);
-
-		if ($response_code < 200 || $response_code >= 300) {
-			return new WP_Error(
-				'template_api_error',
-				sprintf(
-					/* translators: %1$s: HTTP response code, %2$s: response body */
-					__('Template API request failed with status %1$s: %2$s', 'ultimate-multisite'),
-					$response_code,
-					$response_body
-				)
-			);
-		}
-
-		$data = json_decode($response_body, true);
-
-		if (null === $data) {
-			return new WP_Error(
-				'json_decode_error',
-				__('Failed to decode API response JSON', 'ultimate-multisite')
-			);
-		}
-
-		return $data;
+		/* translators: %1$s: HTTP response code, %2$s: response body */
+		return __('Template API request failed with status %1$s: %2$s', 'ultimate-multisite');
 	}
 
 	/**

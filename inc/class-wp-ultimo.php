@@ -31,7 +31,7 @@ final class WP_Ultimo {
 	 * @since 2.1.0
 	 * @var string
 	 */
-	const VERSION = '2.21.0';
+	const VERSION = '2.22.1';
 
 	/**
 	 * Core log handle for Ultimate Multisite.
@@ -269,6 +269,9 @@ final class WP_Ultimo {
 		add_filter('user_has_cap', [$this, 'grant_customer_capabilities'], 10, 4);
 
 		add_filter('http_request_args', [$this, 'maybe_add_beta_param_to_update_url'], 10, 2);
+
+		// Before the beta filter: refreshing the token sends a request, which would use up its one-time interceptor.
+		add_filter('http_request_args', [$this, 'add_connection_to_update_check'], 9, 2);
 
 		add_filter('site_transient_update_plugins', [$this, 'maybe_inject_beta_update']);
 	}
@@ -721,6 +724,11 @@ final class WP_Ultimo {
 		\WP_Ultimo\Compat\WooCommerce_Subscriptions_Compat::get_instance();
 
 		/*
+		 * Formidable Forms compatibility — keeps per-site secrets out of clones.
+		 */
+		\WP_Ultimo\Compat\Formidable_Compat::get_instance();
+
+		/*
 		 * Loads Basic White-labeling
 		 */
 		\WP_Ultimo\Whitelabel::get_instance();
@@ -1141,7 +1149,7 @@ final class WP_Ultimo {
 		 * By default the capability is granted when the customer has manage_options
 		 * on the current site or owns it. Only called for users with a customer record.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 *
 		 * @param bool                       $grant    Whether to grant the capability.
 		 * @param \WP_User                   $user     The user being checked.
@@ -1153,6 +1161,92 @@ final class WP_Ultimo {
 		}
 
 		return $allcaps;
+	}
+
+	/**
+	 * Identify the connected account on addon update checks.
+	 *
+	 * Update information is available to everyone. Sites that are not connected,
+	 * or whose connection stopped working, send the same request without a login
+	 * and are still told about new versions.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array  $args HTTP request arguments.
+	 * @param string $url  The request URL.
+	 * @return array Modified arguments.
+	 */
+	public function add_connection_to_update_check($args, $url) {
+
+		if ( ! defined('MULTISITE_ULTIMATE_UPDATE_URL') || ! is_array($args) || ! is_string($url)) {
+			return $args;
+		}
+
+		if ( ! str_starts_with($url, MULTISITE_ULTIMATE_UPDATE_URL) || ! str_contains($url, 'update_action=get_metadata')) {
+			return $args;
+		}
+
+		// Headers can be a raw string; leave those requests alone.
+		if (isset($args['headers']) && ! is_array($args['headers'])) {
+			return $args;
+		}
+
+		$args['headers']['X-Ultimate-Multisite-Version'] = wu_get_version();
+
+		if ( ! array_key_exists('authorization', array_change_key_case($args['headers']))) {
+			$access_token = $this->get_update_check_access_token();
+
+			if ($access_token) {
+				$args['headers']['Authorization'] = 'Bearer ' . $access_token;
+			}
+		}
+
+		return $args;
+	}
+
+	/**
+	 * Get the access token for update checks without slowing them down.
+	 *
+	 * Every subsite runs its own update checks but the connection belongs to the
+	 * network, so the token cached on the main site is shared. After a failed
+	 * refresh, wait an hour before trying again.
+	 *
+	 * @since n.e.x.t
+	 * @return string Empty when the network is not connected.
+	 */
+	private function get_update_check_access_token(): string {
+
+		$refresh_token = wu_get_option('wu-refresh-token');
+
+		if ( ! $refresh_token) {
+			return '';
+		}
+
+		// Identifies the connection that failed, so reconnecting takes effect immediately.
+		$connection = md5((string) $refresh_token);
+
+		if (get_site_transient('wu_update_check_auth_failed') === $connection) {
+			return '';
+		}
+
+		$switched     = ! is_main_site() && switch_to_blog(get_main_site_id());
+		$access_token = '';
+
+		try {
+			$access_token = $this->get_addon_repository()->get_access_token();
+		} catch (\Throwable $e) {
+			wu_log_add('api-calls', $e->getMessage(), \Psr\Log\LogLevel::ERROR);
+		} finally {
+			if ($switched) {
+				restore_current_blog();
+			}
+		}
+
+		if ( ! $access_token) {
+			set_site_transient('wu_update_check_auth_failed', $connection, HOUR_IN_SECONDS);
+		}
+
+		return $access_token;
 	}
 
 	/**

@@ -454,7 +454,7 @@ function wu_get_membership_new_cart($membership) {
  * Expired, cancelled and on-hold memberships are renewed through the
  * membership update checkout, which builds a reactivation cart for them.
  *
- * @since n.e.x.t
+ * @since 2.22.0
  *
  * @param Membership|false $membership The membership to inspect.
  * @return bool
@@ -478,7 +478,7 @@ function wu_membership_can_be_renewed($membership) {
 	/**
 	 * Filters whether a membership can be renewed by its customer.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param bool       $renewable  Whether the membership can be renewed.
 	 * @param Membership $membership The membership.

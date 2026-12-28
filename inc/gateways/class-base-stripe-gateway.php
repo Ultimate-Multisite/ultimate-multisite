@@ -1052,7 +1052,10 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		$gateway_id = wu_replace_dashes($this->id);
 
-		return wu_get_setting("{$gateway_id}_public_title", __('Credit Card', 'ultimate-multisite'));
+		$title = wu_get_setting("{$gateway_id}_public_title", __('Credit Card', 'ultimate-multisite'));
+
+		// Saving the settings stores the default in English: translate it for the customer.
+		return 'Credit Card' === $title ? __('Credit Card', 'ultimate-multisite') : $title;
 	}
 
 	/**
@@ -1518,7 +1521,8 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			 * use `discounts` instead?".
 			 *
 			 * When there is no credit coupon to apply we explicitly clear any
-			 * existing discounts by passing an empty array. This replaces the
+			 * existing discounts by passing an empty string: the SDK leaves empty
+			 * arrays out of the request, which keeps the discount. This replaces the
 			 * deprecated `subscriptions->deleteDiscount()` call and folds the
 			 * clear into the same update request.
 			 *
@@ -1527,7 +1531,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			if ( ! empty($s_coupon)) {
 				$update_data['discounts'] = [['coupon' => $s_coupon]];
 			} elseif ( ! empty($subscription->discount) || ! empty($subscription->discounts)) {
-				$update_data['discounts'] = [];
+				$update_data['discounts'] = '';
 			}
 
 			$subscription = $this->get_stripe_client()->subscriptions->update($gateway_subscription_id, $update_data);
@@ -1799,7 +1803,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	/**
 	 * Applies the swap of a paid cart and records it on the payment.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Payment    $payment    The payment.
 	 * @param \WP_Ultimo\Models\Membership $membership The membership.
@@ -1838,6 +1842,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			}
 		}
 
+		// The new plan replaces a change that was scheduled before.
+		if ('upgrade' === $type && $membership->get_scheduled_swap()) {
+			$membership->delete_scheduled_swap();
+		}
+
 		$payment->update_meta('stripe_membership_swap_processed', true);
 	}
 
@@ -1847,7 +1856,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * The checkout request and the charge webhook can both complete one payment.
 	 * Whichever comes first renews the membership; the other must not.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param Payment $payment The payment.
 	 * @return bool True when the caller must renew the membership.
@@ -1877,7 +1886,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * Such a payment is not a billing cycle of the plan: it must not extend the
 	 * plan, count as a renewal, or touch the subscription that pays for it.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param Cart|mixed $cart         The cart stored with the payment.
 	 * @param mixed      $subscription Subscription created for, or found with, this payment.
@@ -1897,7 +1906,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	 * subscription: it would bill the add-on twice, and storing its ID on the
 	 * membership makes Membership::save() cancel the plan's subscription.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param Cart|mixed $cart       The cart stored with the payment.
 	 * @param Membership $membership The membership, before or after the swap.
@@ -2187,6 +2196,14 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		$amount = 0;
 
 		foreach ($cart->get_line_items() as $line_item) {
+			/*
+			 * The credit of a scheduled downgrade only makes today's total zero.
+			 * As a coupon, it would make the first renewal free.
+			 */
+			if ('downgrade' === $cart->get_cart_type() && 'credit' === $line_item->get_type()) {
+				continue;
+			}
+
 			if ($line_item->get_total() < 0) {
 				$amount += $line_item->get_total();
 			} elseif ( ! $line_item->should_apply_discount_to_renewals()) {
@@ -3611,12 +3628,22 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				$this->payment = $payment;
 				$cart          = $payment->get_meta('wu_original_cart');
 
+				/*
+				 * This webhook can finish a checkout before the browser returns. Without
+				 * the customer ID, the saved card is not offered on the next plan change.
+				 */
+				$membership->set_gateway_customer_id($payment_event->customer);
+
 				$billed_on_plan_subscription = empty($subscription) && $this->is_addon_billed_on_plan_subscription($cart, $membership);
 
 				$swap_applied = $this->apply_membership_swap_after_payment($payment, $membership, $cart);
 
-				if ( ! $swap_applied && ! empty($subscription)) {
+				if ( ! $swap_applied) {
 					// The reloaded membership does not have the values set above.
+					$membership->set_gateway_customer_id($payment_event->customer);
+				}
+
+				if ( ! $swap_applied && ! empty($subscription)) {
 					$membership->set_recurring(true);
 					$membership->set_gateway_subscription_id($subscription->id);
 				}
@@ -4018,6 +4045,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 				'add_new_card'            => empty($saved_cards),
 				'payment_method'          => empty($saved_cards) ? 'add-new' : current(array_keys($saved_cards)),
 				'currency'                => strtolower((string) wu_get_setting('currency_symbol', 'USD')),
+				'locale'                  => $this->get_stripe_locale(),
 				'i18n'                    => [
 					'confirmation_error'   => esc_html__('We could not confirm your payment. Please check your payment details and try again.', 'ultimate-multisite'),
 					'initialization_error' => esc_html__('The secure payment form could not be loaded. Please refresh the page and try again.', 'ultimate-multisite'),
@@ -4026,6 +4054,37 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		);
 
 		wp_enqueue_script("wu-{$this->get_id()}");
+	}
+
+	/**
+	 * Returns the page language in the format Stripe Elements expects.
+	 *
+	 * Without it, Stripe uses the browser language instead of the page's.
+	 *
+	 * @since n.e.x.t
+	 * @return string A Stripe locale, or 'auto' when Stripe does not support the page language.
+	 */
+	protected function get_stripe_locale() {
+
+		$locale = str_replace('_', '-', determine_locale());
+
+		$regional = ['en-GB', 'es-419', 'fr-CA', 'pt-BR', 'zh-HK', 'zh-TW'];
+
+		if (in_array($locale, $regional, true)) {
+			return $locale;
+		}
+
+		$language = strtolower(strtok($locale, '-'));
+
+		// WordPress uses "nn" and "tl" for languages Stripe lists as "nb" and "fil".
+		$language = [
+			'nn' => 'nb',
+			'tl' => 'fil',
+		][ $language ] ?? $language;
+
+		$supported = ['ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fil', 'fr', 'he', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'lt', 'lv', 'ms', 'mt', 'nb', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'th', 'tr', 'vi', 'zh'];
+
+		return in_array($language, $supported, true) ? $language : 'auto';
 	}
 
 	/**

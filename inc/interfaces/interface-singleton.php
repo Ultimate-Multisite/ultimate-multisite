@@ -6,7 +6,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Interfaces
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 namespace WP_Ultimo\Interfaces;

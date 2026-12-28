@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Views
- * @since n.e.x.t
+ * @since 2.22.0
  *
  * @var array  $atts      Element attributes: title, visitor_message, show_login_link.
  * @var array  $context   The lock context of the blocked site, see Site_Manager::get_backend_lock_context(). Empty when no site was passed.

@@ -900,7 +900,7 @@ if ( ! class_exists('MUCD_Data') ) {
 		 * Keeps update_as_warning()'s warning behavior while letting retryable
 		 * callers distinguish this replacement's failures from older warnings.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 * @param string $table           Full table name.
 		 * @param array  $fields          Fields to update.
 		 * @param string $from_string     Original string to replace.

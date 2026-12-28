@@ -49,6 +49,21 @@ class Site_Limits_Test extends WP_UnitTestCase {
 		$this->assertNotFalse(has_action('wu_membership_check', [$limits, 're_evaluate_memberships']));
 	}
 
+	public function test_changed_blocking_mode_queues_a_reconciliation() {
+
+		wu_unschedule_action('wu_async_re_evaluate_site_quotas', [], 'membership');
+
+		$limits = Site_Limits::get_instance();
+
+		$limits->maybe_schedule_re_evaluation(['block_sites_on_downgrade' => 'none'], [], []);
+		$this->assertFalse(wu_next_scheduled_action('wu_async_re_evaluate_site_quotas'));
+
+		$limits->maybe_schedule_re_evaluation(['block_sites_on_downgrade' => 'block-both'], [], ['block_sites_on_downgrade' => 'none']);
+		$this->assertNotFalse(wu_next_scheduled_action('wu_async_re_evaluate_site_quotas'));
+
+		wu_unschedule_action('wu_async_re_evaluate_site_quotas', [], 'membership');
+	}
+
 	public function test_primary_site_is_kept_before_older_sites_when_multiple_sites_are_disabled() {
 
 		[$membership, $sites, $user_id] = $this->create_membership_with_sites(2, 3);
@@ -98,6 +113,62 @@ class Site_Limits_Test extends WP_UnitTestCase {
 		wu_save_setting('block_sites_on_downgrade', 'none');
 		$limits->handle_downgrade($membership->get_id());
 
+		$this->assertFalse($limits->is_site_over_quota($sites[1]));
+	}
+
+	public function test_saving_a_membership_limit_or_plan_blocks_and_unblocks_at_once() {
+
+		[$membership, $sites, $user_id] = $this->create_membership_with_sites(3, 3);
+
+		update_user_option($user_id, 'primary_blog', $sites[0]->get_id(), true);
+		wu_save_setting('block_sites_on_downgrade', 'block-both');
+
+		$limits    = Site_Limits::get_instance();
+		$set_limit = static function ($limit) use ($membership) {
+			$fresh       = wu_get_membership($membership->get_id());
+			$fresh->meta = [
+				'wu_limitations' => [
+					'sites' => [
+						'enabled' => true,
+						'limit'   => $limit,
+					],
+				],
+			];
+			$fresh->save();
+		};
+
+		$set_limit(1);
+		$this->assertFalse($limits->is_site_over_quota($sites[0]));
+		$this->assertTrue($limits->is_site_over_quota($sites[1]));
+		$this->assertTrue($limits->is_site_over_quota($sites[2]));
+
+		$set_limit(3);
+		$this->assertFalse($limits->is_site_over_quota($sites[1]));
+		$this->assertFalse($limits->is_site_over_quota($sites[2]));
+
+		$small = wu_create_product([
+			'name'            => 'Small plan ' . wp_rand(),
+			'slug'            => 'small-plan-' . wp_rand(),
+			'type'            => 'plan',
+			'amount'          => 5,
+			'skip_validation' => true,
+		]);
+		$small->update_meta('wu_limitations', [
+			'sites' => [
+				'enabled' => true,
+				'limit'   => 1,
+			],
+		]);
+
+		$fresh = wu_get_membership($membership->get_id());
+		$fresh->clear_limitation_overrides();
+		$fresh->set_plan_id($small->get_id());
+		$fresh->save();
+		$this->assertTrue($limits->is_site_over_quota($sites[1]));
+
+		$fresh = wu_get_membership($membership->get_id());
+		$fresh->set_plan_id($membership->get_plan_id());
+		$fresh->save();
 		$this->assertFalse($limits->is_site_over_quota($sites[1]));
 	}
 

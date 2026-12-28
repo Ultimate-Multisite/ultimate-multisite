@@ -1321,6 +1321,67 @@ class Membership_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Schedules a change on the test membership.
+	 */
+	private function schedule_test_swap(): void {
+		$this->membership = wu_create_membership(
+			[
+				'customer_id'     => $this->customer->get_id(),
+				'plan_id'         => $this->product->get_id(),
+				'status'          => Membership_Status::ACTIVE,
+				'amount'          => 29.99,
+				'recurring'       => true,
+				'date_expiration' => gmdate('Y-m-d 23:59:59', strtotime('+20 days')),
+			]
+		);
+
+		$this->assertNotWPError($this->membership);
+
+		$this->assertNotWPError($this->membership->schedule_swap(new \WP_Ultimo\Checkout\Cart([])));
+	}
+
+	/**
+	 * A stale metadata cache on the customer's site must not hide or delete the change.
+	 */
+	public function test_scheduled_swap_survives_read_from_another_site(): void {
+		$this->schedule_test_swap();
+
+		$id      = $this->membership->get_id();
+		$blog_id = self::factory()->blog->create();
+
+		// The metadata cached by the other site before the change was scheduled.
+		switch_to_blog($blog_id);
+		wp_cache_set($id, [], 'wu_membership_meta');
+		wu_get_membership($id)->get_scheduled_swap();
+		wp_cache_delete($id, 'wu_membership_meta');
+		$this->assertNotFalse(wu_get_membership($id)->get_scheduled_swap());
+		restore_current_blog();
+
+		wp_cache_delete($id, 'wu_membership_meta');
+		$this->assertNotFalse(wu_get_membership($id)->get_scheduled_swap());
+	}
+
+	/**
+	 * Cancelling a scheduled change removes the stored order and the queued job.
+	 */
+	public function test_cancel_scheduled_swap(): void {
+		$this->assertWPError($this->membership->cancel_scheduled_swap());
+
+		$this->schedule_test_swap();
+
+		$args = ['membership_id' => $this->membership->get_id()];
+
+		$this->assertNotEmpty(wu_next_scheduled_action('wu_async_membership_swap', $args, 'membership'));
+
+		$plan_id = $this->membership->get_plan_id();
+
+		$this->assertTrue($this->membership->cancel_scheduled_swap());
+		$this->assertFalse($this->membership->get_scheduled_swap());
+		$this->assertFalse(wu_next_scheduled_action('wu_async_membership_swap', $args, 'membership'));
+		$this->assertSame($plan_id, $this->membership->get_plan_id());
+	}
+
+	/**
 	 * Test schedule_swap with invalid order returns WP_Error.
 	 */
 	public function test_schedule_swap_invalid_order(): void {

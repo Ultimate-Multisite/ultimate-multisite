@@ -487,18 +487,19 @@ class Sunrise {
 			[
 				'Sunrise Data' => [
 					'sunrise-status'           => [
-						'tooltip' => '',
-						'title'   => 'Active',
-						'value'   => $data['active'] ? 'Enabled' : 'Disabled',
+						'tooltip'   => '',
+						'title'     => __('Active', 'ultimate-multisite'),
+						'value'     => $data['active'] ? __('Enabled', 'ultimate-multisite') : __('Disabled', 'ultimate-multisite'),
+						'is_status' => true,
 					],
 					'sunrise-data'             => [
 						'tooltip' => '',
-						'title'   => 'Version',
+						'title'   => __('Version', 'ultimate-multisite'),
 						'value'   => self::$version,
 					],
 					'sunrise-created'          => [
 						'tooltip' => '',
-						'title'   => 'Created',
+						'title'   => __('Created', 'ultimate-multisite'),
 						'value'   => is_int($data['created']) ? gmdate('Y-m-d @ H:i:s', $data['created']) : $data['created'],
 					],
 					'sunrise-last-activated'   => [

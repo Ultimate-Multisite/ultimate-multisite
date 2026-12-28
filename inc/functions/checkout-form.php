@@ -142,6 +142,22 @@ function wu_create_checkout_form($checkout_form_data) {
 }
 
 /**
+ * Splits a saved list of domains into its domains.
+ *
+ * Domains are entered one per line. Forms saved by earlier versions can hold
+ * them on one line, separated by spaces.
+ *
+ * @since 2.22.1
+ *
+ * @param mixed $domains The saved list.
+ * @return string[]
+ */
+function wu_parse_domain_list($domains): array {
+
+	return array_values(array_unique(preg_split('/[\s,]+/', (string) $domains, -1, PREG_SPLIT_NO_EMPTY)));
+}
+
+/**
  * Returns a list of all the available domain options in all registered forms.
  *
  * @since 2.0.11
@@ -173,7 +189,7 @@ function wu_get_available_domain_options() {
 		foreach ($fields as $field) {
 			$available_domains = $field['available_domains'] ?? '';
 
-			$field_domain_options = explode(PHP_EOL, (string) $available_domains);
+			$field_domain_options = wu_parse_domain_list($available_domains);
 
 			if (isset($field['enable_domain_selection']) && $field['enable_domain_selection'] && $field_domain_options) {
 				$domain_options = array_merge($domain_options, $field_domain_options);

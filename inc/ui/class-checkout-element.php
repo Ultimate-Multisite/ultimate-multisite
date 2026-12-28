@@ -1041,7 +1041,7 @@ class Checkout_Element extends Base_Element {
 			 * cancels the stale pending payment (see
 			 * Checkout::maybe_create_payment()).
 			 *
-			 * @since n.e.x.t
+			 * @since 2.22.0
 			 */
 			$pending_is_plan_change = $pending_payment && $membership_is_active_or_trialing && $this->is_plan_change_payment($pending_payment);
 
@@ -1297,7 +1297,7 @@ class Checkout_Element extends Base_Element {
 		/**
 		 * Fires once the checkout step is resolved and the form is about to render.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 *
 		 * @param \WP_Ultimo\UI\Checkout_Element $element   The checkout element being rendered.
 		 * @param string                         $form_slug The slug of the checkout form being rendered.
@@ -1360,7 +1360,7 @@ class Checkout_Element extends Base_Element {
 	 * Upgrades, downgrades and addon purchases keep the cart they were quoted
 	 * from in the payment's `wu_original_cart` meta.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Ultimo\Models\Payment $payment The pending payment.
 	 * @return bool

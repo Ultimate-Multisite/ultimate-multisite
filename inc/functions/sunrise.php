@@ -197,5 +197,11 @@ function wu_get_legacy_security_mode_key(): string {
  */
 function wu_kses_data($data) {
 
+	// Database column definitions call this for every column on every request.
+	// Text with no markup, entities or control characters has nothing to filter.
+	if (is_string($data) && preg_match('/^[A-Za-z0-9_ ,.()-]*$/D', $data)) {
+		return $data;
+	}
+
 	return function_exists('wp_kses_data') ? wp_kses_data($data) : $data;
 }

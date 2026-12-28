@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Duplication
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 namespace WP_Ultimo\Duplication;
@@ -29,7 +29,7 @@ defined('ABSPATH') || exit;
  * returning true|WP_Error per attachment ID. The copier then hands it chunks
  * of attachments at once, so it can copy their objects concurrently.
  *
- * @since n.e.x.t
+ * @since 2.22.0
  */
 interface Media_Offload_Adapter {
 
@@ -39,7 +39,7 @@ interface Media_Offload_Adapter {
 	 * Return false for attachments that already point at the destination, so
 	 * the adapter is not asked to copy them again.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $attachment_id Attachment ID in the destination site.
 	 * @return bool
 	 */
@@ -51,7 +51,7 @@ interface Media_Offload_Adapter {
 	 *
 	 * Must be safe to repeat: copying twice yields the same final state.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog         Template blog ID.
 	 * @param int $to_blog           Destination blog ID (the current blog).
 	 * @param int $source_attachment Attachment ID in the template site.

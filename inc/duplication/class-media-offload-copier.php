@@ -4,7 +4,7 @@
  *
  * @package WP_Ultimo
  * @subpackage Duplication
- * @since n.e.x.t
+ * @since 2.22.0
  */
 
 namespace WP_Ultimo\Duplication;
@@ -31,7 +31,7 @@ defined('ABSPATH') || exit;
  * The step never aborts a duplication: failures are logged and summarized in
  * the returned WP_Error. With no adapter registered it does nothing.
  *
- * @since n.e.x.t
+ * @since 2.22.0
  */
 class Media_Offload_Copier {
 
@@ -106,7 +106,7 @@ class Media_Offload_Copier {
 	 * background job (see run_async_pass()) and this returns true at once; the
 	 * clone keeps serving the template's objects until its copy is done.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog_id Template blog ID.
 	 * @param int $to_blog_id   Destination blog ID.
 	 * @return true|\WP_Error True when nothing failed (or the copy was deferred), a WP_Error summarizing the failed attachments otherwise.
@@ -133,7 +133,7 @@ class Media_Offload_Copier {
 		 * failed attachments with backoff and records its progress in the
 		 * destination's `wu_media_offload_status` option. Needs Action Scheduler.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 * @param bool $async        Whether to defer the copy.
 		 * @param int  $from_blog_id Template blog ID.
 		 * @param int  $to_blog_id   Destination blog ID.
@@ -204,7 +204,7 @@ class Media_Offload_Copier {
 	/**
 	 * Record a pending background copy on the destination and queue its first pass.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog_id Template blog ID.
 	 * @param int $to_blog_id   Destination blog ID.
 	 * @return bool False when the job could not be queued: the caller then copies right away.
@@ -258,7 +258,7 @@ class Media_Offload_Copier {
 	/**
 	 * Queue the next pass of a background copy.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog_id Template blog ID.
 	 * @param int $to_blog_id   Destination blog ID.
 	 * @param int $delay        Seconds to wait; 0 runs as soon as possible.
@@ -296,7 +296,7 @@ class Media_Offload_Copier {
 	 * Keeps the cursor, so the copy can resume if it is queued again; the clone
 	 * keeps serving the objects it was not given yet.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param array $status       Current status (destination blog is current).
 	 * @param int   $from_blog_id Template blog ID.
 	 * @param int   $to_blog_id   Destination blog ID.
@@ -327,7 +327,7 @@ class Media_Offload_Copier {
 	 * yet may still live under a moved prefix. Failed attachments are retried
 	 * with backoff up to the maximum number of attempts, then logged.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog_id Template blog ID.
 	 * @param int $to_blog_id   Destination blog ID.
 	 * @return void
@@ -414,7 +414,7 @@ class Media_Offload_Copier {
 	/**
 	 * Close a complete pass: mark the copy done, retry it later, or give up.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param array $status       Current status (destination blog is current).
 	 * @param int   $from_blog_id Template blog ID.
 	 * @param int   $to_blog_id   Destination blog ID.
@@ -448,7 +448,7 @@ class Media_Offload_Copier {
 		/**
 		 * Filters how many complete passes a background media copy gets before failed attachments are given up.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 * @param int $attempts Maximum attempts.
 		 */
 		$max_attempts = max(1, (int) apply_filters('wu_duplicate_media_async_max_attempts', 3));
@@ -487,7 +487,7 @@ class Media_Offload_Copier {
 	/**
 	 * Seconds one background pass may spend copying.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return int
 	 */
 	protected function get_async_time_budget(): int {
@@ -498,7 +498,7 @@ class Media_Offload_Copier {
 		 * Checked after each chunk of attachments, so a pass can run somewhat
 		 * longer; 0 copies one chunk per pass.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 * @param int $seconds Time budget.
 		 */
 		return max(0, (int) apply_filters('wu_duplicate_media_async_time_budget', 50));
@@ -507,7 +507,7 @@ class Media_Offload_Copier {
 	/**
 	 * Get the background-copy status of the current blog.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return array Empty when the current blog has no background copy (an inherited record is ignored).
 	 */
 	public static function get_status(): array {
@@ -524,7 +524,7 @@ class Media_Offload_Copier {
 	/**
 	 * Store the background-copy status of the current blog.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param array $status Status values.
 	 * @return void
 	 */
@@ -541,7 +541,7 @@ class Media_Offload_Copier {
 	 * The full-pass equivalent of process_attachments()'s kept_urls, for a
 	 * copy that ran in several passes.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $to_blog_id Destination blog ID (the current blog).
 	 * @return string[] Scheme-less URLs.
 	 */
@@ -576,7 +576,7 @@ class Media_Offload_Copier {
 	 *
 	 * Keyset pagination keeps memory flat and is unaffected by meta writes.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $after_id Return IDs greater than this.
 	 * @return int[]
 	 * @throws \RuntimeException When the query fails: an empty page must mean the end of the attachments.
@@ -604,7 +604,7 @@ class Media_Offload_Copier {
 	 * URLs a kept attachment's references may use: its current one and, if an
 	 * adapter moved it before failing, the one recorded before the move.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $attachment_id Attachment ID.
 	 * @param int $to_blog_id    Destination blog ID (the current blog).
 	 * @return string[] Scheme-less URLs.
@@ -627,7 +627,7 @@ class Media_Offload_Copier {
 	/**
 	 * Get the usable adapters.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $from_blog_id Template blog ID.
 	 * @param int $to_blog_id   Destination blog ID.
 	 * @return object[] Objects exposing supports() and copy().
@@ -644,7 +644,7 @@ class Media_Offload_Copier {
 		 * copying off. Adapters that need the local files (such as
 		 * Local_Reoffload_Adapter) skip attachments whose file is missing.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 * @param object[] $adapters     Registered adapters.
 		 * @param int      $from_blog_id Template blog ID.
 		 * @param int      $to_blog_id   Destination blog ID.
@@ -666,12 +666,12 @@ class Media_Offload_Copier {
 	/**
 	 * Run the adapters over every attachment of the current (destination) blog.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * Attachments are handed to the adapters in chunks, so an adapter with a
 	 * copy_attachments() method can copy the objects of many attachments
 	 * concurrently.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param object[] $adapters     Usable adapters.
 	 * @param int      $from_blog_id Template blog ID.
 	 * @param int      $to_blog_id   Destination blog ID.
@@ -695,7 +695,7 @@ class Media_Offload_Copier {
 		/**
 		 * Filters how many attachments are handed to an adapter's copy_attachments() at once.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 * @param int $size Attachments per chunk (1 to 200).
 		 */
 		$chunk_size = min(self::BATCH_SIZE, max(1, (int) apply_filters('wu_duplicate_media_copy_chunk_size', self::COPY_CHUNK_SIZE)));
@@ -736,7 +736,7 @@ class Media_Offload_Copier {
 	/**
 	 * Copy a chunk of attachments and add the outcome to the summary.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param object[] $adapters       Usable adapters.
 	 * @param int      $from_blog_id   Template blog ID.
 	 * @param int      $to_blog_id     Destination blog ID.
@@ -788,7 +788,7 @@ class Media_Offload_Copier {
 	 * Attachments claimed by an adapter with a copy_attachments() method are
 	 * copied in one call per adapter; the others one at a time through copy().
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param object[] $adapters       Usable adapters.
 	 * @param int      $from_blog_id   Template blog ID.
 	 * @param int      $to_blog_id     Destination blog ID.
@@ -856,7 +856,7 @@ class Media_Offload_Copier {
 	/**
 	 * Record the URL the clone's references use before an adapter copies the attachment.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param object $adapter       Adapter that claims the attachment.
 	 * @param int    $attachment_id Attachment ID.
 	 * @param int    $to_blog_id    Destination blog ID (the current blog).
@@ -899,7 +899,7 @@ class Media_Offload_Copier {
 	/**
 	 * Mark an attachment the adapter copied, after storing its moved URL prefix.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param int                  $to_blog_id    Destination blog ID (the current blog).
 	 * @param string               $url_before    URL recorded before the copy.
@@ -932,7 +932,7 @@ class Media_Offload_Copier {
 	/**
 	 * Get the URL an attachment had before an unfinished copy to the current blog.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $attachment_id Attachment ID.
 	 * @param int $to_blog_id    Destination blog ID (the current blog).
 	 * @return string The recorded URL, or '' when there is no record for this blog.
@@ -955,7 +955,7 @@ class Media_Offload_Copier {
 	 * independent of the adapters: once moved, an adapter may no longer claim
 	 * the attachment. Stores the moved prefix, then marks it as copied.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param int $attachment_id Attachment ID.
 	 * @param int $to_blog_id    Destination blog ID (the current blog).
 	 * @return bool True when the attachment was recovered.
@@ -985,7 +985,7 @@ class Media_Offload_Copier {
 	/**
 	 * Remember a moved URL prefix for the current (destination) blog.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string $from Old prefix, without scheme.
 	 * @param string $to   New prefix, without scheme.
 	 * @return void
@@ -1006,7 +1006,7 @@ class Media_Offload_Copier {
 	/**
 	 * Get the moved URL prefixes of the current blog that were not rewritten yet.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @return array<string,string> Old prefix => new prefix, without scheme.
 	 */
 	public static function get_pending_rewrites(): array {
@@ -1028,7 +1028,7 @@ class Media_Offload_Copier {
 	 * The value is base64-encoded JSON so the prefix rewrite, which scans the
 	 * options table for the very same strings, cannot alter it.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param array<string,string> $pending Old prefix => new prefix.
 	 * @return void
 	 */
@@ -1055,7 +1055,7 @@ class Media_Offload_Copier {
 	 * (failed or unclaimed) has a URL under it: rewriting it would point that
 	 * attachment's references at an object that does not exist.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string[] $kept_urls  Scheme-less URLs that must keep resolving.
 	 * @param int      $to_blog_id Destination blog ID (the current blog).
 	 * @return array<string,string> Prefixes whose database rewrite failed.
@@ -1091,7 +1091,7 @@ class Media_Offload_Copier {
 	/**
 	 * Remove the scheme from a URL, the form the moved prefixes use.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string $url URL.
 	 * @return string
 	 */
@@ -1103,7 +1103,7 @@ class Media_Offload_Copier {
 	/**
 	 * Find the first adapter claiming an attachment.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param object[] $adapters      Usable adapters.
 	 * @param int      $attachment_id Attachment ID.
 	 * @return object|null
@@ -1126,7 +1126,7 @@ class Media_Offload_Copier {
 	 * year/month), keeping a trailing slash so `sites/2/` never matches
 	 * `sites/25/`.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string $url_before Attachment URL before the copy.
 	 * @param string $url_after  Attachment URL after the copy.
 	 * @return array{from: string, to: string}|null Null when the URL did not move.
@@ -1186,7 +1186,7 @@ class Media_Offload_Copier {
 	 * theme mods follow the attachment to its new location. Attachment IDs stored
 	 * in options need no rewrite: the clone keeps the template's attachment IDs.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param array<string,string> $url_map     Old prefix => new prefix, without scheme.
 	 * @param int                  $to_blog_id  Destination blog ID.
 	 * @return array<string,string> Prefixes whose database rewrite failed.
@@ -1231,7 +1231,7 @@ class Media_Offload_Copier {
 	 * post meta would otherwise keep serving the old URLs to the rest of the
 	 * request (and, with a persistent object cache, to later requests).
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @param string[] $new_prefixes New prefixes, without scheme.
 	 * @return void
 	 */

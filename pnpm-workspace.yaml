@@ -1,3 +1,6 @@
+packages:
+  - '.'
+
 allowBuilds:
   '@scarf/scarf': false
   core-js: false
@@ -7,10 +10,14 @@ allowBuilds:
 overrides:
   '@babel/core': 7.29.6
   '@simple-git/argv-parser': 2.0.1
+  cross-spawn: 7.1.2
+  # glob 10 silently matches nothing with minimatch 11, so move both together.
+  glob@^10: 15.0.17
+  http-cache-semantics: 4.3.0
   js-yaml: 4.3.2
-  minimatch@^9: 9.0.9
+  minimatch@^9: 11.0.28
   postcss: 8.5.23
-  postcss-selector-parser: 7.1.6
+  postcss-selector-parser: 7.1.8
   qs: 6.16.1
   simple-git: 4.0.1
   uuid: 11.1.1

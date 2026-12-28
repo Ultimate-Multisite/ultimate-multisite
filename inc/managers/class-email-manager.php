@@ -103,7 +103,7 @@ class Email_Manager extends Base_Manager {
 	/**
 	 * Sender captured before WordPress parses the current mail attempt's headers.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var string
 	 */
 	protected $mail_attempt_from = '';
@@ -111,7 +111,7 @@ class Email_Manager extends Base_Manager {
 	/**
 	 * PHPMailer instance initialized for the current mail attempt.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 * @var object|null
 	 */
 	protected $mail_attempt_mailer;
@@ -1144,7 +1144,7 @@ class Email_Manager extends Base_Manager {
 		 * The default context includes recipient addresses, the sender and the
 		 * subject. Return an empty array to log only the mailer error message.
 		 *
-		 * @since n.e.x.t
+		 * @since 2.22.0
 		 *
 		 * @param array<int, string> $context Pieces formatted as "label: value".
 		 * @param \WP_Error          $error   The error with the mailer.
@@ -1163,7 +1163,7 @@ class Email_Manager extends Base_Manager {
 	/**
 	 * Captures details that WordPress removes while parsing mail headers.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param array|mixed $mail The current wp_mail() arguments.
 	 * @return array|mixed Unchanged wp_mail() arguments.
@@ -1179,7 +1179,7 @@ class Email_Manager extends Base_Manager {
 	/**
 	 * Records that PHPMailer initialization belongs to the current mail attempt.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param object $mailer The PHPMailer instance.
 	 * @return void
@@ -1197,7 +1197,7 @@ class Email_Manager extends Base_Manager {
 	 * `wp_mail_failed` payload and the PHPMailer instance expose. The message
 	 * body and attachments are intentionally left out.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param \WP_Error $error The error with the mailer.
 	 * @return array<int, string> Pieces formatted as "label: value".
@@ -1265,7 +1265,7 @@ class Email_Manager extends Base_Manager {
 	/**
 	 * Extracts the From header value from the wp_mail headers argument.
 	 *
-	 * @since n.e.x.t
+	 * @since 2.22.0
 	 *
 	 * @param string|array $headers Headers as passed to wp_mail().
 	 * @return string The From value, or an empty string.

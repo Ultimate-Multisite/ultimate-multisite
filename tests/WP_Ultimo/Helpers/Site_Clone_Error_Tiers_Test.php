@@ -95,6 +95,30 @@ class Site_Clone_Error_Tiers_Test extends \WP_UnitTestCase {
 		$this->assertSame('1', (string) get_blog_status($target, 'archived'));
 	}
 
+	public function test_failed_clone_does_not_keep_template_secrets() {
+		global $wpdb;
+
+		$source  = self::factory()->blog->create();
+		$secrets = ['woocommerce_share_key', 'frm_antispam_secret_key', 'frm_form_state_key'];
+
+		foreach ($secrets as $secret) {
+			update_blog_option($source, $secret, 'template-secret');
+		}
+		update_blog_option($source, 'um_test_copied_option', 'copied');
+
+		[$result, $target] = $this->clone_with_failing_query($source, 'fatal-secrets.example.org', '/^INSERT IGNORE `\w+_posts` /');
+
+		$this->assertWPError($result);
+		$this->assertSame('site_clone_database_failed', $result->get_error_code());
+		$this->assertTrue(Site_Duplicator::is_clone_failed($target));
+
+		// Read the table itself: a failed clone returns before the object cache is flushed.
+		$names = $wpdb->get_col($wpdb->prepare('SELECT option_name FROM %i', $wpdb->get_blog_prefix($target) . 'options')); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+		$this->assertContains('um_test_copied_option', $names, 'The options table must have been copied.');
+		$this->assertSame([], array_values(array_intersect($secrets, $names)));
+	}
+
 	public function test_filter_can_make_plugin_table_required() {
 		$source   = $this->create_template_with_plugin_table();
 		$required = static fn($fatal, $table, $base) => 'acme_widgets' === $base ? true : $fatal;
