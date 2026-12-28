@@ -105,7 +105,14 @@ class API implements \WP_Ultimo\Interfaces\Singleton {
 			return $result;
 		}
 
-		return true;
+		if (empty($_SERVER['PHP_AUTH_USER']) || empty($_SERVER['PHP_AUTH_PW'])) {
+			return $result;
+		}
+
+		$api_key    = sanitize_text_field(wp_unslash($_SERVER['PHP_AUTH_USER']));
+		$api_secret = sanitize_text_field(wp_unslash($_SERVER['PHP_AUTH_PW']));
+
+		return $this->validate_credentials($api_key, $api_secret) ? true : $result;
 	}
 
 	/**
