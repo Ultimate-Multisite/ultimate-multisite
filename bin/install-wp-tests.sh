@@ -19,7 +19,8 @@ WP_CORE_DIR=${WP_CORE_DIR-$TMPDIR/wordpress}
 
 download() {
 	if [ "$(which curl)" ]; then
-		curl -s "$1" >"$2"
+		# -f: fail on HTTP errors instead of saving the error page.
+		curl -fsSL --retry 3 "$1" >"$2"
 	elif [ "$(which wget)" ]; then
 		wget -nv -O "$2" "$1"
 	fi
@@ -92,8 +93,6 @@ install_wp() {
 		download "https://wordpress.org/${ARCHIVE_NAME}.tar.gz" "$TMPDIR/wordpress.tar.gz"
 		tar --strip-components=1 -zxmf "$TMPDIR/wordpress.tar.gz" -C "$WP_CORE_DIR"
 	fi
-
-	download https://raw.githubusercontent.com/markoheijnen/wp-mysqli/master/db.php "$WP_CORE_DIR/wp-content/db.php"
 }
 
 # Ref of WP_TESTS_TAG on the WordPress/wordpress-develop GitHub mirror, which

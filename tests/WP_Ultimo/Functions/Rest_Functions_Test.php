@@ -95,13 +95,19 @@ class Rest_Functions_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test wu_rest_get_endpoint_schema returns array.
+	 * Test wu_rest_get_endpoint_schema loads the schema file for the create context.
+	 *
+	 * The file is loaded without $force_generate, so an empty result means the
+	 * loader no longer finds inc/apis/schemas/product-create.php.
 	 */
 	public function test_get_endpoint_schema_returns_array(): void {
 
 		$result = wu_rest_get_endpoint_schema('\WP_Ultimo\Models\Product');
 
 		$this->assertIsArray($result);
+		$this->assertArrayHasKey('slug', $result);
+		$this->assertNotEmpty($result['slug']['description']);
+		$this->assertTrue($result['slug']['required']);
 	}
 
 	/**
@@ -112,5 +118,25 @@ class Rest_Functions_Test extends WP_UnitTestCase {
 		$result = wu_rest_get_endpoint_schema('\WP_Ultimo\Models\Product', 'update');
 
 		$this->assertIsArray($result);
+		$this->assertArrayHasKey('slug', $result);
+		$this->assertFalse($result['slug']['required']);
+	}
+
+	/**
+	 * Test wu_rest_get_endpoint_schema finds the hyphenated file of a multi-word model.
+	 */
+	public function test_get_endpoint_schema_multi_word_model(): void {
+
+		$result = wu_rest_get_endpoint_schema('\WP_Ultimo\Models\Checkout_Form');
+
+		$this->assertArrayHasKey('slug', $result);
+	}
+
+	/**
+	 * Test wu_rest_get_endpoint_schema returns nothing for a model without a schema file.
+	 */
+	public function test_get_endpoint_schema_without_file(): void {
+
+		$this->assertSame([], wu_rest_get_endpoint_schema('NonExistentClass'));
 	}
 }

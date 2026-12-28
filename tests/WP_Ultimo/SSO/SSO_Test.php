@@ -418,9 +418,15 @@ class SSO_Test extends \WP_UnitTestCase {
 		$sso     = SSO::get_instance();
 		$user_id = self::factory()->user->create();
 		$other   = self::factory()->user->create();
-		$blog_id = self::factory()->blog->create(['domain' => 'store-sso.example.com', 'path' => '/']);
+		$blog_id = self::factory()->blog->create([
+			'domain' => 'store-sso.example.com',
+			'path'   => '/',
+		]);
 
-		$customer = wu_create_customer(['user_id' => $user_id, 'skip_validation' => true]);
+		$customer = wu_create_customer([
+			'user_id'         => $user_id,
+			'skip_validation' => true,
+		]);
 		$this->assertNotWPError($customer);
 
 		unset($_REQUEST['return_url'], $_REQUEST['redirect_to']);

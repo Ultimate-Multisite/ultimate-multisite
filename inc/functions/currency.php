@@ -392,6 +392,76 @@ function wu_get_currency_precision(): int {
 }
 
 /**
+ * Returns the duration wording, e.g. "month" or "every 3 months".
+ *
+ * @since n.e.x.t
+ *
+ * @param int    $duration      The duration number.
+ * @param string $duration_unit The duration unit (day, week, month, year).
+ * @return string
+ */
+function wu_get_recurring_description($duration, $duration_unit) {
+
+	$duration_unit = wu_get_translatable_string($duration <= 1 ? $duration_unit : $duration_unit . 's');
+
+	if ($duration <= 1) {
+		return $duration_unit;
+	}
+
+	return sprintf(
+		// translators: %1$s: the duration number, %2$s: the duration unit (days, weeks, months, etc).
+		__('every %1$s %2$s', 'ultimate-multisite'),
+		$duration,
+		$duration_unit
+	);
+}
+
+/**
+ * Returns the subscription price wording, e.g. "$10 / month" or "$10 every 3 months for 4 cycles".
+ *
+ * @since n.e.x.t
+ *
+ * @param float|string $amount         The recurring amount.
+ * @param string|null  $currency       The currency code.
+ * @param int          $duration       The duration number.
+ * @param string       $duration_unit  The duration unit (day, week, month, year).
+ * @param int          $billing_cycles Number of billing cycles. Zero means until cancelled.
+ * @return string
+ */
+function wu_get_recurring_price_description($amount, $currency, $duration, $duration_unit, $billing_cycles = 0) {
+
+	$formatted_price = wu_format_currency($amount, $currency);
+	$duration_unit   = wu_get_translatable_string($duration <= 1 ? $duration_unit : $duration_unit . 's');
+
+	if ($duration <= 1) {
+		$message = sprintf(
+			// translators: %1$s: the formatted price, %2$s: the duration unit (day, week, month, etc).
+			__('%1$s / %2$s', 'ultimate-multisite'),
+			$formatted_price,
+			$duration_unit
+		);
+	} else {
+		$message = sprintf(
+			// translators: %1$s: the formatted price, %2$s: the duration number, %3$s: the duration unit (days, weeks, months, etc).
+			__('%1$s every %2$s %3$s', 'ultimate-multisite'),
+			$formatted_price,
+			$duration,
+			$duration_unit
+		);
+	}
+
+	if (! empty($billing_cycles)) {
+		$message .= ' ' . sprintf(
+			// translators: %s is the number of billing cycles.
+			_n('for %s cycle', 'for %s cycles', $billing_cycles, 'ultimate-multisite'),
+			$billing_cycles
+		);
+	}
+
+	return $message;
+}
+
+/**
  * Formats a value into our defined format
  *
  * @param  string      $value Value to be processed.
