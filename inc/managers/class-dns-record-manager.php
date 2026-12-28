@@ -167,6 +167,50 @@ class DNS_Record_Manager extends Base_Manager {
 	}
 
 	/**
+	 * Sends a JSON error and exits unless the user can manage DNS for the domain.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int    $user_id The user ID.
+	 * @param string $domain  The domain name.
+	 * @return void
+	 */
+	private function require_dns_permission(int $user_id, string $domain): void {
+
+		if (! $this->customer_can_manage_dns($user_id, $domain)) {
+			wp_send_json_error(
+				new \WP_Error(
+					'permission_denied',
+					__('You do not have permission to manage DNS for this domain.', 'ultimate-multisite')
+				)
+			);
+		}
+	}
+
+	/**
+	 * Returns the configured DNS provider, or sends a JSON error and exits.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @return object
+	 */
+	private function require_dns_provider(): object {
+
+		$provider = $this->get_dns_provider();
+
+		if (! $provider) {
+			wp_send_json_error(
+				new \WP_Error(
+					'no_provider',
+					__('No DNS provider configured.', 'ultimate-multisite')
+				)
+			);
+		}
+
+		return $provider;
+	}
+
+	/**
 	 * AJAX handler for getting DNS records.
 	 *
 	 * @since 2.3.0
@@ -188,14 +232,7 @@ class DNS_Record_Manager extends Base_Manager {
 			);
 		}
 
-		if (! $this->customer_can_manage_dns($user_id, $domain)) {
-			wp_send_json_error(
-				new \WP_Error(
-					'permission_denied',
-					__('You do not have permission to manage DNS for this domain.', 'ultimate-multisite')
-				)
-			);
-		}
+		$this->require_dns_permission($user_id, $domain);
 
 		$provider = $this->get_dns_provider();
 
@@ -304,25 +341,9 @@ class DNS_Record_Manager extends Base_Manager {
 			);
 		}
 
-		if (! $this->customer_can_manage_dns($user_id, $domain)) {
-			wp_send_json_error(
-				new \WP_Error(
-					'permission_denied',
-					__('You do not have permission to manage DNS for this domain.', 'ultimate-multisite')
-				)
-			);
-		}
+		$this->require_dns_permission($user_id, $domain);
 
-		$provider = $this->get_dns_provider();
-
-		if (! $provider) {
-			wp_send_json_error(
-				new \WP_Error(
-					'no_provider',
-					__('No DNS provider configured.', 'ultimate-multisite')
-				)
-			);
-		}
+		$provider = $this->require_dns_provider();
 
 		// Sanitize record data
 		$record = $this->sanitize_record_data($record);
@@ -391,25 +412,9 @@ class DNS_Record_Manager extends Base_Manager {
 			);
 		}
 
-		if (! $this->customer_can_manage_dns($user_id, $domain)) {
-			wp_send_json_error(
-				new \WP_Error(
-					'permission_denied',
-					__('You do not have permission to manage DNS for this domain.', 'ultimate-multisite')
-				)
-			);
-		}
+		$this->require_dns_permission($user_id, $domain);
 
-		$provider = $this->get_dns_provider();
-
-		if (! $provider) {
-			wp_send_json_error(
-				new \WP_Error(
-					'no_provider',
-					__('No DNS provider configured.', 'ultimate-multisite')
-				)
-			);
-		}
+		$provider = $this->require_dns_provider();
 
 		// Sanitize record data
 		$record = $this->sanitize_record_data($record);
@@ -477,25 +482,9 @@ class DNS_Record_Manager extends Base_Manager {
 			);
 		}
 
-		if (! $this->customer_can_manage_dns($user_id, $domain)) {
-			wp_send_json_error(
-				new \WP_Error(
-					'permission_denied',
-					__('You do not have permission to manage DNS for this domain.', 'ultimate-multisite')
-				)
-			);
-		}
+		$this->require_dns_permission($user_id, $domain);
 
-		$provider = $this->get_dns_provider();
-
-		if (! $provider) {
-			wp_send_json_error(
-				new \WP_Error(
-					'no_provider',
-					__('No DNS provider configured.', 'ultimate-multisite')
-				)
-			);
-		}
+		$provider = $this->require_dns_provider();
 
 		$result = $provider->delete_dns_record($domain, $record_id);
 
@@ -549,16 +538,7 @@ class DNS_Record_Manager extends Base_Manager {
 			);
 		}
 
-		$provider = $this->get_dns_provider();
-
-		if (! $provider) {
-			wp_send_json_error(
-				new \WP_Error(
-					'no_provider',
-					__('No DNS provider configured.', 'ultimate-multisite')
-				)
-			);
-		}
+		$provider = $this->require_dns_provider();
 
 		$results = [
 			'success' => [],
