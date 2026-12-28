@@ -101,6 +101,10 @@ final class API_Schema_Test extends TestCase {
 			$field_def['description'],
 			"Field '{$field_name}' description in {$schema_file} must not be empty"
 		);
+		$this->assertNotEmpty(
+			$field_def['type'],
+			"Field '{$field_name}' type in {$schema_file} must not be empty"
+		);
 		foreach ((array) $field_def['type'] as $type) {
 			$this->assertContains(
 				$type,
