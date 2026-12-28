@@ -1822,7 +1822,7 @@ class Membership extends Base_Model implements Limitable, Billable, Notable {
 	 *
 	 * @since 2.0.0
 	 * @param string $status The membership status. Can be 'pending', 'active', 'on-hold', 'expired', 'cancelled' or other values added by third-party add-ons.
-	 * @options \WP_Ultimo\Database\Payments\Payment_Status
+	 * @options \WP_Ultimo\Database\Memberships\Membership_Status
 	 * @return void
 	 */
 	public function set_status($status): void {
