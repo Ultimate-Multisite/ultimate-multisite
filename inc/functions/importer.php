@@ -131,7 +131,12 @@ function wu_exporter_add_pending_import(string $file_name, array $options = [], 
 		return new \WP_Error('recovery-state-failed', __('The import could not be queued because its recovery state could not be saved.', 'ultimate-multisite'));
 	}
 
-	if (! wu_exporter_set_transient("wu_pending_site_import_{$hash}", $base, 2 * HOUR_IN_SECONDS)) {
+	$transient_key = "wu_pending_site_import_{$hash}";
+	$queued        = wu_exporter_set_transient($transient_key, $base, 2 * HOUR_IN_SECONDS);
+	$stored        = is_multisite() ? get_site_transient($transient_key) : get_transient($transient_key);
+
+	// An unchanged transient returns false even though the identical job remains queued.
+	if (! $queued && $stored !== $base) {
 		wu_exporter_delete_import_recovery($hash);
 
 		return new \WP_Error('queue-state-failed', __('The import could not be queued.', 'ultimate-multisite'));
@@ -286,6 +291,10 @@ function wu_exporter_get_pending_imports(): array {
 
 		if (1 !== preg_match('/^[a-f0-9]{32}$/', $hash) || ! is_array($state) || ($state[2] ?? '') !== $hash) {
 			continue;
+		}
+
+		if (! empty($pending[ $hash ]->options[1]['error'])) {
+			$state[1]['error'] = $pending[ $hash ]->options[1]['error'];
 		}
 
 		$item = new \stdClass();

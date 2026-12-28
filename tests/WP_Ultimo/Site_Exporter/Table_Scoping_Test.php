@@ -277,6 +277,34 @@ class Table_Scoping_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Multiline table lists are buffered and every DROP operand is extracted.
+	 */
+	public function test_multiline_drop_extracts_every_table(): void {
+
+		$file = $this->temp_file('.sql', "DROP TABLE `wp_2_a`,\n `wp_5_posts`;\n");
+
+		$this->assertSame(['wp_2_a', 'wp_5_posts'], Helpers\extract_sql_table_names($file));
+	}
+
+	/**
+	 * Unsupported statements that can touch secondary tables are rejected.
+	 */
+	public function test_secondary_table_operands_are_extracted_or_rejected(): void {
+
+		$update    = Helpers\parse_sql_statement_tables('UPDATE', '`wp_2_a` JOIN `wp_5_posts` ON 1=1 SET `wp_5_posts`.`x` = 0;');
+		$delete    = Helpers\parse_sql_statement_tables('DELETE FROM', '`wp_2_a` USING `wp_2_a` JOIN `wp_5_posts` ON 1=1;');
+		$select    = Helpers\parse_sql_statement_tables('CREATE TABLE', '`wp_2_a` AS SELECT * FROM `wp_5_posts`;');
+		$rename    = Helpers\parse_sql_statement_tables('ALTER TABLE', '`wp_2_a` RENAME TO `wp_5_posts`;');
+		$reference = Helpers\parse_sql_statement_tables('CREATE TABLE', '`wp_2_a` (`id` int, FOREIGN KEY (`id`) REFERENCES `wp_5_posts` (`id`));');
+
+		$this->assertContains(Helpers\UNPARSEABLE_SQL_TABLE, $update);
+		$this->assertContains(Helpers\UNPARSEABLE_SQL_TABLE, $delete);
+		$this->assertContains(Helpers\UNPARSEABLE_SQL_TABLE, $select);
+		$this->assertContains('wp_5_posts', $rename);
+		$this->assertContains('wp_5_posts', $reference);
+	}
+
+	/**
 	 * A declared allowlist rejects anything outside it.
 	 */
 	public function test_validation_uses_the_declared_allowlist(): void {
@@ -426,6 +454,35 @@ class Table_Scoping_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Target validation failure removes only the transformed SQL copy.
+	 */
+	public function test_target_validation_failure_cleans_transformed_sql(): void {
+
+		$source_sql = "CREATE TABLE wp_3_a (id int);\n";
+		$file       = $this->temp_file('.sql', $source_sql);
+		$pattern    = dirname($file) . '/mu-migration-sql-*';
+		$before     = glob($pattern);
+		$command    = new \TenUp\MU_Migration\Commands\ImportCommand();
+
+		try {
+			$command->tables([$file], [
+				'blog_id'             => 2,
+				'old_prefix'          => 'wp_3_',
+				'new_prefix'          => 'wp_2_',
+				'original_blog_id'    => 3,
+				'source_is_multisite' => true,
+				'overwrite'           => true,
+			]);
+			$this->fail('Target validation must reject the unchanged foreign table name');
+		} catch (\RuntimeException $exception) {
+			$this->assertStringContainsString('target site', $exception->getMessage());
+		}
+
+		$this->assertSame($before, glob($pattern));
+		$this->assertSame($source_sql, file_get_contents($file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local test fixture.
+	}
+
+	/**
 	 * Importing into a site that does not exist is refused.
 	 */
 	public function test_import_into_missing_site_is_refused(): void {
@@ -560,6 +617,24 @@ class Table_Scoping_Test extends WP_UnitTestCase {
 		$this->create_real_table($table);
 
 		$sql    = "CREATE TABLE `{$table}` (`id` int); -- retained comment\n";
+		$import = $this->run_import($this->temp_file('.sql', $sql), true, 2);
+
+		$this->assertFalse($import->has_errors(), implode('; ', $import->get_errors()));
+		$this->assertTrue($this->real_table_exists($table));
+	}
+
+	/**
+	 * Comment-only footer lines do not become an incomplete SQL statement.
+	 */
+	public function test_comment_only_footer_is_ignored(): void {
+
+		global $wpdb;
+
+		$table = $wpdb->base_prefix . '2_gh1691_footer';
+
+		$this->created_tables[] = $table;
+
+		$sql    = "CREATE TABLE `{$table}` (`id` int);\n   -- footer\n# final footer\n";
 		$import = $this->run_import($this->temp_file('.sql', $sql), true, 2);
 
 		$this->assertFalse($import->has_errors(), implode('; ', $import->get_errors()));

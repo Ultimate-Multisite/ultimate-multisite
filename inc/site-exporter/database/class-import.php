@@ -354,8 +354,10 @@ class Import {
 
 			// Loop through each line
 			while (($line = fgets($fp)) !== false) {
-				// Skip it if it's a comment
-				if (substr($line, 0, 2) === '--' || $line === '') {
+				$trimmed = trim($line);
+
+				// Match preflight: skip blank, indented --, and # comment lines.
+				if ('' === $trimmed || 0 === strpos($trimmed, '--') || 0 === strpos($trimmed, '#')) {
 					continue;
 				}
 

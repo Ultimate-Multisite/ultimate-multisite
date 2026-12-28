@@ -23,6 +23,14 @@ class ImportCommand extends MUMigrationBase {
 	protected static $database_error = false;
 
 	/**
+	 * Set after the database import succeeds, even if a later import phase fails.
+	 *
+	 * @since n.e.x.t
+	 * @var bool
+	 */
+	protected static $database_imported = false;
+
+	/**
 	 * Whether the last tables() run failed while importing into the database.
 	 *
 	 * @since n.e.x.t
@@ -30,6 +38,16 @@ class ImportCommand extends MUMigrationBase {
 	 */
 	public static function has_database_error() {
 		return self::$database_error;
+	}
+
+	/**
+	 * Whether the last all() run successfully replaced the database tables.
+	 *
+	 * @since n.e.x.t
+	 * @return bool
+	 */
+	public static function has_database_imported() {
+		return self::$database_imported;
 	}
 
 	/**
@@ -287,7 +305,8 @@ class ImportCommand extends MUMigrationBase {
 	public function tables($args = [], $assoc_args = [], $verbose = true) {
 		global $wpdb, $wu_site_exporter_site_id;
 
-		self::$database_error = false;
+		self::$database_error    = false;
+		self::$database_imported = false;
 
 		$this->process_args(
 			[
@@ -344,26 +363,26 @@ class ImportCommand extends MUMigrationBase {
 			$import_filename = $this->replace_db_prefix($filename, $this->assoc_args['old_prefix'], $this->assoc_args['new_prefix']);
 		}
 
-		$this->assert_tables_belong_to_target($import_filename, (int) $this->assoc_args['blog_id']);
+		try {
+			$this->assert_tables_belong_to_target($import_filename, (int) $this->assoc_args['blog_id']);
 
-		$import = Helpers\runcommand('db import', [$import_filename]);
+			$import = Helpers\runcommand('db import', [$import_filename]);
 
-		if ( 0 !== $import->return_code ) {
-			self::$database_error = true;
-			$this->delete_transformed_sql($filename, $import_filename);
+			if ( 0 !== $import->return_code ) {
+				self::$database_error = true;
 
-			WP_CLI::error(
-				sprintf(
-					/* translators: %s: database error message(s) */
-					__('The database import failed and was stopped. The site may be partially imported; the import package has been kept for recovery. %s', 'mu-migration'),
-					trim((string) $import->stderr)
-				)
-			);
+				WP_CLI::error(
+					sprintf(
+						/* translators: %s: database error message(s) */
+						__('The database import failed and was stopped. The site may be partially imported; the import package has been kept for recovery. %s', 'mu-migration'),
+						trim((string) $import->stderr)
+					)
+				);
 
-			return;
-		}
+				return;
+			}
 
-		if ( 0 === $import->return_code ) {
+			self::$database_imported = true;
 			$this->log(__('Database imported', 'mu-migration'), $verbose);
 
 			// Perform search and replace.
@@ -449,9 +468,9 @@ class ImportCommand extends MUMigrationBase {
 			);
 
 			Helpers\maybe_restore_current_blog();
+		} finally {
+			$this->delete_transformed_sql($filename, $import_filename);
 		}
-
-		$this->delete_transformed_sql($filename, $import_filename);
 	}
 
 	/**
@@ -478,7 +497,8 @@ class ImportCommand extends MUMigrationBase {
 	 * @param array $assoc_args
 	 */
 	public function all($args = [], $assoc_args = []) {
-		self::$database_error = false;
+		self::$database_error    = false;
+		self::$database_imported = false;
 
 		$this->process_args(
 			[],

@@ -2865,16 +2865,16 @@ final class Site_Exporter {
 		try {
 			$command->all([$file_name], $args);
 		} catch (\RuntimeException $exception) {
-			if ($command::has_database_error()) {
+			if ($command::has_database_error() || $command::has_database_imported()) {
 				/*
-				 * The database import failed part-way. Keep the queue entry (marked
-				 * with the error) and the extracted package so the site can be
-				 * inspected and recovered; deleting them would hide a partial import.
+				 * Database replacement either failed part-way or completed before a
+				 * later phase failed. Keep the error-marked running entry and package
+				 * for inspection instead of retrying a potentially half-applied import.
 				 */
 				$base[1]['error'] = $exception->getMessage();
 
 				if (! wu_exporter_save_import_recovery($hash, $base)) {
-					error_log('Ultimate Multisite site import recovery state could not be updated after a database failure.'); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+					error_log('Ultimate Multisite site import recovery state could not be updated after a destructive import failure.'); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
 				}
 
 				wu_exporter_set_transient("wu_pending_site_import_{$hash}", $base, 2 * HOUR_IN_SECONDS);

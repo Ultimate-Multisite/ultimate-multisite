@@ -288,9 +288,9 @@ function get_blog_table_names($blog_id) {
 /**
  * Extracts the table names an SQL dump reads or writes.
  *
- * Only statements that name a table at the start of a line are inspected
- * (mysqldump and mysqldump-php emit one statement per line). Names are
- * returned in order of first appearance.
+ * Complete statements are buffered before inspection so operands continued on
+ * later lines cannot bypass validation. Names are returned in order of first
+ * appearance. Unsupported executable statements are reported as unparseable.
  *
  * @since n.e.x.t
  *
@@ -304,20 +304,39 @@ function extract_sql_table_names($filename) {
 		return [];
 	}
 
-	$pattern = '/^\s*(?:\/\*!\d+\s+)?(DROP\s+TABLES?(?:\s+IF\s+EXISTS)?|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|INSERT(?:\s+IGNORE)?\s+INTO|REPLACE(?:\s+INTO)?|LOCK\s+TABLES|ALTER\s+TABLE|TRUNCATE(?:\s+TABLE)?|DELETE\s+FROM|UPDATE|RENAME\s+TABLE)\s+/i';
-	$tables  = [];
+	$pattern   = '/^\s*(?:\/\*!\d+\s+)?(DROP\s+TABLES?(?:\s+IF\s+EXISTS)?|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|INSERT(?:\s+IGNORE)?\s+INTO|REPLACE(?:\s+INTO)?|LOCK\s+TABLES|ALTER\s+TABLE|TRUNCATE(?:\s+TABLE)?|DELETE\s+FROM|UPDATE|RENAME\s+TABLE)\s+/is';
+	$tables    = [];
+	$statement = '';
 
 	while ( false !== ($line = fgets($handle)) ) {
-		if ( ! preg_match($pattern, $line, $matches) ) {
+		$trimmed = trim($line);
+
+		if ( '' === $trimmed || 0 === strpos($trimmed, '--') || 0 === strpos($trimmed, '#') ) {
 			continue;
 		}
 
-		foreach ( parse_sql_statement_tables(strtoupper(preg_replace('/\s+/', ' ', $matches[1])), substr($line, strlen($matches[0]))) as $name ) {
-			$tables[ $name ] = true;
+		$statement .= $line;
+
+		if ( ! preg_match('/;\s*(?:(?:--|#).*)?$/', $trimmed) ) {
+			continue;
 		}
+
+		if ( preg_match($pattern, $statement, $matches) ) {
+			foreach ( parse_sql_statement_tables(strtoupper(preg_replace('/\s+/', ' ', $matches[1])), substr($statement, strlen($matches[0]))) as $name ) {
+				$tables[ $name ] = true;
+			}
+		} elseif ( ! preg_match('/^\s*(?:\/\*!\d+\s+)?(?:SET\b|START\s+TRANSACTION\b|COMMIT\b|ROLLBACK\b|UNLOCK\s+TABLES\b)/i', $statement) ) {
+			$tables[ UNPARSEABLE_SQL_TABLE ] = true;
+		}
+
+		$statement = '';
 	}
 
 	fclose($handle);
+
+	if ( '' !== trim($statement) ) {
+		$tables[ UNPARSEABLE_SQL_TABLE ] = true;
+	}
 
 	return array_map('strval', array_keys($tables));
 }
@@ -358,6 +377,15 @@ function parse_sql_statement_tables($kind, $rest) {
 		$text    = substr($text, strlen($m[0]));
 
 		return true;
+	};
+	$collect_references = static function ($text) use ($ident, &$names) {
+		if ( ! preg_match_all('/\bREFERENCES\s+' . $ident . '/i', $text, $matches, PREG_SET_ORDER) ) {
+			return;
+		}
+
+		foreach ( $matches as $match ) {
+			$names[] = isset($match[2]) && '' !== $match[2] ? $match[2] : str_replace('``', '`', $match[1]);
+		}
 	};
 
 	if ( ! $read($rest) ) {
@@ -423,6 +451,52 @@ function parse_sql_statement_tables($kind, $rest) {
 		}
 
 		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'CREATE TABLE') ) {
+		$collect_references($rest);
+
+		if ( preg_match('/\b(?:AS\s+)?SELECT\b|\b(?:FROM|JOIN)\b/i', $stripped) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'ALTER TABLE') ) {
+		$collect_references($rest);
+
+		if ( preg_match('/^\s+RENAME\s+(?:TO\s+)?/i', $rest, $matches) ) {
+			$rest = substr($rest, strlen($matches[0]));
+
+			if ( ! $read($rest) || ! preg_match('/^\s*;?\s*(?:(?:--|#).*)?$/', $rest) ) {
+				$names[] = UNPARSEABLE_SQL_TABLE;
+			}
+		} elseif ( preg_match('/\b(?:SELECT|FROM|JOIN|USING)\b/i', $stripped) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'UPDATE') ) {
+		if ( ! preg_match('/^(.*?)\bSET\b/is', $rest, $target_clause) || preg_match('/\bJOIN\b|,|\b(?:SELECT|FROM|USING)\b/i', $target_clause[1]) || preg_match('/\b(?:SELECT|FROM|JOIN|USING)\b/i', $stripped) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'DELETE FROM') ) {
+		if ( ! preg_match('/^\s*(?:(?:AS\s+)?[A-Za-z0-9_$]+\s+)?(?:WHERE\b|ORDER\s+BY\b|LIMIT\b|;|--|#)/i', $rest) || preg_match('/\b(?:SELECT|FROM|JOIN|USING)\b/i', $stripped) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'TRUNCATE') && ! preg_match('/^\s*;?\s*(?:(?:--|#).*)?$/', $rest) ) {
+		$names[] = UNPARSEABLE_SQL_TABLE;
 	}
 
 	return array_values(array_unique($names));
