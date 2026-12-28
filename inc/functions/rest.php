@@ -50,7 +50,13 @@ function wu_rest_get_endpoint_schema($class_name, $context = 'create', $force_ge
 
 	$endpoint = wu_rest_get_endpoint_from_class_name($class_name);
 
-	$schema_file = wu_path("inc/api/schemas/$endpoint-$context.php");
+	/*
+	 * Schema files are named after the model with hyphens (checkout-form-create.php),
+	 * while the endpoint name keeps the underscores of the class name (checkout_form).
+	 */
+	$file_name = sanitize_key(str_replace('_', '-', $endpoint) . '-' . $context);
+
+	$schema_file = wu_path("inc/apis/schemas/$file_name.php");
 
 	if (file_exists($schema_file) && apply_filters('wu_rest_get_endpoint_schema_use_cache', true)) {
 		$schema = include $schema_file;
