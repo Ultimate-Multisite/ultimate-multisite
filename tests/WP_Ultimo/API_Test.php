@@ -40,6 +40,10 @@ class API_Test extends WP_UnitTestCase {
 
 		remove_all_filters('wu_is_api_enabled');
 		remove_all_filters('wu_should_log_api_calls');
+		unset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW'], $_SERVER['HTTP_X_WP_NONCE']);
+		unset($_REQUEST['_wpnonce'], $GLOBALS['wp_rest_auth_cookie']);
+		$_SERVER['REQUEST_URI'] = '/';
+		wp_set_current_user(0);
 		parent::tear_down();
 	}
 
@@ -685,16 +689,69 @@ class API_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test maybe_bypass_wp_auth returns true for wu namespace routes.
+	 * Test cookie authentication requires a REST nonce on wu namespace routes.
 	 */
-	public function test_maybe_bypass_wp_auth_returns_true_for_wu_route(): void {
+	public function test_maybe_bypass_wp_auth_keeps_cookie_nonce_check_for_wu_route(): void {
 
 		$rest_path              = rtrim(wp_parse_url(rest_url(), PHP_URL_PATH), '/');
 		$_SERVER['REQUEST_URI'] = $rest_path . '/wu/v2/auth';
+		$user_id                = self::factory()->user->create(['role' => 'administrator']);
 
-		$result = $this->api->maybe_bypass_wp_auth(null);
+		wp_set_current_user($user_id);
+		$GLOBALS['wp_rest_auth_cookie'] = true;
 
-		$this->assertTrue($result);
+		apply_filters('rest_authentication_errors', null);
+
+		$this->assertSame(0, get_current_user_id());
+	}
+
+	/**
+	 * Test a rest_route override cannot bypass the cookie nonce check.
+	 */
+	public function test_maybe_bypass_wp_auth_keeps_cookie_nonce_check_with_rest_route_override(): void {
+
+		$rest_path              = rtrim(wp_parse_url(rest_url(), PHP_URL_PATH), '/');
+		$_SERVER['REQUEST_URI'] = $rest_path . '/wu/v2/auth?rest_route=/wp/v2/users/me';
+		$user_id                = self::factory()->user->create(['role' => 'administrator']);
+
+		wp_set_current_user($user_id);
+		$GLOBALS['wp_rest_auth_cookie'] = true;
+
+		apply_filters('rest_authentication_errors', null);
+
+		$this->assertSame(0, get_current_user_id());
+	}
+
+	/**
+	 * Test valid HTTP Basic API credentials bypass core authentication errors.
+	 */
+	public function test_maybe_bypass_wp_auth_returns_true_for_valid_basic_credentials(): void {
+
+		wu_save_setting('api_key', 'basic-key');
+		wu_save_setting('api_secret', 'basic-secret');
+
+		$rest_path                = rtrim(wp_parse_url(rest_url(), PHP_URL_PATH), '/');
+		$_SERVER['REQUEST_URI']   = $rest_path . '/wu/v2/auth';
+		$_SERVER['PHP_AUTH_USER'] = 'basic-key';
+		$_SERVER['PHP_AUTH_PW']   = 'basic-secret';
+
+		$this->assertTrue($this->api->maybe_bypass_wp_auth(null));
+	}
+
+	/**
+	 * Test invalid HTTP Basic API credentials do not bypass core authentication.
+	 */
+	public function test_maybe_bypass_wp_auth_returns_original_for_invalid_basic_credentials(): void {
+
+		wu_save_setting('api_key', 'basic-key');
+		wu_save_setting('api_secret', 'basic-secret');
+
+		$rest_path                = rtrim(wp_parse_url(rest_url(), PHP_URL_PATH), '/');
+		$_SERVER['REQUEST_URI']   = $rest_path . '/wu/v2/auth';
+		$_SERVER['PHP_AUTH_USER'] = 'wrong-key';
+		$_SERVER['PHP_AUTH_PW']   = 'wrong-secret';
+
+		$this->assertNull($this->api->maybe_bypass_wp_auth(null));
 	}
 
 	/**
@@ -711,9 +768,9 @@ class API_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test maybe_bypass_wp_auth returns true for wu route even with WP_Error input.
+	 * Test maybe_bypass_wp_auth preserves WP_Error for wu routes without credentials.
 	 */
-	public function test_maybe_bypass_wp_auth_returns_true_for_wu_route_with_wp_error(): void {
+	public function test_maybe_bypass_wp_auth_preserves_wp_error_for_wu_route_without_credentials(): void {
 
 		$rest_path              = rtrim(wp_parse_url(rest_url(), PHP_URL_PATH), '/');
 		$_SERVER['REQUEST_URI'] = $rest_path . '/wu/v2/customers';
@@ -721,7 +778,7 @@ class API_Test extends WP_UnitTestCase {
 		$error  = new \WP_Error('auth_error', 'Not authenticated');
 		$result = $this->api->maybe_bypass_wp_auth($error);
 
-		$this->assertTrue($result);
+		$this->assertSame($error, $result);
 	}
 
 	/**

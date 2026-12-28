@@ -35,6 +35,7 @@ final class API_Schema_Test extends TestCase {
 		'array',
 		'object',
 		'mixed',
+		'null',
 	];
 
 	/**
@@ -100,11 +101,17 @@ final class API_Schema_Test extends TestCase {
 			$field_def['description'],
 			"Field '{$field_name}' description in {$schema_file} must not be empty"
 		);
-		$this->assertContains(
+		$this->assertNotEmpty(
 			$field_def['type'],
-			self::VALID_TYPES,
-			"Field '{$field_name}' type '{$field_def['type']}' in {$schema_file} must be a valid type"
+			"Field '{$field_name}' type in {$schema_file} must not be empty"
 		);
+		foreach ((array) $field_def['type'] as $type) {
+			$this->assertContains(
+				$type,
+				self::VALID_TYPES,
+				"Field '{$field_name}' type '{$type}' in {$schema_file} must be a valid type"
+			);
+		}
 		$this->assertIsBool(
 			$field_def['required'],
 			"Field '{$field_name}' 'required' in {$schema_file} must be a boolean"
@@ -140,7 +147,7 @@ final class API_Schema_Test extends TestCase {
 	}
 
 	/**
-	 * Assert that a schema has all the expected required fields.
+	 * Assert that a schema requires exactly the expected fields.
 	 *
 	 * @param array<string, array<string, mixed>> $schema         Schema array.
 	 * @param string[]                            $required_keys  Expected required field names.
@@ -159,6 +166,14 @@ final class API_Schema_Test extends TestCase {
 				"Field '{$key}' in {$schema_file} must be marked as required"
 			);
 		}
+
+		$actual = array_keys(array_filter($schema, fn($field) => ! empty($field['required'])));
+
+		$this->assertEqualsCanonicalizing(
+			$required_keys,
+			$actual,
+			"Schema {$schema_file} must not require any other field"
+		);
 	}
 
 	/**
@@ -223,7 +238,7 @@ final class API_Schema_Test extends TestCase {
 	 */
 	public function test_checkout_form_create_required_fields(): void {
 		$schema = $this->load_schema('checkout-form-create.php');
-		$this->assert_required_fields($schema, ['slug', 'name', 'active'], 'checkout-form-create.php');
+		$this->assert_required_fields($schema, ['slug', 'name'], 'checkout-form-create.php');
 	}
 
 	/**
@@ -235,7 +250,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('checkout-form-create.php');
 		$this->assert_optional_fields(
 			$schema,
-			['custom_css', 'settings', 'allowed_countries', 'thank_you_page_id', 'conversion_snippets', 'template', 'date_created', 'date_modified', 'migrated_from_id', 'skip_validation'],
+			['active', 'custom_css', 'settings', 'allowed_countries', 'thank_you_page_id', 'conversion_snippets', 'template', 'after_checkout_action', 'after_checkout_landing_path', 'date_created', 'date_modified', 'migrated_from_id', 'skip_validation'],
 			'checkout-form-create.php'
 		);
 	}
@@ -252,13 +267,13 @@ final class API_Schema_Test extends TestCase {
 	}
 
 	/**
-	 * Test checkout-form-create settings field type is object (for create).
+	 * Test checkout-form-create settings accepts the step list or its serialized form.
 	 *
 	 * @return void
 	 */
 	public function test_checkout_form_create_settings_type(): void {
 		$schema = $this->load_schema('checkout-form-create.php');
-		$this->assertSame('object', $schema['settings']['type']);
+		$this->assertSame(['array', 'object', 'string'], $schema['settings']['type']);
 	}
 
 	/**
@@ -287,14 +302,14 @@ final class API_Schema_Test extends TestCase {
 	}
 
 	/**
-	 * Test checkout-form-update settings field type is array (differs from create).
+	 * Test checkout-form-update settings field type matches create.
 	 *
 	 * @return void
 	 */
 	public function test_checkout_form_update_settings_type_is_array(): void {
 		$schema = $this->load_schema('checkout-form-update.php');
 		$this->assertArrayHasKey('settings', $schema);
-		$this->assertSame('array', $schema['settings']['type']);
+		$this->assertSame(['array', 'object', 'string'], $schema['settings']['type']);
 	}
 
 	/**
@@ -331,7 +346,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('payment-create.php');
 		$this->assert_required_fields(
 			$schema,
-			['customer_id', 'membership_id', 'subtotal', 'total', 'status'],
+			['customer_id', 'subtotal', 'total'],
 			'payment-create.php'
 		);
 	}
@@ -345,7 +360,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('payment-create.php');
 		$this->assert_optional_fields(
 			$schema,
-			['parent_id', 'currency', 'refund_total', 'tax_total', 'discount_code', 'gateway', 'product_id', 'gateway_payment_id', 'discount_total', 'invoice_number', 'cancel_membership_on_refund', 'date_created', 'date_modified', 'migrated_from_id', 'skip_validation'],
+			['membership_id', 'status', 'parent_id', 'currency', 'refund_total', 'tax_total', 'discount_code', 'gateway', 'product_id', 'gateway_payment_id', 'discount_total', 'invoice_number', 'cancel_membership_on_refund', 'date_created', 'date_modified', 'migrated_from_id', 'skip_validation'],
 			'payment-create.php'
 		);
 	}
@@ -597,7 +612,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('customer-create.php');
 		$this->assert_required_fields(
 			$schema,
-			['user_id', 'email_verification', 'type'],
+			['user_id'],
 			'customer-create.php'
 		);
 	}
@@ -676,7 +691,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('product-create.php');
 		$this->assert_required_fields(
 			$schema,
-			['slug', 'currency', 'pricing_type', 'type'],
+			['slug'],
 			'product-create.php'
 		);
 	}
@@ -693,7 +708,8 @@ final class API_Schema_Test extends TestCase {
 		$this->assertContains('free', $enum);
 		$this->assertContains('paid', $enum);
 		$this->assertContains('contact_us', $enum);
-		$this->assertCount(3, $enum, 'pricing_type enum must have exactly 3 values');
+		$this->assertContains('pay_what_you_want', $enum);
+		$this->assertCount(4, $enum, 'pricing_type enum must have exactly 4 values');
 	}
 
 	/**
@@ -870,7 +886,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('domain-create.php');
 		$this->assert_required_fields(
 			$schema,
-			['domain', 'blog_id', 'stage'],
+			['domain', 'blog_id'],
 			'domain-create.php'
 		);
 	}
@@ -942,7 +958,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('site-create.php');
 		$this->assert_required_fields(
 			$schema,
-			['site_id', 'title', 'name', 'description', 'path', 'customer_id', 'membership_id', 'type'],
+			['title', 'name', 'type'],
 			'site-create.php'
 		);
 	}
@@ -962,6 +978,7 @@ final class API_Schema_Test extends TestCase {
 		$this->assertContains('pending', $enum);
 		$this->assertContains('external', $enum);
 		$this->assertContains('main', $enum);
+		$this->assertContains('demo', $enum);
 	}
 
 	/**
@@ -1012,7 +1029,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('broadcast-create.php');
 		$this->assert_required_fields(
 			$schema,
-			['type', 'title', 'content'],
+			['title', 'content'],
 			'broadcast-create.php'
 		);
 	}
@@ -1176,7 +1193,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('event-create.php');
 		$this->assert_required_fields(
 			$schema,
-			['severity', 'payload', 'initiator', 'object_type', 'slug'],
+			['slug'],
 			'event-create.php'
 		);
 	}
@@ -1254,7 +1271,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('webhook-create.php');
 		$this->assert_required_fields(
 			$schema,
-			['name', 'webhook_url', 'event', 'integration'],
+			['name', 'webhook_url', 'event'],
 			'webhook-create.php'
 		);
 	}
@@ -1268,7 +1285,7 @@ final class API_Schema_Test extends TestCase {
 		$schema = $this->load_schema('webhook-create.php');
 		$this->assert_optional_fields(
 			$schema,
-			['event_count', 'active', 'hidden', 'date_created', 'date_last_failed', 'date_modified', 'migrated_from_id', 'skip_validation'],
+			['integration', 'event_count', 'active', 'hidden', 'date_created', 'date_modified', 'migrated_from_id', 'skip_validation'],
 			'webhook-create.php'
 		);
 	}
