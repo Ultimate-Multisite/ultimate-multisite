@@ -429,6 +429,25 @@ class Provisioning_Progress_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A membership without a site (a network plan) is not "completed" while its run is in progress.
+	 */
+	public function test_siteless_membership_is_running_until_its_run_finishes(): void {
+
+		$membership = $this->membership();
+		$manager    = \WP_Ultimo\Managers\Membership_Manager::get_instance();
+
+		$this->assertSame('completed', $manager->get_legacy_publication_status($membership));
+
+		wu_provisioning_progress_start($membership, 'test');
+
+		$this->assertSame('running', $manager->get_legacy_publication_status($membership));
+
+		wu_provisioning_progress_complete($membership);
+
+		$this->assertSame('completed', $manager->get_legacy_publication_status($membership));
+	}
+
+	/**
 	 * Publishing a pending site reports the "site" pipeline through to completion.
 	 */
 	public function test_publishing_a_pending_site_completes_the_site_pipeline(): void {

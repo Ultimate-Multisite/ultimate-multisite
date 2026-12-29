@@ -548,7 +548,12 @@ class Membership_Manager extends Base_Manager {
 			}
 			$failed = $failed || \WP_Ultimo\Helpers\Site_Duplicator::is_clone_failed($site->get_id());
 		}
-		return ! $sites ? 'completed' : ($failed ? 'failed' : 'running');
+		if ($sites) {
+			return $failed ? 'failed' : 'running';
+		}
+		// Memberships provisioned as a network never have a site here, so a run in progress decides.
+		$progress = wu_get_provisioning_progress($membership);
+		return 'running' === ($progress['state'] ?? '') ? 'running' : 'completed';
 	}
 
 	/**
