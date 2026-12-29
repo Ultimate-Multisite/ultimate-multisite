@@ -10,6 +10,8 @@ parameters:
     - vendor/szepeviktor/phpstan-wordpress/bootstrap.php
   scanDirectories:
         - vendor/woocommerce/action-scheduler
+  scanFiles:
+    - inc/site-exporter/mu-migration/includes/helpers.php
   paths:
     - ./views
     - ./inc
