@@ -98,10 +98,37 @@ const validateWpCliFilePath = (filePath) => {
 	return filePath;
 };
 
+/**
+ * Run a shell command on the machine running Cypress.
+ * Yields { exitCode, stdout, stderr }.
+ *
+ * The error leaves out the command because some callers pass gateway keys.
+ */
+Cypress.Commands.add("runShell", (command, options = {}) => {
+	const { failOnNonZeroExit = true, log = true, timeout = 60000 } = options;
+
+	// Let the shell time out first so its output is reported.
+	return cy
+		.task("runShell", { command, timeout }, { log, timeout: timeout + 5000 })
+		.then((result) => {
+			if (failOnNonZeroExit && 0 !== result.exitCode) {
+				const reason = result.timedOut
+					? `timed out after ${timeout}ms`
+					: `exited with code ${result.exitCode}`;
+
+				throw new Error(
+					`Shell command ${reason}.\nstdout: ${result.stdout}\nstderr: ${result.stderr}`
+				);
+			}
+
+			return result;
+		});
+});
+
 Cypress.Commands.add("wpCli", (command, options = {}) => {
 	const safeCommand = validateWpCliCommand(command);
 
-	cy.exec(`pnpm exec wp-env run tests-cli wp ${safeCommand}`, {
+	cy.runShell(`pnpm exec wp-env run tests-cli wp ${safeCommand}`, {
     ...options,
     timeout: options.timeout || 60000,
   });
@@ -115,7 +142,7 @@ Cypress.Commands.add("wpCliFile", (filePath, options = {}) => {
 	const safeFilePath = validateWpCliFilePath(filePath);
 	const containerPath = `/var/www/html/wp-content/plugins/ultimate-multisite/${safeFilePath}`;
 
-	cy.exec(`pnpm exec wp-env run tests-cli wp eval-file ${containerPath}`, {
+	cy.runShell(`pnpm exec wp-env run tests-cli wp eval-file ${containerPath}`, {
     ...options,
     timeout: options.timeout || 60000,
   });
