@@ -459,6 +459,9 @@ class Network_Exporter {
 		$sites_dir = $this->staging_dir . 'sites' . DIRECTORY_SEPARATOR;
 		mkdir($sites_dir, 0755, true); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- wp_mkdir_p() inherits the parent's mode, which could make export folders world-writable.
 
+		// Immediate exports reach this without the helpers the background job loads.
+		Site_Exporter::get_instance()->load_dependencies();
+
 		$export_command = new ExportCommand();
 
 		foreach ($this->included_blog_ids as $blog_id) {

@@ -314,16 +314,17 @@ class Admin_Notices_Test extends \WP_UnitTestCase {
 
 		$method->invoke($this->notices, 'network-admin');
 
-		$notices = $this->notices->get_notices('network-admin', false);
-		$notice  = reset($notices);
+		$notices  = $this->notices->get_notices('network-admin', false);
+		$notice   = reset($notices);
+		$log_file = \WP_Ultimo\Logger::get_log_file('integration-hostinger');
 
 		$this->assertCount(1, $notices);
 		$this->assertSame('error', $notice['type']);
-		$this->assertStringContainsString('integration-hostinger.log', $notice['message']);
+		$this->assertStringContainsString(basename($log_file), $notice['message']);
 		$this->assertArrayHasKey('view-logs', $notice['actions']);
 		parse_str(wp_parse_url($notice['actions']['view-logs']['url'], PHP_URL_QUERY), $query);
 		$this->assertSame('wp-ultimo-view-logs', $query['page']);
-		$this->assertSame(trailingslashit(\WP_Ultimo\Logger::get_logs_folder()) . 'integration-hostinger.log', $query['log_file']);
+		$this->assertSame($log_file, $query['log_file']);
 	}
 
 	/**
