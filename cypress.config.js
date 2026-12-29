@@ -1,5 +1,6 @@
 const { defineConfig } = require("cypress");
 const { admin, client, MAILPIT_URL } = require("./cypress.env.json");
+const { runShell } = require("./tests/e2e/cypress/support/shell-task");
 
 module.exports = defineConfig({
   viewportWidth: 1000,
@@ -24,6 +25,8 @@ module.exports = defineConfig({
     responseTimeout: 30000,
     pageLoadTimeout: 60000,
     setupNodeEvents(on, config) {
+      on("task", { runShell });
+
       // Forward Stripe test keys from process.env to cy.env()
       config.env.STRIPE_TEST_PK_KEY = process.env.STRIPE_TEST_PK_KEY || "";
       config.env.STRIPE_TEST_SK_KEY = process.env.STRIPE_TEST_SK_KEY || "";

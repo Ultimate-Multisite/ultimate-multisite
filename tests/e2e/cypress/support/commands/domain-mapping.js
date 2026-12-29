@@ -111,13 +111,13 @@ Cypress.Commands.add("addDomainMapping", (siteId, domain, active = true, primary
   // Create a temporary PHP file
   const tempFile = `/tmp/add-domain-${Date.now()}.php`;
 
-  return cy.exec(`echo '<?php ${phpCode}' > ${tempFile}`, { failOnNonZeroExit: false })
+  return cy.runShell(`echo '<?php ${phpCode}' > ${tempFile}`, { failOnNonZeroExit: false })
     .then(() => {
       return cy.wpCli(`eval-file ${tempFile}`, { failOnNonZeroExit: false });
     })
     .then((result) => {
       // Clean up temp file
-      cy.exec(`rm -f ${tempFile}`, { failOnNonZeroExit: false });
+      cy.runShell(`rm -f ${tempFile}`, { failOnNonZeroExit: false });
 
       if (result.exitCode === 0) {
         cy.log(`✓ Domain mapping created: ${domain}`);
@@ -208,12 +208,12 @@ Cypress.Commands.add("deactivateDomainMapping", (siteId, domain) => {
 
   const tempFile = `/tmp/deactivate-domain-${Date.now()}.php`;
 
-  return cy.exec(`echo '<?php ${phpCode}' > ${tempFile}`, { failOnNonZeroExit: false })
+  return cy.runShell(`echo '<?php ${phpCode}' > ${tempFile}`, { failOnNonZeroExit: false })
     .then(() => {
       return cy.wpCli(`eval-file ${tempFile}`, { failOnNonZeroExit: false });
     })
     .then((result) => {
-      cy.exec(`rm -f ${tempFile}`, { failOnNonZeroExit: false });
+      cy.runShell(`rm -f ${tempFile}`, { failOnNonZeroExit: false });
       cy.log(`✓ Domain mapping deactivated: ${domain}`);
       return cy.wrap(true);
     });
@@ -251,12 +251,12 @@ Cypress.Commands.add("deleteDomainMapping", (siteId, domain) => {
 
   const tempFile = `/tmp/delete-domain-${Date.now()}.php`;
 
-  return cy.exec(`echo '<?php ${phpCode}' > ${tempFile}`, { failOnNonZeroExit: false })
+  return cy.runShell(`echo '<?php ${phpCode}' > ${tempFile}`, { failOnNonZeroExit: false })
     .then(() => {
       return cy.wpCli(`eval-file ${tempFile}`, { failOnNonZeroExit: false });
     })
     .then((result) => {
-      cy.exec(`rm -f ${tempFile}`, { failOnNonZeroExit: false });
+      cy.runShell(`rm -f ${tempFile}`, { failOnNonZeroExit: false });
       cy.log(`✓ Domain mapping deleted: ${domain}`);
       return cy.wrap(true);
     });
@@ -308,12 +308,12 @@ Cypress.Commands.add("userHasCapability", (userId, capability) => {
 
   const tempFile = `/tmp/check-cap-${Date.now()}.php`;
 
-  return cy.exec(`echo '<?php ${phpCode}' > ${tempFile}`, { failOnNonZeroExit: false })
+  return cy.runShell(`echo '<?php ${phpCode}' > ${tempFile}`, { failOnNonZeroExit: false })
     .then(() => {
       return cy.wpCli(`eval-file ${tempFile}`, { failOnNonZeroExit: false });
     })
     .then((result) => {
-      cy.exec(`rm -f ${tempFile}`, { failOnNonZeroExit: false });
+      cy.runShell(`rm -f ${tempFile}`, { failOnNonZeroExit: false });
       const hasCap = result.stdout.trim() === 'true';
       cy.log(`User ${userId} has ${capability}: ${hasCap}`);
       return cy.wrap(hasCap);

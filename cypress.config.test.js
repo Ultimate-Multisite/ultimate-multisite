@@ -1,5 +1,6 @@
 const { defineConfig } = require('cypress');
 const baseConfig = require('./cypress.config');
+const { runShell } = require('./tests/e2e/cypress/support/shell-task');
 
 const e2eOverride = {
     baseUrl: 'http://localhost:8889',
@@ -28,6 +29,7 @@ module.exports = defineConfig({
         setupNodeEvents(on, config) {
             // Enhanced logging
             on('task', {
+                runShell,
                 log(message) {
                     console.log('🔍 CYPRESS TASK LOG:', message);
                     return null;

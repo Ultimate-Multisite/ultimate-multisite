@@ -26,7 +26,7 @@ describe("Stripe Subscription Renewal Flow", () => {
 			}
 
 			// Ensure Stripe gateway is configured
-			cy.exec(
+			cy.runShell(
 				`pnpm exec wp-env run tests-cli wp eval-file ${CONTAINER_FIXTURES}/setup-stripe-gateway.php '${pkKey}' '${skKey}'`,
 				{ timeout: 60000 }
 			).then((result) => {
@@ -40,7 +40,7 @@ describe("Stripe Subscription Renewal Flow", () => {
 		"Should create subscription with Test Clock",
 		{ retries: 0 },
 		() => {
-			cy.exec(
+			cy.runShell(
 				`pnpm exec wp-env run tests-cli wp eval-file ${CONTAINER_FIXTURES}/setup-stripe-renewal-test.php '${skKey}'`,
 				{ timeout: 120000 }
 			).then((result) => {
@@ -74,7 +74,7 @@ describe("Stripe Subscription Renewal Flow", () => {
 			// Advance to 1 day past the billing period end
 			const targetTimestamp = setupData.current_period_end + 86400;
 
-			cy.exec(
+			cy.runShell(
 				`pnpm exec wp-env run tests-cli wp eval-file ${CONTAINER_FIXTURES}/advance-stripe-test-clock.php '${skKey}' '${setupData.test_clock_id}' '${targetTimestamp}'`,
 				{ timeout: 180000 }
 			).then((result) => {
@@ -94,7 +94,7 @@ describe("Stripe Subscription Renewal Flow", () => {
 			expect(setupData.subscription_id).to.exist;
 			expect(setupData.um_membership_id).to.exist;
 
-			cy.exec(
+			cy.runShell(
 				`pnpm exec wp-env run tests-cli wp eval-file ${CONTAINER_FIXTURES}/process-stripe-renewal.php '${skKey}' '${setupData.subscription_id}' '${setupData.um_membership_id}'`,
 				{ timeout: 120000 }
 			).then((result) => {
@@ -119,7 +119,7 @@ describe("Stripe Subscription Renewal Flow", () => {
 	it("Should verify renewal state", () => {
 		expect(setupData.um_membership_id).to.exist;
 
-		cy.exec(
+		cy.runShell(
 			`pnpm exec wp-env run tests-cli wp eval-file ${CONTAINER_FIXTURES}/verify-stripe-renewal-results.php '${setupData.um_membership_id}'`,
 			{ timeout: 60000 }
 		).then((result) => {
@@ -148,7 +148,7 @@ describe("Stripe Subscription Renewal Flow", () => {
 
 	after(() => {
 		if (setupData.test_clock_id) {
-			cy.exec(
+			cy.runShell(
 				`pnpm exec wp-env run tests-cli wp eval-file ${CONTAINER_FIXTURES}/cleanup-stripe-test-clock.php '${skKey}' '${setupData.test_clock_id}'`,
 				{ timeout: 60000, failOnNonZeroExit: false }
 			).then((result) => {

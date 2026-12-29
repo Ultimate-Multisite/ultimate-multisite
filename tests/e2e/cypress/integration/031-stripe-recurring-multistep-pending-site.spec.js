@@ -12,7 +12,7 @@ const runWpCliFixture = (relativePath, args = []) => {
 		: `/var/www/html/wp-content/plugins/ultimate-multisite/${ relativePath }`;
 	const cliArgs = args.map(shellQuote).join(" ");
 
-	return cy.exec(
+	return cy.runShell(
 		`${ wpCommand } eval-file ${ shellQuote(fixturePath) }${ cliArgs ? ` ${ cliArgs }` : "" }`,
 		{
 			log: false,
