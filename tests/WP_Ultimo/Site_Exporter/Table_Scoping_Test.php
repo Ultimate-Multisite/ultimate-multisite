@@ -475,7 +475,8 @@ class Table_Scoping_Test extends WP_UnitTestCase {
 			]);
 			$this->fail('Target validation must reject the unchanged foreign table name');
 		} catch (\RuntimeException $exception) {
-			$this->assertStringContainsString('target site', $exception->getMessage());
+			$this->assertStringContainsString('do not belong to site 2', $exception->getMessage());
+			$this->assertStringContainsString('wp_3_a', $exception->getMessage());
 		}
 
 		$this->assertSame($before, glob($pattern));
