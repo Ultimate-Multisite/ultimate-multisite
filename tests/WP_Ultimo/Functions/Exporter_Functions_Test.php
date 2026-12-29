@@ -83,6 +83,35 @@ class Exporter_Functions_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test site and network export names can be downloaded, and nothing else.
+	 */
+	public function test_export_filename_validation(): void {
+
+		$valid = [
+			'wu-site-export-14-2026-12-28-1798500000.zip',
+			'wu-network-export-2026-12-28-1798500000-4821.zip',
+		];
+
+		$invalid = [
+			'',
+			'backup.zip',
+			'wu-site-export-14-2026-12-28-1798500000.php',
+			'wu-site-export-14-/../../wp-config.php',
+			'wu-network-export-2026-12-28-1798500000-4821.zip.php',
+			'wu-network-export-/../../wp-config.php',
+			"wu-network-export-2026-12-28-1798500000-4821.zip\n",
+		];
+
+		foreach ($valid as $filename) {
+			$this->assertTrue(\WP_Ultimo\Site_Exporter\Export_Download_Handler::is_valid_filename($filename), $filename);
+		}
+
+		foreach ($invalid as $filename) {
+			$this->assertFalse(\WP_Ultimo\Site_Exporter\Export_Download_Handler::is_valid_filename($filename), $filename);
+		}
+	}
+
+	/**
 	 * Test wu_exporter_save_generation_time returns bool.
 	 */
 	public function test_save_generation_time_returns_bool(): void {

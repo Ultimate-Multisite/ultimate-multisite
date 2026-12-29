@@ -1240,7 +1240,7 @@ final class Site_Exporter {
 			}
 
 			// Validate file name format for security
-			if (preg_match('/^wu-site-export-[0-9]+-/', $file)) {
+			if (Export_Download_Handler::is_valid_filename($file)) {
 				$path = wu_maybe_create_folder('wu-site-exports') . $file;
 
 				if (file_exists($path)) {
@@ -2255,7 +2255,7 @@ final class Site_Exporter {
 		}
 
 		// Validate file name format for security
-		if (! preg_match('/^wu-site-export-[0-9]+-/', $export_name)) {
+		if (! Export_Download_Handler::is_valid_filename($export_name)) {
 			wp_send_json_error(new \WP_Error('invalid-export', __('Invalid export file name.', 'ultimate-multisite')));
 		}
 

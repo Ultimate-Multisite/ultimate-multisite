@@ -57,6 +57,23 @@ class Export_Download_Handler {
 	}
 
 	/**
+	 * Checks that a filename is one the site or network exporter generates.
+	 *
+	 * Accepts only:
+	 * - wu-site-export-{ID}-{YYYY-MM-DD}-{timestamp}.zip
+	 * - wu-network-export-{YYYY-MM-DD}-{timestamp}-{random}.zip
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $filename The export filename.
+	 * @return bool
+	 */
+	public static function is_valid_filename(string $filename): bool {
+
+		return 1 === preg_match('/\A(?:wu-site-export-[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+|wu-network-export-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+-[0-9]+)\.zip\z/', $filename);
+	}
+
+	/**
 	 * Generates an authenticated, nonce-protected download URL for an export file.
 	 *
 	 * Returns an HTML-escaped URL suitable for use in `href` attributes.
@@ -152,12 +169,8 @@ class Export_Download_Handler {
 			);
 		}
 
-		/*
-		 * Validate filename format.
-		 * Only allow files matching: wu-site-export-{ID}-{YYYY-MM-DD}-{timestamp}.zip
-		 * This prevents path traversal and access to arbitrary files.
-		 */
-		if (! preg_match('/^wu-site-export-[0-9]+-[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+\.zip$/', $file)) {
+		// This prevents path traversal and access to arbitrary files.
+		if (! self::is_valid_filename($file)) {
 			wp_die(
 				esc_html__('Invalid export file name.', 'ultimate-multisite'),
 				esc_html__('Bad Request', 'ultimate-multisite'),
