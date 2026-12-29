@@ -553,7 +553,11 @@ class Membership_Manager extends Base_Manager {
 		}
 		// Memberships provisioned as a network never have a site here, so a run in progress decides.
 		$progress = wu_get_provisioning_progress($membership);
-		return 'running' === ($progress['state'] ?? '') ? 'running' : 'completed';
+		if ('running' !== ($progress['state'] ?? '')) {
+			return 'completed';
+		}
+		// An interrupted run never finishes; report it like a stale pending site so pollers can stop.
+		return (float) $progress['elapsed'] < \WP_Ultimo\Provisioning\Provisioning_Progress::STALE_AFTER ? 'running' : 'stopped';
 	}
 
 	/**

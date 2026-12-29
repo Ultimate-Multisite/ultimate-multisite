@@ -448,6 +448,19 @@ class Provisioning_Progress_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * An interrupted run without a site stops the pollers and is not reported as completed.
+	 */
+	public function test_siteless_membership_with_a_stale_run_is_stopped(): void {
+
+		$membership = $this->membership();
+		$manager    = \WP_Ultimo\Managers\Membership_Manager::get_instance();
+
+		wu_provisioning_progress_start($membership, 'test', ['at' => microtime(true) - Provisioning_Progress::STALE_AFTER - 60]);
+
+		$this->assertSame('stopped', $manager->get_legacy_publication_status($membership));
+	}
+
+	/**
 	 * Publishing a pending site reports the "site" pipeline through to completion.
 	 */
 	public function test_publishing_a_pending_site_completes_the_site_pipeline(): void {
