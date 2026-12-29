@@ -122,29 +122,41 @@ function wu_maybe_create_folder($folder, ...$path) {
 
 		// Creates the Folder
 		wp_mkdir_p($folder_path);
+	}
 
-		// Creates htaccess
-		$htaccess = $folder_path . '.htaccess';
+	// Protects the folder on Apache 2.2 and 2.4 when .htaccess is enabled.
+	$htaccess         = $folder_path . '.htaccess';
+	$htaccess_content = "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n";
 
-		if ( ! file_exists($htaccess)) {
-			$fp = @fopen($htaccess, 'w'); // phpcs:ignore
+	if (is_dir($folder_path) && ( ! file_exists($htaccess) || @file_get_contents($htaccess) !== $htaccess_content)) { // phpcs:ignore
+		// random_bytes() instead of wp_generate_password(): this can run before pluggable functions load.
+		$temp_file = $folder_path . '.htaccess.' . bin2hex(random_bytes(6)) . '.tmp';
+		$fp        = @fopen($temp_file, 'w'); // phpcs:ignore
 
-			if ($fp) {
-				@fwrite($fp, 'deny from all'); // phpcs:ignore
-				@fclose($fp); // phpcs:ignore
+		if ($fp) {
+			$written = @fwrite($fp, $htaccess_content); // phpcs:ignore
+			$flushed = @fflush($fp); // phpcs:ignore
+			@fclose($fp); // phpcs:ignore
+
+			if (strlen($htaccess_content) === $written && $flushed && @rename($temp_file, $htaccess)) { // phpcs:ignore
+				$temp_file = '';
 			}
 		}
 
-		// Creates index
-		$index = $folder_path . 'index.html';
+		if ($temp_file && file_exists($temp_file)) {
+			wp_delete_file($temp_file);
+		}
+	}
 
-		if ( ! file_exists($index)) {
-			$fp = @fopen($index, 'w'); // phpcs:ignore
+	// Creates index
+	$index = $folder_path . 'index.html';
 
-			if ($fp) {
-				@fwrite($fp, ''); // phpcs:ignore
-				@fclose($fp); // phpcs:ignore
-			}
+	if ( ! file_exists($index)) {
+		$fp = @fopen($index, 'w'); // phpcs:ignore
+
+		if ($fp) {
+			@fwrite($fp, ''); // phpcs:ignore
+			@fclose($fp); // phpcs:ignore
 		}
 	}
 

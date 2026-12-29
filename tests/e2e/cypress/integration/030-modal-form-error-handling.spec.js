@@ -1,15 +1,15 @@
 describe("Modal Form Error Handling", () => {
 	before(() => {
 		cy.loginByApi(
-			Cypress.env("admin").username,
-			Cypress.env("admin").password
+			Cypress.expose("admin").username,
+			Cypress.expose("admin").password
 		);
 	});
 
 	beforeEach(() => {
 		cy.loginByApi(
-			Cypress.env("admin").username,
-			Cypress.env("admin").password
+			Cypress.expose("admin").username,
+			Cypress.expose("admin").password
 		);
 	});
 

@@ -5,7 +5,7 @@ describe("Password Strength Enforcement", () => {
 	function setPasswordStrength(level) {
 		const containerPath =
 			"/var/www/html/wp-content/plugins/ultimate-multisite/tests/e2e/cypress/fixtures/set-password-strength.php";
-		cy.exec(
+		cy.runShell(
 			`pnpm exec wp-env run tests-cli wp eval-file ${containerPath} -- ${level}`,
 			{ timeout: 60000 }
 		).then((result) => {
