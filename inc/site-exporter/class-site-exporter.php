@@ -447,84 +447,18 @@ final class Site_Exporter {
 	 */
 	private function render_single_site_export_form(): void {
 
-		$site_id  = get_current_blog_id();
-		$site_url = get_bloginfo('url');
-		$sitename = get_bloginfo('name');
+		ob_start();
 
-		$export_url = wp_nonce_url(
-			add_query_arg(
-				[
-					'page'    => 'wu-site-export',
-					'action'  => 'do_export',
-					'site_id' => $site_id,
-				],
-				admin_url('tools.php')
-			),
-			'wu_export_site_' . $site_id
+		printf(
+			/* translators: 1: site name, 2: site URL */
+			esc_html__('You are about to export: %1$s (%2$s)', 'ultimate-multisite'),
+			'<strong>' . esc_html(get_bloginfo('name')) . '</strong>',
+			esc_html(get_bloginfo('url'))
 		);
 
-		?>
-		<div class="card" style="max-width: 600px;">
-			<h2><?php esc_html_e('Export This Site', 'ultimate-multisite'); ?></h2>
+		$intro_html = ob_get_clean();
 
-			<p>
-				<?php
-				printf(
-					/* translators: 1: site name, 2: site URL */
-					esc_html__('You are about to export: %1$s (%2$s)', 'ultimate-multisite'),
-					'<strong>' . esc_html($sitename) . '</strong>',
-					esc_html($site_url)
-				);
-				?>
-			</p>
-
-			<form method="post" action="<?php echo esc_url($export_url); ?>">
-				<table class="form-table">
-					<tr>
-						<th scope="row"><?php esc_html_e('Include Themes', 'ultimate-multisite'); ?></th>
-						<td>
-							<label>
-								<input type="checkbox" name="include_themes" value="1">
-								<?php esc_html_e('Include the active theme and parent theme', 'ultimate-multisite'); ?>
-							</label>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e('Include Plugins', 'ultimate-multisite'); ?></th>
-						<td>
-							<label>
-								<input type="checkbox" name="include_plugins" value="1">
-								<?php esc_html_e('Include active plugins', 'ultimate-multisite'); ?>
-							</label>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e('Include Uploads', 'ultimate-multisite'); ?></th>
-						<td>
-							<label>
-								<input type="checkbox" name="include_uploads" value="1" checked>
-								<?php esc_html_e('Include media files from uploads folder', 'ultimate-multisite'); ?>
-							</label>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e('Background Processing', 'ultimate-multisite'); ?></th>
-						<td>
-							<label>
-								<input type="checkbox" name="background_run" value="1">
-								<?php esc_html_e('Run export in background (recommended for large sites)', 'ultimate-multisite'); ?>
-							</label>
-						</td>
-					</tr>
-				</table>
-
-				<p class="submit">
-					<input type="submit" class="button button-primary" value="<?php esc_attr_e('Export Site', 'ultimate-multisite'); ?>">
-					<a href="<?php echo esc_url(admin_url('tools.php?page=wu-site-export')); ?>" class="button"><?php esc_html_e('Cancel', 'ultimate-multisite'); ?></a>
-				</p>
-			</form>
-		</div>
-		<?php
+		$this->render_export_form_markup(get_current_blog_id(), admin_url('tools.php'), __('Export This Site', 'ultimate-multisite'), $intro_html);
 	}
 
 	/**
@@ -544,177 +478,31 @@ final class Site_Exporter {
 	 */
 	private function render_single_site_dashboard(array $exports, array $pending_exports, array $pending_imports): void {
 
-		$export_url = add_query_arg(
+		$base_url = admin_url('tools.php');
+
+		$this->render_exports_dashboard_markup(
+			$exports,
+			$pending_exports,
+			$pending_imports,
 			[
-				'page'   => 'wu-site-export',
-				'action' => 'export',
-			],
-			admin_url('tools.php')
+				'base_url'               => $base_url,
+				'export_title'           => __('Export This Site', 'ultimate-multisite'),
+				'export_description'     => __('Create a ZIP export of this site\'s database and media uploads. The export can be imported into any Ultimate Multisite network or used as a standalone backup.', 'ultimate-multisite'),
+				'export_button_url'      => add_query_arg(
+					[
+						'page'   => 'wu-site-export',
+						'action' => 'export',
+					],
+					$base_url
+				),
+				'export_button_label'    => __('Export This Site', 'ultimate-multisite'),
+				'show_target_url'        => false,
+				'empty_message'          => __('No exports available yet. Export this site to see it here.', 'ultimate-multisite'),
+				'import_description'     => __('Upload a site export ZIP file to import it into this site. This will overwrite the current site\'s database and uploads.', 'ultimate-multisite'),
+				'show_overwrite_warning' => true,
+				'show_new_url'           => false,
+			]
 		);
-
-		?>
-		<div class="card" style="max-width: 800px; margin-bottom: 20px;">
-			<h2><?php esc_html_e('Export This Site', 'ultimate-multisite'); ?></h2>
-			<p><?php esc_html_e('Create a ZIP export of this site\'s database and media uploads. The export can be imported into any Ultimate Multisite network or used as a standalone backup.', 'ultimate-multisite'); ?></p>
-			<p>
-				<a href="<?php echo esc_url($export_url); ?>" class="button button-primary">
-					<?php esc_html_e('Export This Site', 'ultimate-multisite'); ?>
-				</a>
-			</p>
-		</div>
-
-		<?php if ( ! empty($pending_exports) ) : ?>
-		<div class="card" style="max-width: 800px; margin-bottom: 20px;">
-			<h2><?php esc_html_e('Pending Exports', 'ultimate-multisite'); ?></h2>
-			<p><?php esc_html_e('These exports are currently being processed in the background.', 'ultimate-multisite'); ?></p>
-			<table class="wp-list-table widefat fixed striped">
-				<thead>
-					<tr>
-						<th><?php esc_html_e('Site', 'ultimate-multisite'); ?></th>
-						<th><?php esc_html_e('Status', 'ultimate-multisite'); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php foreach ($pending_exports as $pending) : ?>
-					<tr>
-						<td><?php echo esc_html($pending->options[0] ?? __('Unknown', 'ultimate-multisite')); ?></td>
-						<td><span class="dashicons dashicons-update spin"></span> <?php esc_html_e('Processing...', 'ultimate-multisite'); ?></td>
-					</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
-		</div>
-		<?php endif; ?>
-
-		<?php if ( ! empty($pending_imports) ) : ?>
-		<div class="card" style="max-width: 800px; margin-bottom: 20px;">
-			<h2><?php esc_html_e('Pending Imports', 'ultimate-multisite'); ?></h2>
-			<p><?php esc_html_e('These imports are queued and will be processed shortly.', 'ultimate-multisite'); ?></p>
-			<table class="wp-list-table widefat fixed striped">
-				<thead>
-					<tr>
-						<th><?php esc_html_e('File', 'ultimate-multisite'); ?></th>
-						<th><?php esc_html_e('Actions', 'ultimate-multisite'); ?></th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php foreach ($pending_imports as $hash => $pending) : ?>
-					<tr>
-						<td><?php echo esc_html(basename($pending->options[0] ?? '')); ?></td>
-						<td>
-							<a href="<?php echo esc_url(wp_nonce_url(add_query_arg('wu-cancel-import', $hash), 'wu-cancel-import')); ?>" class="button button-small">
-								<?php esc_html_e('Cancel', 'ultimate-multisite'); ?>
-							</a>
-						</td>
-					</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
-		</div>
-		<?php endif; ?>
-
-		<div class="card" style="max-width: 800px; margin-bottom: 20px;">
-			<h2><?php esc_html_e('Completed Exports', 'ultimate-multisite'); ?></h2>
-
-			<?php if ( empty($exports) ) : ?>
-				<p><?php esc_html_e('No exports available yet. Export this site to see it here.', 'ultimate-multisite'); ?></p>
-			<?php else : ?>
-				<table class="wp-list-table widefat fixed striped">
-					<thead>
-						<tr>
-							<th><?php esc_html_e('File', 'ultimate-multisite'); ?></th>
-							<th><?php esc_html_e('Date', 'ultimate-multisite'); ?></th>
-							<th><?php esc_html_e('Size', 'ultimate-multisite'); ?></th>
-							<th><?php esc_html_e('Actions', 'ultimate-multisite'); ?></th>
-						</tr>
-					</thead>
-					<tbody>
-						<?php foreach ($exports as $export) : ?>
-						<tr>
-							<td><?php echo esc_html($export['file']); ?></td>
-							<td><?php echo esc_html($export['date']); ?></td>
-							<td><?php echo esc_html($export['size'] ?? '-'); ?></td>
-							<td>
-								<a href="<?php echo esc_url($export['url']); ?>" class="button button-small" target="_blank">
-									<?php esc_html_e('Download', 'ultimate-multisite'); ?>
-								</a>
-								<a href="
-								<?php
-								echo esc_url(
-									wp_nonce_url(
-										add_query_arg(
-											[
-												'page'   => 'wu-site-export',
-												'action' => 'delete',
-												'file'   => $export['file'],
-											],
-											admin_url('tools.php')
-										),
-										'wu_delete_export'
-									)
-								);
-								?>
-											" class="button button-small" onclick="return confirm('<?php esc_attr_e('Are you sure you want to delete this export?', 'ultimate-multisite'); ?>');">
-									<?php esc_html_e('Delete', 'ultimate-multisite'); ?>
-								</a>
-							</td>
-						</tr>
-						<?php endforeach; ?>
-					</tbody>
-				</table>
-			<?php endif; ?>
-		</div>
-
-		<div class="card" style="max-width: 800px;">
-			<h2><?php esc_html_e('Import a Site', 'ultimate-multisite'); ?></h2>
-			<p><?php esc_html_e('Upload a site export ZIP file to import it into this site. This will overwrite the current site\'s database and uploads.', 'ultimate-multisite'); ?></p>
-
-			<div class="notice notice-warning inline" style="margin: 0 0 15px 0;">
-				<p><strong><?php esc_html_e('Warning:', 'ultimate-multisite'); ?></strong> <?php esc_html_e('Importing will replace the current site\'s data. Make sure you have a backup before proceeding.', 'ultimate-multisite'); ?></p>
-			</div>
-
-			<form method="post" action="
-			<?php
-			echo esc_url(
-				wp_nonce_url(
-					add_query_arg(
-						[
-							'page'   => 'wu-site-export',
-							'action' => 'import',
-						],
-						admin_url('tools.php')
-					),
-					'wu_import_site'
-				)
-			);
-			?>
-									">
-				<table class="form-table">
-					<tr>
-						<th scope="row"><label for="zip_url"><?php esc_html_e('ZIP File URL', 'ultimate-multisite'); ?></label></th>
-						<td>
-							<input type="text" name="zip_url" id="zip_url" class="regular-text" placeholder="<?php esc_attr_e('https://example.com/export.zip', 'ultimate-multisite'); ?>">
-							<button type="button" class="button" id="wu-wp-upload-zip"><?php esc_html_e('Upload', 'ultimate-multisite'); ?></button>
-							<p class="description"><?php esc_html_e('Enter the URL to a site export ZIP file, or upload one.', 'ultimate-multisite'); ?></p>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php esc_html_e('Options', 'ultimate-multisite'); ?></th>
-						<td>
-							<label>
-								<input type="checkbox" name="delete_zip" value="1" checked>
-								<?php esc_html_e('Delete ZIP file after import', 'ultimate-multisite'); ?>
-							</label>
-						</td>
-					</tr>
-				</table>
-
-				<p class="submit">
-					<input type="submit" class="button button-primary" value="<?php esc_attr_e('Import Site', 'ultimate-multisite'); ?>">
-				</p>
-			</form>
-		</div>
-		<?php
 	}
 
 	/**
@@ -764,6 +552,32 @@ final class Site_Exporter {
 			wp_die(esc_html__('Site not found.', 'ultimate-multisite'));
 		}
 
+		ob_start();
+
+		printf(
+			/* translators: %s site name */
+			esc_html__('You are about to export: %s', 'ultimate-multisite'),
+			'<strong>' . esc_html($blog_details->blogname) . '</strong> (' . esc_html($blog_details->siteurl) . ')'
+		);
+
+		$intro_html = ob_get_clean();
+
+		$this->render_export_form_markup($site_id, network_admin_url('sites.php'), __('Export Site', 'ultimate-multisite'), $intro_html);
+	}
+
+	/**
+	 * Render the shared export form markup.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param int    $site_id    The site ID to export.
+	 * @param string $base_url   Admin page base URL (tools.php or sites.php).
+	 * @param string $title      Card heading.
+	 * @param string $intro_html Pre-escaped introduction markup.
+	 * @return void
+	 */
+	private function render_export_form_markup(int $site_id, string $base_url, string $title, string $intro_html): void {
+
 		$export_url = wp_nonce_url(
 			add_query_arg(
 				[
@@ -771,25 +585,18 @@ final class Site_Exporter {
 					'action'  => 'do_export',
 					'site_id' => $site_id,
 				],
-				network_admin_url('sites.php')
+				$base_url
 			),
 			'wu_export_site_' . $site_id
 		);
 
 		?>
 		<div class="card" style="max-width: 600px;">
-			<h2><?php esc_html_e('Export Site', 'ultimate-multisite'); ?></h2>
+			<h2><?php echo esc_html($title); ?></h2>
 
 			<p>
-				<?php
-				printf(
-					/* translators: %s site name */
-					esc_html__('You are about to export: %s', 'ultimate-multisite'),
-					'<strong>' . esc_html($blog_details->blogname) . '</strong> (' . esc_html($blog_details->siteurl) . ')'
-				);
-				?>
+				<?php echo $intro_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Pre-escaped by callers. ?>
 			</p>
-
 			<form method="post" action="<?php echo esc_url($export_url); ?>">
 				<table class="form-table">
 					<tr>
@@ -832,7 +639,7 @@ final class Site_Exporter {
 
 				<p class="submit">
 					<input type="submit" class="button button-primary" value="<?php esc_attr_e('Export Site', 'ultimate-multisite'); ?>">
-					<a href="<?php echo esc_url(network_admin_url('sites.php?page=wu-site-export')); ?>" class="button"><?php esc_html_e('Cancel', 'ultimate-multisite'); ?></a>
+					<a href="<?php echo esc_url(add_query_arg('page', 'wu-site-export', $base_url)); ?>" class="button"><?php esc_html_e('Cancel', 'ultimate-multisite'); ?></a>
 				</p>
 			</form>
 		</div>
@@ -931,18 +738,52 @@ final class Site_Exporter {
 	 */
 	private function render_export_import_dashboard(array $exports, array $pending_exports, array $pending_imports): void {
 
+		$base_url = network_admin_url('sites.php');
+
+		$this->render_exports_dashboard_markup(
+			$exports,
+			$pending_exports,
+			$pending_imports,
+			[
+				'base_url'               => $base_url,
+				'export_title'           => __('Export a Site', 'ultimate-multisite'),
+				'export_description'     => __('Select a site from the Sites list and click "Export" in the row actions, or use the bulk action to export multiple sites at once.', 'ultimate-multisite'),
+				'export_button_url'      => $base_url,
+				'export_button_label'    => __('Go to Sites', 'ultimate-multisite'),
+				'show_target_url'        => true,
+				'empty_message'          => __('No exports available yet. Export a site to see it here.', 'ultimate-multisite'),
+				'import_description'     => __('Upload a site export ZIP file to import it into this network.', 'ultimate-multisite'),
+				'show_overwrite_warning' => false,
+				'show_new_url'           => true,
+			]
+		);
+	}
+
+	/**
+	 * Render the shared export/import dashboard markup.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param array $exports         Completed exports.
+	 * @param array $pending_exports Pending exports.
+	 * @param array $pending_imports Pending imports.
+	 * @param array $args            Page-specific values (base_url, export card, messages, flags).
+	 * @return void
+	 */
+	private function render_exports_dashboard_markup(array $exports, array $pending_exports, array $pending_imports, array $args): void {
+
 		?>
 		<div class="card" style="max-width: 800px; margin-bottom: 20px;">
-			<h2><?php esc_html_e('Export a Site', 'ultimate-multisite'); ?></h2>
-			<p><?php esc_html_e('Select a site from the Sites list and click "Export" in the row actions, or use the bulk action to export multiple sites at once.', 'ultimate-multisite'); ?></p>
+			<h2><?php echo esc_html($args['export_title']); ?></h2>
+			<p><?php echo esc_html($args['export_description']); ?></p>
 			<p>
-				<a href="<?php echo esc_url(network_admin_url('sites.php')); ?>" class="button button-primary">
-					<?php esc_html_e('Go to Sites', 'ultimate-multisite'); ?>
+				<a href="<?php echo esc_url($args['export_button_url']); ?>" class="button button-primary">
+					<?php echo esc_html($args['export_button_label']); ?>
 				</a>
 			</p>
 		</div>
 
-		<?php if (! empty($pending_exports)) : ?>
+		<?php if ( ! empty($pending_exports) ) : ?>
 		<div class="card" style="max-width: 800px; margin-bottom: 20px;">
 			<h2><?php esc_html_e('Pending Exports', 'ultimate-multisite'); ?></h2>
 			<p><?php esc_html_e('These exports are currently being processed in the background.', 'ultimate-multisite'); ?></p>
@@ -965,7 +806,7 @@ final class Site_Exporter {
 		</div>
 		<?php endif; ?>
 
-		<?php if (! empty($pending_imports)) : ?>
+		<?php if ( ! empty($pending_imports) ) : ?>
 		<div class="card" style="max-width: 800px; margin-bottom: 20px;">
 			<h2><?php esc_html_e('Pending Imports', 'ultimate-multisite'); ?></h2>
 			<p><?php esc_html_e('These imports are queued and will be processed shortly.', 'ultimate-multisite'); ?></p>
@@ -973,7 +814,9 @@ final class Site_Exporter {
 				<thead>
 					<tr>
 						<th><?php esc_html_e('File', 'ultimate-multisite'); ?></th>
+						<?php if ($args['show_target_url']) : ?>
 						<th><?php esc_html_e('Target URL', 'ultimate-multisite'); ?></th>
+						<?php endif; ?>
 						<th><?php esc_html_e('Actions', 'ultimate-multisite'); ?></th>
 					</tr>
 				</thead>
@@ -981,7 +824,9 @@ final class Site_Exporter {
 					<?php foreach ($pending_imports as $hash => $pending) : ?>
 					<tr>
 						<td><?php echo esc_html(basename($pending->options[0] ?? '')); ?></td>
+						<?php if ($args['show_target_url']) : ?>
 						<td><?php echo esc_html($pending->options[1]['new_url'] ?? ''); ?></td>
+						<?php endif; ?>
 						<td>
 							<a href="<?php echo esc_url(wp_nonce_url(add_query_arg('wu-cancel-import', $hash), 'wu-cancel-import')); ?>" class="button button-small">
 								<?php esc_html_e('Cancel', 'ultimate-multisite'); ?>
@@ -997,8 +842,8 @@ final class Site_Exporter {
 		<div class="card" style="max-width: 800px; margin-bottom: 20px;">
 			<h2><?php esc_html_e('Completed Exports', 'ultimate-multisite'); ?></h2>
 
-			<?php if (empty($exports)) : ?>
-				<p><?php esc_html_e('No exports available yet. Export a site to see it here.', 'ultimate-multisite'); ?></p>
+			<?php if ( empty($exports) ) : ?>
+				<p><?php echo esc_html($args['empty_message']); ?></p>
 			<?php else : ?>
 				<table class="wp-list-table widefat fixed striped">
 					<thead>
@@ -1029,7 +874,7 @@ final class Site_Exporter {
 												'action' => 'delete',
 												'file'   => $export['file'],
 											],
-											network_admin_url('sites.php')
+											$args['base_url']
 										),
 										'wu_delete_export'
 									)
@@ -1048,7 +893,13 @@ final class Site_Exporter {
 
 		<div class="card" style="max-width: 800px;">
 			<h2><?php esc_html_e('Import a Site', 'ultimate-multisite'); ?></h2>
-			<p><?php esc_html_e('Upload a site export ZIP file to import it into this network.', 'ultimate-multisite'); ?></p>
+			<p><?php echo esc_html($args['import_description']); ?></p>
+
+			<?php if ($args['show_overwrite_warning']) : ?>
+			<div class="notice notice-warning inline" style="margin: 0 0 15px 0;">
+				<p><strong><?php esc_html_e('Warning:', 'ultimate-multisite'); ?></strong> <?php esc_html_e('Importing will replace the current site\'s data. Make sure you have a backup before proceeding.', 'ultimate-multisite'); ?></p>
+			</div>
+			<?php endif; ?>
 
 			<form method="post" action="
 			<?php
@@ -1059,13 +910,13 @@ final class Site_Exporter {
 							'page'   => 'wu-site-export',
 							'action' => 'import',
 						],
-						network_admin_url('sites.php')
+						$args['base_url']
 					),
 					'wu_import_site'
 				)
 			);
 			?>
-										">
+									">
 				<table class="form-table">
 					<tr>
 						<th scope="row"><label for="zip_url"><?php esc_html_e('ZIP File URL', 'ultimate-multisite'); ?></label></th>
@@ -1075,6 +926,7 @@ final class Site_Exporter {
 							<p class="description"><?php esc_html_e('Enter the URL to a site export ZIP file, or upload one.', 'ultimate-multisite'); ?></p>
 						</td>
 					</tr>
+					<?php if ($args['show_new_url']) : ?>
 					<tr>
 						<th scope="row"><label for="new_url"><?php esc_html_e('New Site URL', 'ultimate-multisite'); ?></label></th>
 						<td>
@@ -1082,6 +934,7 @@ final class Site_Exporter {
 							<p class="description"><?php esc_html_e('The URL for the imported site.', 'ultimate-multisite'); ?></p>
 						</td>
 					</tr>
+					<?php endif; ?>
 					<tr>
 						<th scope="row"><?php esc_html_e('Options', 'ultimate-multisite'); ?></th>
 						<td>
