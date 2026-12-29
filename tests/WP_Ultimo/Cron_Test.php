@@ -119,12 +119,54 @@ class Cron_Test extends WP_UnitTestCase {
 	 */
 	public function test_async_create_renewal_payment_only_once(): void {
 
-		$membership = $this->create_renewal_membership();
+		$membership   = $this->create_renewal_membership();
+		$events_fired = did_action('wu_event_renewal_payment_created');
 
 		$this->cron->async_create_renewal_payment($membership->get_id());
 		$this->cron->async_create_renewal_payment($membership->get_id());
 
 		$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+		$this->assertSame($events_fired + 1, did_action('wu_event_renewal_payment_created'));
+	}
+
+	/**
+	 * Test a membership can still be renewed after payment creation fails.
+	 */
+	public function test_async_create_renewal_payment_retries_after_failure(): void {
+
+		global $wpdb;
+
+		$membership   = $this->create_renewal_membership();
+		$events_fired = did_action('wu_event_renewal_payment_created');
+
+		$get_lock_name = new \ReflectionMethod($this->cron, 'get_lock_name');
+		$get_lock_name->setAccessible(true);
+		$lock = $get_lock_name->invoke($this->cron, 'renewal_payment_' . $membership->get_id());
+
+		// An invalid status makes saving the payment return a WP_Error.
+		$locked_during_run = null;
+		$fail_payment      = function ($payment) use ($wpdb, $lock, &$locked_during_run) {
+			$locked_during_run = '0' === (string) $wpdb->get_var($wpdb->prepare('SELECT IS_FREE_LOCK(%s)', $lock));
+			$payment->set_status('not-a-status');
+		};
+
+		add_action('wu_membership_new_payment_pre_totals', $fail_payment);
+		$this->cron->async_create_renewal_payment($membership->get_id());
+		remove_action('wu_membership_new_payment_pre_totals', $fail_payment);
+
+		$this->assertTrue($locked_during_run);
+		$this->assertCount(0, wu_get_payments(['membership_id' => $membership->get_id()]));
+		$this->assertSame('active', wu_get_membership($membership->get_id())->get_status());
+		$this->assertSame($events_fired, did_action('wu_event_renewal_payment_created'));
+
+		// Check the lock itself: the same connection could take a leaked lock again.
+		$this->assertSame('1', (string) $wpdb->get_var($wpdb->prepare('SELECT IS_FREE_LOCK(%s)', $lock)));
+
+		$this->cron->async_create_renewal_payment($membership->get_id());
+
+		$this->assertCount(1, wu_get_payments(['membership_id' => $membership->get_id()]));
+		$this->assertSame('on-hold', wu_get_membership($membership->get_id())->get_status());
+		$this->assertSame($events_fired + 1, did_action('wu_event_renewal_payment_created'));
 	}
 
 	/**
