@@ -115,6 +115,25 @@ class Addon_Repository {
 	}
 
 	/**
+	 * Whether the given refresh token is still the one saved for the connection.
+	 *
+	 * Bypasses the request-local network option cache, which would otherwise
+	 * return the value read before a slow refresh while another request
+	 * reconnected.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $refresh_token The refresh token a request started with.
+	 * @return bool
+	 */
+	public function is_saved_refresh_token($refresh_token): bool {
+
+		wp_cache_delete(get_current_network_id() . ':' . wu_slugify('wu-refresh-token'), 'site-options');
+
+		return wu_get_option('wu-refresh-token') === $refresh_token;
+	}
+
+	/**
 	 * @return string
 	 */
 	public function get_access_token(): string {
@@ -144,7 +163,7 @@ class Addon_Repository {
 						$access_token = $response['access_token'];
 
 						// Only cache the token if the connection was not replaced while the refresh was in flight.
-						if (wu_get_option('wu-refresh-token') === $refresh_token) {
+						if ($this->is_saved_refresh_token($refresh_token)) {
 							set_transient('wu-access-token', $response['access_token'], $response['expires_in']);
 						}
 					}
