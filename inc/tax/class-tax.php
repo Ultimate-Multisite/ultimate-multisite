@@ -293,13 +293,18 @@ class Tax {
 	 * @return void
 	 */
 	public function save_taxes_rates(): void {
-
-		if ( ! check_ajax_referer('wu_tax_editing')) {
+		/*
+		 * Denials use a 403 so the editor's failure handler runs: it shows the
+		 * message and keeps the unsaved-changes notice. A 200 response reaches
+		 * the success handler, which marks the edits as saved.
+		 */
+		if ( ! current_user_can('manage_network') || ! check_ajax_referer('wu_tax_editing', false, false)) {
 			wp_send_json(
 				[
 					'code'    => 'not-enough-permissions',
 					'message' => __('You don\'t have permission to alter tax rates', 'ultimate-multisite'),
-				]
+				],
+				403
 			);
 		}
 

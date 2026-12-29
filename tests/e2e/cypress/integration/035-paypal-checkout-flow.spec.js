@@ -11,28 +11,30 @@ describe("PayPal REST Gateway Checkout Flow", () => {
 	};
 
 	before(() => {
-		const clientId = Cypress.env("PAYPAL_SANDBOX_CLIENT_ID");
-		const clientSecret = Cypress.env("PAYPAL_SANDBOX_CLIENT_SECRET");
+		cy.env(["PAYPAL_SANDBOX_CLIENT_ID", "PAYPAL_SANDBOX_CLIENT_SECRET"]).then((env) => {
+			const clientId = env.PAYPAL_SANDBOX_CLIENT_ID;
+			const clientSecret = env.PAYPAL_SANDBOX_CLIENT_SECRET;
 
-		if (!clientId || !clientSecret) {
-			throw new Error(
-				"Skipping PayPal tests: PAYPAL_SANDBOX_CLIENT_ID and PAYPAL_SANDBOX_CLIENT_SECRET env vars are required"
+			if (!clientId || !clientSecret) {
+				throw new Error(
+					"Skipping PayPal tests: PAYPAL_SANDBOX_CLIENT_ID and PAYPAL_SANDBOX_CLIENT_SECRET env vars are required"
+				);
+			}
+
+			cy.loginByForm(
+				Cypress.expose("admin").username,
+				Cypress.expose("admin").password
 			);
-		}
 
-		cy.loginByForm(
-			Cypress.env("admin").username,
-			Cypress.env("admin").password
-		);
-
-		// Enable PayPal gateway with sandbox keys
-		cy.exec(
-			`pnpm exec wp-env run tests-cli wp eval-file /var/www/html/wp-content/plugins/ultimate-multisite/tests/e2e/cypress/fixtures/setup-paypal-gateway.php '${clientId}' '${clientSecret}'`,
-			{ timeout: 60000 }
-		).then((result) => {
-			const data = JSON.parse(result.stdout.trim());
-			cy.log(`PayPal setup: ${JSON.stringify(data)}`);
-			expect(data.success).to.equal(true);
+			// Enable PayPal gateway with sandbox keys
+			cy.runShell(
+				`pnpm exec wp-env run tests-cli wp eval-file /var/www/html/wp-content/plugins/ultimate-multisite/tests/e2e/cypress/fixtures/setup-paypal-gateway.php '${clientId}' '${clientSecret}'`,
+				{ timeout: 60000 }
+			).then((result) => {
+				const data = JSON.parse(result.stdout.trim());
+				cy.log(`PayPal setup: ${JSON.stringify(data)}`);
+				expect(data.success).to.equal(true);
+			});
 		});
 	});
 
@@ -169,7 +171,7 @@ describe("PayPal REST Gateway Checkout Flow", () => {
 	});
 
 	it("Should verify PayPal gateway is correctly configured via WP-CLI", () => {
-		cy.exec(
+		cy.runShell(
 			`pnpm exec wp-env run tests-cli wp eval '
 				$gateways = (array) wu_get_setting("active_gateways", []);
 				$sandbox = wu_get_setting("paypal_rest_sandbox_mode", 0);
