@@ -548,7 +548,17 @@ class Membership_Manager extends Base_Manager {
 			}
 			$failed = $failed || \WP_Ultimo\Helpers\Site_Duplicator::is_clone_failed($site->get_id());
 		}
-		return ! $sites ? 'completed' : ($failed ? 'failed' : 'running');
+		if ($sites) {
+			return $failed ? 'failed' : 'running';
+		}
+		// Memberships provisioned as a network never have a site here, so a run in progress decides.
+		$run = \WP_Ultimo\Provisioning\Provisioning_Progress::get($membership);
+		if ('running' !== ($run['state'] ?? '')) {
+			return 'completed';
+		}
+		// A run that stopped reporting was interrupted, however long it has been going; let pollers stop.
+		$idle = microtime(true) - (float) ($run['updated'] ?? $run['started']);
+		return $idle < \WP_Ultimo\Provisioning\Provisioning_Progress::STALE_AFTER ? 'running' : 'stopped';
 	}
 
 	/**
