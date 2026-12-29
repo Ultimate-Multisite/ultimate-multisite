@@ -448,14 +448,20 @@ class Provisioning_Progress_Test extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * An interrupted run without a site stops the pollers and is not reported as completed.
+	 * Only a run that stopped reporting counts as interrupted, not one that takes long.
 	 */
-	public function test_siteless_membership_with_a_stale_run_is_stopped(): void {
+	public function test_siteless_membership_is_stopped_when_its_run_stops_reporting(): void {
 
 		$membership = $this->membership();
 		$manager    = \WP_Ultimo\Managers\Membership_Manager::get_instance();
+		$long_ago   = microtime(true) - Provisioning_Progress::STALE_AFTER - 60;
 
-		wu_provisioning_progress_start($membership, 'test', ['at' => microtime(true) - Provisioning_Progress::STALE_AFTER - 60]);
+		$record = wu_provisioning_progress_start($membership, 'test', ['at' => $long_ago]);
+
+		$this->assertSame('running', $manager->get_legacy_publication_status($membership));
+
+		$record['updated'] = $long_ago;
+		update_metadata('wu_membership', $membership->get_id(), Provisioning_Progress::META_KEY, $record);
 
 		$this->assertSame('stopped', $manager->get_legacy_publication_status($membership));
 	}
