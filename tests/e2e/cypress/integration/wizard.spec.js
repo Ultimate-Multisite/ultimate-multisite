@@ -4,7 +4,7 @@ const page_name = "wp-ultimo-setup";
 // welcome step instead of asserting on an empty about:blank page.
 describe("Wizard", () => {
   beforeEach(() => {
-    cy.loginByApi(Cypress.env("admin").username, Cypress.env("admin").password);
+    cy.loginByApi(Cypress.expose("admin").username, Cypress.expose("admin").password);
 
     // Clear setup-finished flag so the wizard is accessible
     cy.wpCli(

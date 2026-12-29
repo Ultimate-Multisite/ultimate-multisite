@@ -10,8 +10,8 @@ describe("Ultimate Multisite Setup", () => {
 		);
 
 		cy.loginByForm(
-			Cypress.env("admin").username,
-			Cypress.env("admin").password
+			Cypress.expose("admin").username,
+			Cypress.expose("admin").password
 		);
 	});
 

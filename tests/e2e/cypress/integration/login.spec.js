@@ -11,15 +11,15 @@ describe("Login", () => {
 
 		it("Should be able to login by the user interface", () => {
 			cy.loginByForm(
-				Cypress.env("admin").username,
-				Cypress.env("admin").password
+				Cypress.expose("admin").username,
+				Cypress.expose("admin").password
 			);
 		});
 
 		it("Should be able to logout by the user interface", () => {
 			cy.loginByApi(
-				Cypress.env("admin").username,
-				Cypress.env("admin").password
+				Cypress.expose("admin").username,
+				Cypress.expose("admin").password
 			);
 			cy.visit("/wp-admin/");
 			cy.location("pathname")
@@ -34,8 +34,8 @@ describe("Login", () => {
 	describe("Application Interface", () => {
 		it("Should be able to login by the application interface", () => {
 			cy.loginByApi(
-				Cypress.env("admin").username,
-				Cypress.env("admin").password
+				Cypress.expose("admin").username,
+				Cypress.expose("admin").password
 			);
 			cy.visit("/wp-admin/");
 			cy.location("pathname")
