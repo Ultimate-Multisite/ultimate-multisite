@@ -13,6 +13,7 @@
 
 namespace WP_Ultimo;
 
+use Psr\Log\LogLevel;
 use WP_Ultimo\Database\Memberships\Membership_Status;
 use WP_Ultimo\Database\Payments\Payment_Status;
 
@@ -576,6 +577,17 @@ class Cron implements \WP_Ultimo\Interfaces\Singleton {
 			$new_payment = wu_membership_create_new_payment($membership, false, ! $trial);
 
 			if (is_wp_error($new_payment)) {
+				wu_log_add(
+					\WP_Ultimo\Managers\Membership_Manager::LOG_FILE_NAME,
+					sprintf(
+						/* translators: 1: membership ID, 2: error message. */
+						__('Failed to create renewal payment for membership #%1$d: %2$s', 'ultimate-multisite'),
+						$membership->get_id(),
+						$new_payment->get_error_message()
+					),
+					LogLevel::ERROR
+				);
+
 				return;
 			}
 
