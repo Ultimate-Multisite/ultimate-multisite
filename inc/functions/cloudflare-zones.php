@@ -2,8 +2,9 @@
 /**
  * Cloudflare Zone Functions
  *
- * @package WP_Ultimo\Functions
- * @since   n.e.x.t
+ * @package WP_Ultimo
+ * @subpackage Functions
+ * @since n.e.x.t
  */
 
 // Exit if accessed directly

@@ -255,6 +255,8 @@ No personal data, domains, IP addresses, or payment information are collected.
 
 = n.e.x.t =
 Version [n.e.x.t] - Released on 2026-XX-XX
+- New: Cloudflare: Add your Account ID and mapped domains get their own Cloudflare zone. Customers only change their nameservers; website and email DNS records are published once the zone is active.
+- Security: Customers can no longer map a subdomain of a domain that belongs to another customer.
 - Improved: Add-on update checks from sites connected to UltimateMultisite.com now identify the connected account. Update notices still work without an account or an active subscription.
 - Fix: REST API: network_id, demo_behavior, discount_code, email products and checkout form settings now declare valid types, so values of the wrong type are rejected and WordPress no longer logs a notice for them.
 - Security: Template switching requests now require a valid nonce, so another site can no longer trigger a template switch for a logged-in customer.

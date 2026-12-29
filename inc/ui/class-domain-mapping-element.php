@@ -493,6 +493,14 @@ class Domain_Mapping_Element extends Base_Element {
 			exit;
 		}
 
+		if ( ! is_super_admin() && wu_get_parent_domain_of_other_customer(wu_request('domain'), absint($current_site_id))) {
+			wp_send_json_error(
+				new \WP_Error('domain-not-owned', __('This domain cannot be added because it is a subdomain of a domain that belongs to another customer.', 'ultimate-multisite'))
+			);
+
+			exit;
+		}
+
 		/*
 		* Tries to create the domain
 		*/

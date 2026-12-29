@@ -51,6 +51,45 @@ function wu_get_domain_by_domain($domain) {
 }
 
 /**
+ * Finds a parent domain that is mapped by a different customer.
+ *
+ * Used to stop one customer from claiming login.example.com when example.com
+ * belongs to another customer. Parents mapped to sites without a customer
+ * (the network's own) are not considered.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $domain  The domain name.
+ * @param int    $site_id The site the domain is, or will be, mapped to.
+ * @return \WP_Ultimo\Models\Domain|false The other customer's domain, or false.
+ */
+function wu_get_parent_domain_of_other_customer($domain, $site_id) {
+
+	$labels = explode('.', trim(strtolower((string) $domain), " \t\n\r."));
+	$site   = $site_id ? wu_get_site($site_id) : false;
+	$owner  = $site ? $site->get_customer_id() : 0;
+
+	$total = count($labels);
+
+	for ($skip = 1; $skip <= $total - 2; $skip++) {
+		$parent = wu_get_domain_by_domain(implode('.', array_slice($labels, $skip)));
+
+		if ( ! $parent || (int) $parent->get_site_id() === (int) $site_id) {
+			continue;
+		}
+
+		$parent_site  = wu_get_site($parent->get_site_id());
+		$parent_owner = $parent_site ? $parent_site->get_customer_id() : 0;
+
+		if ($parent_owner && $parent_owner !== $owner) {
+			return $parent;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Creates a new domain.
  *
  * Check the wp_parse_args below to see what parameters are necessary.

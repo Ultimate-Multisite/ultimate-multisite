@@ -423,12 +423,12 @@ class Cloudflare_Domain_Mapping_Test extends WP_UnitTestCase {
 	private function use_fake_api(bool $with_account = true): void {
 
 		$this->integration->method('get_credential')
-			->willReturnCallback(fn(string $key) => $with_account && 'WU_CLOUDFLARE_ACCOUNT_ID' === $key ? 'acct1' : '');
+			->willReturnCallback(fn(string $key) => $this->creds[$key] ?? ($with_account && 'WU_CLOUDFLARE_ACCOUNT_ID' === $key ? 'acct1' : ''));
 
 		$this->integration->method('cloudflare_api_call')
 			->willReturnCallback([$this, 'fake_api']);
 
-		add_filter('wu_cloudflare_web_record_target', fn() => 'network.test');
+		add_filter('wu_cloudflare_web_record_target', fn() => $this->target);
 
 		// Other tests in this class set it to "never"; the setting is cached between tests.
 		wu_save_setting('auto_create_www_subdomain', 'always');
@@ -486,6 +486,9 @@ class Cloudflare_Domain_Mapping_Test extends WP_UnitTestCase {
 
 		$path          = trim($endpoint, '/');
 		$this->calls[] = $method . ' ' . $path;
+		if ($this->fail && preg_match($this->fail, $method . ' ' . $path . ' ' . wp_json_encode($data))) {
+			return new \WP_Error('cloudflare-error', 'simulated outage');
+		}
 
 		if ('client/v4/zones' === $path) {
 			if ('GET' === $method) {
@@ -1053,5 +1056,458 @@ class Cloudflare_Domain_Mapping_Test extends WP_UnitTestCase {
 		$this->module->render_zone_notice(wu_get_domain_by_domain('example.com'));
 
 		$this->assertSame('', ob_get_clean(), 'No notice once the zone is active.');
+	}
+
+	/** @var array<string, string> Credentials that override the ones use_fake_api() sets. */
+	private array $creds = [];
+
+	/** @var string Where web records point. */
+	private string $target = 'network.test';
+
+	/** @var string Regex of the "METHOD endpoint json" calls the fake API rejects. */
+	private string $fail = '';
+
+	private function mx(string $value = 'mail.provider.test'): array {
+
+		return [
+			[
+				'type'     => 'MX',
+				'name'     => 'example.com',
+				'value'    => $value,
+				'priority' => 10,
+			],
+		];
+	}
+
+	private function activate(): void {
+
+		$this->zones['zone1']->status = 'active';
+		$this->module->check_zone_activation('example.com', 1);
+	}
+
+	public function test_deferred_records_survive_a_failed_publish(): void {
+
+		$this->use_fake_api();
+		$this->module->ensure_zone('example.com', 1);
+		$this->module->publish_domain_dns_records('example.com', 1, $this->mx());
+		$this->fail = '#^POST .*dns_records.*"MX"#';
+		$this->activate();
+		$this->fail = '';
+		$this->module->check_zone_activation('example.com', 1);
+		$this->module->ensure_zone('example.com', 1);
+		$this->assertCount(1, $this->records_named('zone1', 'example.com', 'MX'), 'MX lost for good after one API error');
+	}
+
+	public function test_records_deferred_after_completion_are_retried(): void {
+
+		$this->use_fake_api();
+		$this->module->ensure_zone('example.com', 1);
+		$this->activate();
+		wu_unschedule_all_actions('wu_cloudflare_check_zone', ['example.com', 1], 'domain');
+		$this->fail = '#^GET client/v4/zones(/zone1)? #';
+		$this->module->publish_domain_dns_records('example.com', 1, $this->mx());
+		$this->fail = '';
+		$scheduled  = is_int(wu_next_scheduled_action('wu_cloudflare_check_zone', ['example.com', 1], 'domain'));
+		$this->module->check_zone_activation('example.com', 1);
+		$this->module->ensure_zone('example.com', 1);
+		$this->assertSame([
+			'scheduled' => true,
+			'mx'        => 1,
+		], [
+			'scheduled' => $scheduled,
+			'mx'        => count($this->records_named('zone1', 'example.com', 'MX')),
+		]);
+	}
+
+	public function test_conflicting_imported_address_is_removed(): void {
+
+		$this->use_fake_api();
+		$this->target   = '10.0.0.1';
+		$this->imported = [
+			[
+				'type'    => 'A',
+				'name'    => 'example.com',
+				'content' => '10.0.0.1',
+				'proxied' => false,
+			],
+			[
+				'type'    => 'A',
+				'name'    => 'example.com',
+				'content' => '1.2.3.4',
+				'proxied' => false,
+			],
+			[
+				'type'    => 'AAAA',
+				'name'    => 'example.com',
+				'content' => '2001:db8::1',
+				'proxied' => false,
+			],
+		];
+		$this->module->ensure_zone('example.com', 1);
+		$this->activate();
+		$left = array_map(fn($r) => $r->content, array_merge($this->records_named('zone1', 'example.com', 'A'), $this->records_named('zone1', 'example.com', 'AAAA')));
+		$this->assertSame(['10.0.0.1'], $left, 'old host still receives traffic');
+	}
+
+	public function test_imported_proxied_web_record_becomes_dns_only(): void {
+
+		$this->use_fake_api();
+		$this->imported = [
+			[
+				'type'    => 'CNAME',
+				'name'    => 'example.com',
+				'content' => 'network.test',
+				'proxied' => true,
+			],
+		];
+		$this->module->ensure_zone('example.com', 1);
+		$this->activate();
+		$this->assertFalse($this->records_named('zone1', 'example.com', 'CNAME')[0]->proxied);
+	}
+
+	public function test_removal_cleans_up_after_account_id_is_cleared(): void {
+
+		$this->use_fake_api();
+		$this->module->ensure_zone('example.com', 1);
+		$this->creds['WU_CLOUDFLARE_ACCOUNT_ID'] = '';
+		$this->module->on_remove_domain('example.com', 1);
+		$scheduled = is_int(wu_next_scheduled_action('wu_cloudflare_check_zone', ['example.com', 1], 'domain'));
+		unset($this->creds['WU_CLOUDFLARE_ACCOUNT_ID']);
+		$this->calls = [];
+		$this->module->check_zone_activation('example.com', 1);
+		$this->assertSame([
+			'scheduled' => false,
+			'calls'     => [],
+		], [
+			'scheduled' => $scheduled,
+			'calls'     => $this->calls,
+		]);
+	}
+
+	public function test_mx_target_already_in_zone_is_not_proxied(): void {
+
+		$this->use_fake_api();
+		$this->seed_zone('example.com', 'zone9');
+		$this->seed_record('zone9', [
+			'type'     => 'MX',
+			'name'     => 'example.com',
+			'content'  => 'hosting1.example.com',
+			'priority' => 10,
+		]);
+		$this->module->publish_domain_dns_records('example.com', 1, [
+			[
+				'type'    => 'A',
+				'name'    => 'hosting1.example.com',
+				'value'   => '5.6.7.8',
+				'proxied' => true,
+			],
+		]);
+		$this->assertFalse($this->records_named('zone9', 'hosting1.example.com', 'A')[0]->proxied);
+	}
+
+	public function test_mx_target_in_same_batch_is_not_proxied(): void {
+
+		$this->use_fake_api();
+		$this->seed_zone('example.com', 'zone9');
+		$this->module->publish_domain_dns_records('example.com', 1, array_merge($this->mx('hosting1.example.com'), [
+			[
+				'type'    => 'A',
+				'name'    => 'hosting1.example.com',
+				'value'   => '5.6.7.8',
+				'proxied' => true,
+			],
+		]));
+		$this->assertFalse($this->records_named('zone9', 'hosting1.example.com', 'A')[0]->proxied);
+	}
+
+	/**
+	 * @dataProvider suffixes
+	 */
+	public function test_registrable_domain(string $domain, string $apex): void {
+
+		$this->use_fake_api();
+		$this->module->ensure_zone($domain, 1);
+		$this->assertSame($apex, $this->zones['zone1']->name);
+	}
+
+	public function suffixes(): array {
+
+		return [
+			['www.example.co.uk', 'example.co.uk'],
+			['www.example.me.uk', 'example.me.uk'],
+			['www.example.asso.fr', 'example.asso.fr'],
+			['www.example.gen.tr', 'example.gen.tr'],
+			['www.example.art.br', 'example.art.br'],
+			['www.example.firm.in', 'example.firm.in'],
+			['www.example.uk.com', 'example.uk.com'],
+		];
+	}
+
+	public function test_txt_value_zero_is_published(): void {
+
+		$this->use_fake_api();
+		$this->seed_zone('example.com', 'zone9');
+		$this->module->publish_domain_dns_records('example.com', 1, [
+			[
+				'type'  => 'TXT',
+				'name'  => 'x.example.com',
+				'value' => '0',
+			],
+		]);
+		$this->assertCount(1, $this->records_named('zone9', 'x.example.com', 'TXT'));
+	}
+
+	public function test_proxy_flag_change_is_applied(): void {
+
+		$this->use_fake_api();
+		$this->seed_zone('example.com', 'zone9');
+		$this->seed_record('zone9', [
+			'type'    => 'CNAME',
+			'name'    => 'autodiscover.example.com',
+			'content' => 'mail.provider.test',
+			'proxied' => true,
+		]);
+		$this->module->publish_domain_dns_records('example.com', 1, [
+			[
+				'type'  => 'CNAME',
+				'name'  => 'autodiscover.example.com',
+				'value' => 'mail.provider.test',
+			],
+		]);
+		$this->assertFalse($this->records_named('zone9', 'autodiscover.example.com', 'CNAME')[0]->proxied);
+	}
+
+	public function test_records_never_go_to_another_accounts_zone(): void {
+
+		$this->use_fake_api();
+		$this->seed_zone('example.com', 'zone9');
+		$this->zones['zone9']->account        = (object) ['id' => 'someone-else'];
+		$this->creds['WU_CLOUDFLARE_ZONE_ID'] = 'zone9';
+		$this->module->publish_domain_dns_records('example.com', 1, $this->mx());
+		$this->assertCount(0, $this->records_named('zone9', 'example.com', 'MX'));
+	}
+
+	public function test_recreated_zone_is_onboarded_again(): void {
+
+		$this->use_fake_api();
+		$this->module->ensure_zone('example.com', 1);
+		$this->activate();
+		$this->zones = [];
+		$this->module->ensure_zone('example.com', 1);
+		$id                       = array_key_first($this->zones);
+		$this->zones[$id]->status = 'active';
+		$this->module->check_zone_activation('example.com', 1);
+		$this->assertCount(1, $this->records_named($id, 'example.com', 'CNAME'));
+	}
+
+	public function test_other_customer_cannot_claim_a_subdomain(): void {
+
+		$this->use_fake_api();
+		[$a, $b] = [$this->create_customer_site(), $this->create_customer_site()];
+		$this->assertNotWPError(wu_create_domain([
+			'blog_id' => $a,
+			'domain'  => 'example.com',
+			'active'  => true,
+			'stage'   => 'done',
+		]));
+		$this->module->ensure_zone('example.com', $a);
+		$this->zones['zone1']->status = 'active';
+		$this->module->check_zone_activation('example.com', $a);
+		$mapped = wu_create_domain([
+			'blog_id' => $b,
+			'domain'  => 'login.example.com',
+			'active'  => true,
+			'stage'   => 'checking-dns',
+		]);
+		$this->assertNotWPError($mapped);
+		$this->module->on_add_domain('login.example.com', $b);
+		$this->assertSame([], $this->records_named('zone1', 'login.example.com'), 'site B got a DNS record inside customer A\'s zone');
+	}
+
+	public function test_default_zone_of_any_status_is_used_without_account_id(): void {
+
+		$this->use_fake_api(false);
+		$this->seed_zone('example.com', 'zone9', 'pending');
+		$this->creds['WU_CLOUDFLARE_ZONE_ID'] = 'zone9';
+		$this->module->publish_transactional_email_dns_records('example.com', 1, [
+			[
+				'type'  => 'CNAME',
+				'name'  => 'k1._domainkey.example.com',
+				'value' => 'k1.provider.test',
+			],
+		]);
+		$this->assertCount(1, $this->records_named('zone9', 'k1._domainkey.example.com', 'CNAME'));
+	}
+
+	public function test_only_one_domain_stage_chain(): void {
+
+		$this->use_fake_api();
+		$domain = wu_create_domain([
+			'blog_id' => 1,
+			'domain'  => 'example.com',
+			'active'  => true,
+			'stage'   => 'checking-dns',
+		]);
+		$this->module->ensure_zone('example.com', 1);
+		wu_unschedule_all_actions('wu_async_process_domain_stage');
+		wu_schedule_single_action(time() + 300, 'wu_async_process_domain_stage', [
+			'domain_id' => $domain->get_id(),
+			'tries'     => 3,
+		], 'domain');
+		$this->activate();
+		$pending = wu_get_scheduled_actions([
+			'hook'     => 'wu_async_process_domain_stage',
+			'status'   => 'pending',
+			'per_page' => 50,
+		], 'ids');
+		$this->assertCount(1, $pending);
+	}
+
+	public function test_apex_mail_host_keeps_its_address(): void {
+
+		$this->use_fake_api();
+		$this->imported = [
+			[
+				'type'    => 'A',
+				'name'    => 'example.com',
+				'content' => '1.2.3.4',
+				'proxied' => true,
+			],
+			[
+				'type'     => 'MX',
+				'name'     => 'example.com',
+				'content'  => 'example.com',
+				'priority' => 0,
+			],
+		];
+		$this->module->ensure_zone('example.com', 1);
+		$this->activate();
+		$mx  = $this->records_named('zone1', 'example.com', 'MX')[0]->content;
+		$ips = array_map(fn($r) => $r->content, array_merge($this->records_named('zone1', $mx, 'A'), $this->records_named('zone1', $mx, 'CNAME')));
+		$this->assertSame(['1.2.3.4'], $ips, "Mail must still reach the old host, but the MX is $mx");
+		$this->assertCount(1, $this->records_named('zone1', 'example.com', 'CNAME'), 'The website moves to the network.');
+	}
+
+	private function create_customer_site(): int {
+
+		$customer = wu_create_customer([
+			'user_id'            => self::factory()->user->create(),
+			'email_verification' => 'none',
+		]);
+
+		$this->assertNotWPError($customer);
+
+		$blog_id = self::factory()->blog->create();
+
+		update_site_meta($blog_id, 'wu_customer_id', $customer->get_id());
+
+		return $blog_id;
+	}
+
+	public function test_same_customer_can_map_a_subdomain_of_its_own_domain(): void {
+
+		$this->use_fake_api();
+
+		$a = $this->create_customer_site();
+		$b = self::factory()->blog->create();
+
+		update_site_meta($b, 'wu_customer_id', get_site_meta($a, 'wu_customer_id', true));
+		$this->seed_zone('example.com', 'zone9');
+		$this->assertNotWPError(wu_create_domain([
+			'blog_id' => $a,
+			'domain'  => 'example.com',
+		]));
+
+		$this->module->on_add_domain('shop.example.com', $b);
+
+		$this->assertCount(1, $this->records_named('zone9', 'shop.example.com', 'CNAME'));
+	}
+
+	public function test_waiting_subdomain_is_dropped_once_the_owner_maps_the_parent(): void {
+
+		$this->use_fake_api();
+
+		[$owner, $other] = [$this->create_customer_site(), $this->create_customer_site()];
+
+		$this->module->ensure_zone('login.example.com', $other);
+		$this->assertNotWPError(wu_create_domain([
+			'blog_id' => $owner,
+			'domain'  => 'example.com',
+		]));
+
+		$this->zones['zone1']->status = 'active';
+
+		$this->module->check_zone_activation('login.example.com', $other);
+
+		$this->assertSame([], $this->records_named('zone1', 'login.example.com'));
+	}
+
+	public function test_email_records_are_not_published_under_another_customers_domain(): void {
+
+		$this->use_fake_api();
+		$this->seed_zone('example.com', 'zone9');
+
+		[$owner, $other] = [$this->create_customer_site(), $this->create_customer_site()];
+
+		$this->assertNotWPError(wu_create_domain([
+			'blog_id' => $owner,
+			'domain'  => 'example.com',
+		]));
+
+		$this->module->publish_domain_dns_records('login.example.com', $other, [
+			[
+				'type'  => 'TXT',
+				'name'  => 'login.example.com',
+				'value' => 'x',
+			],
+		]);
+
+		$this->assertSame([], $this->records['zone9']);
+	}
+
+	public function test_customer_form_rejects_a_subdomain_of_another_customers_domain(): void {
+
+		[$owner, $other] = [$this->create_customer_site(), $this->create_customer_site()];
+
+		$this->assertNotWPError(wu_create_domain([
+			'blog_id' => $owner,
+			'domain'  => 'example.com',
+		]));
+
+		wp_set_current_user(wu_get_site($other)->get_customer()->get_user_id());
+
+		$_REQUEST['current_site'] = $other;
+		$_REQUEST['domain']       = 'login.example.com';
+
+		add_filter('wp_doing_ajax', '__return_true');
+		add_filter('wp_die_ajax_handler', fn() => function () {
+			throw new \RuntimeException('stopped');
+		});
+
+		ob_start();
+
+		try {
+			\WP_Ultimo\UI\Domain_Mapping_Element::get_instance()->handle_user_add_new_domain_modal();
+		} catch (\RuntimeException $e) {
+			$this->assertSame('stopped', $e->getMessage());
+		} finally {
+			$response = json_decode(ob_get_clean(), true);
+
+			unset($_REQUEST['current_site'], $_REQUEST['domain']);
+		}
+
+		$this->assertFalse($response['success']);
+		$this->assertSame('domain-not-owned', $response['data'][0]['code']);
+		$this->assertFalse(wu_get_domain_by_domain('login.example.com'));
+	}
+
+	public function test_registrable_domain_honours_wildcard_and_exception_rules(): void {
+
+		$this->use_fake_api();
+
+		$this->module->ensure_zone('www.shop.example.ck', 1);
+		$this->module->ensure_zone('shop.www.ck', 1);
+
+		$this->assertSame(['shop.example.ck', 'www.ck'], array_values(array_map(fn($zone) => $zone->name, $this->zones)));
 	}
 }
