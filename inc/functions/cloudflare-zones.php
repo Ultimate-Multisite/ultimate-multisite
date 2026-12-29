@@ -26,7 +26,7 @@ defined('ABSPATH') || exit;
  * @since n.e.x.t
  *
  * @param string $domain  The domain name. A subdomain resolves to its apex.
- * @param int    $site_id The ID of the site the domain belongs to.
+ * @param int    $site_id Optional. The ID of the site the domain belongs to. Defaults to the site it is mapped to.
  * @return array|\WP_Error {
  *     The zone details, or an error.
  *

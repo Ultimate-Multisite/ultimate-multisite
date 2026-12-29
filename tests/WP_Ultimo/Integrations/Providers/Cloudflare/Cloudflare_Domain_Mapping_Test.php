@@ -1510,4 +1510,182 @@ class Cloudflare_Domain_Mapping_Test extends WP_UnitTestCase {
 
 		$this->assertSame(['shop.example.ck', 'www.ck'], array_values(array_map(fn($zone) => $zone->name, $this->zones)));
 	}
+
+	public function test_ensure_zone_uses_the_mapped_site_when_site_id_is_omitted(): void {
+
+		$this->use_fake_api();
+
+		$site_id = $this->create_customer_site();
+
+		foreach (['example.com', 'login.example.com'] as $name) {
+			$this->assertNotWPError(wu_create_domain([
+				'blog_id' => $site_id,
+				'domain'  => $name,
+			]));
+		}
+
+		$this->assertNotWPError($this->module->ensure_zone('login.example.com', 0));
+	}
+
+	private function map_example_domain(): void {
+
+		$this->assertNotWPError(wu_create_domain([
+			'blog_id' => 1,
+			'domain'  => 'example.com',
+			'active'  => true,
+		]));
+	}
+
+	private function is_check_scheduled(): bool {
+
+		return is_int(wu_next_scheduled_action('wu_cloudflare_check_zone', ['example.com', 1], 'domain'));
+	}
+
+	private function render_notice(): string {
+
+		ob_start();
+		$this->module->render_zone_notice(wu_get_domain_by_domain('example.com'));
+
+		return ob_get_clean();
+	}
+
+	public function test_failed_zone_creation_is_retried(): void {
+
+		$this->use_fake_api();
+		$this->map_example_domain();
+
+		$this->fail = '#^POST client/v4/zones #';
+		$this->module->on_add_domain('example.com', 1);
+		$this->module->publish_domain_dns_records('example.com', 1, $this->mx());
+
+		$this->assertTrue($this->is_check_scheduled());
+
+		$this->fail = '';
+		$this->module->check_zone_activation('example.com', 1);
+
+		$this->assertCount(1, $this->zones);
+
+		$this->activate();
+
+		$this->assertCount(1, $this->records_named('zone1', 'example.com', 'MX'));
+		$this->assertCount(1, $this->records_named('zone1', 'example.com', 'CNAME'));
+	}
+
+	public function test_records_deferred_before_onboarding_schedule_it(): void {
+
+		$this->use_fake_api();
+		$this->map_example_domain();
+
+		$this->module->publish_domain_dns_records('example.com', 1, $this->mx());
+
+		$this->assertTrue($this->is_check_scheduled());
+
+		$this->module->check_zone_activation('example.com', 1);
+
+		$this->assertCount(1, $this->zones);
+	}
+
+	public function test_removed_domain_is_not_onboarded_by_a_late_retry(): void {
+
+		$this->use_fake_api();
+
+		$this->fail = '#^POST client/v4/zones #';
+		$this->module->on_add_domain('example.com', 1);
+		$this->module->on_remove_domain('example.com', 1);
+
+		$this->assertFalse($this->is_check_scheduled());
+
+		$this->fail = '';
+		$this->module->check_zone_activation('example.com', 1);
+
+		$this->assertSame([], $this->zones);
+	}
+
+	public function test_zone_in_another_account_is_not_retried(): void {
+
+		$this->use_fake_api();
+		$this->seed_zone('example.com', 'zone9');
+		$this->zones['zone9']->account = (object) ['id' => 'someone-else'];
+
+		$this->module->on_add_domain('example.com', 1);
+
+		$this->assertFalse($this->is_check_scheduled());
+	}
+
+	public function test_mx_published_later_unproxies_only_our_email_records(): void {
+
+		$this->use_fake_api();
+		$this->seed_zone('example.com', 'zone9');
+
+		$host = [
+			[
+				'type'    => 'A',
+				'name'    => 'inbound.example.com',
+				'value'   => '5.6.7.8',
+				'proxied' => true,
+			],
+		];
+
+		$this->module->publish_domain_dns_records('example.com', 1, $host);
+		$this->assertTrue($this->records_named('zone9', 'inbound.example.com', 'A')[0]->proxied);
+
+		$own = $this->seed_record('zone9', [
+			'type'    => 'A',
+			'name'    => 'office.example.com',
+			'content' => '9.9.9.9',
+			'proxied' => true,
+		]);
+
+		$this->module->publish_domain_dns_records('example.com', 1, array_merge($this->mx('inbound.example.com'), $this->mx('office.example.com')));
+
+		$this->assertFalse($this->records_named('zone9', 'inbound.example.com', 'A')[0]->proxied);
+		$this->assertTrue($own->proxied, 'The customer\'s own record is left alone.');
+	}
+
+	/**
+	 * Moves the start of the retry window more than 48 hours back.
+	 */
+	private function expire_window(): void {
+
+		$option         = 'wu_cloudflare_zone_state_' . md5('example.com');
+		$state          = get_network_option(null, $option);
+		$state['since'] = time() - 3 * DAY_IN_SECONDS;
+
+		update_network_option(null, $option, $state);
+	}
+
+	public function test_notice_reports_records_that_were_never_published(): void {
+
+		$this->use_fake_api();
+		$this->map_example_domain();
+
+		$this->module->ensure_zone('example.com', 1);
+		$this->module->publish_domain_dns_records('example.com', 1, $this->mx());
+
+		$this->fail = '#^POST .*dns_records.*"MX"#';
+		$this->activate();
+		$this->assertSame('', $this->render_notice(), 'Still retrying.');
+
+		$this->expire_window();
+		$this->module->check_zone_activation('example.com', 1);
+		$this->assertStringContainsString('Setup incomplete', $this->render_notice());
+
+		$this->fail = '';
+		$this->module->ensure_zone('example.com', 1);
+		$this->assertCount(1, $this->records_named('zone1', 'example.com', 'MX'));
+		$this->assertSame('', $this->render_notice(), 'Cleared once everything is published.');
+	}
+
+	public function test_notice_reports_a_zone_that_was_never_created(): void {
+
+		$this->use_fake_api();
+		$this->map_example_domain();
+
+		$this->fail = '#^POST client/v4/zones #';
+		$this->module->on_add_domain('example.com', 1);
+		$this->expire_window();
+		$this->module->check_zone_activation('example.com', 1);
+
+		$this->assertStringContainsString('Setup incomplete', $this->render_notice());
+	}
 }

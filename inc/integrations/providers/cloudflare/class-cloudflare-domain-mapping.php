@@ -366,7 +366,59 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 				continue;
 			}
 
-			$success = $this->upsert_dns_record($zone->id, $record, $domain) && $success;
+			$published = $this->upsert_dns_record($zone->id, $record, $domain);
+
+			if ($published && 'MX' === $record['type']) {
+				$published = $this->unproxy_mail_host($zone, $this->normalize_dns_name($record['value']));
+			}
+
+			$success = $published && $success;
+		}
+
+		return $success;
+	}
+
+	/**
+	 * Turns off proxying on email records published earlier at a host that now receives mail.
+	 *
+	 * Web records and the customer's own records are left alone.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param object $zone     The Cloudflare zone.
+	 * @param string $hostname The MX target.
+	 * @return bool False when a Cloudflare request failed.
+	 */
+	private function unproxy_mail_host(object $zone, string $hostname): bool {
+
+		$zone_name = $this->normalize_dns_name((string) $zone->name);
+
+		if ($hostname !== $zone_name && ! str_ends_with($hostname, '.' . $zone_name)) {
+			return true;
+		}
+
+		$response = $this->get_cloudflare()->cloudflare_api_call("client/v4/zones/{$zone->id}/dns_records/", 'GET', ['name' => $hostname]);
+
+		if (is_wp_error($response)) {
+			wu_log_add('integration-cloudflare', sprintf('Failed to look up the mail server "%1$s". Reason: %2$s', $hostname, $response->get_error_message()), LogLevel::ERROR);
+
+			return false;
+		}
+
+		$success = true;
+
+		foreach ((array) ($response->result ?? []) as $record) {
+			if (empty($record->proxied) || self::RECORD_COMMENT_PREFIX . 'email' !== (string) ($record->comment ?? '')) {
+				continue;
+			}
+
+			$result = $this->get_cloudflare()->cloudflare_api_call("client/v4/zones/{$zone->id}/dns_records/{$record->id}", 'PATCH', ['proxied' => false]);
+
+			if (is_wp_error($result)) {
+				wu_log_add('integration-cloudflare', sprintf('Failed to set "%1$s" to DNS only. Reason: %2$s', $hostname, $result->get_error_message()), LogLevel::ERROR);
+
+				$success = false;
+			}
 		}
 
 		return $success;
@@ -978,7 +1030,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	 * @since n.e.x.t
 	 *
 	 * @param string $domain  The mapped domain.
-	 * @param int    $site_id The site the domain belongs to.
+	 * @param int    $site_id The site the domain belongs to, or 0 to use the site it is mapped to.
 	 * @return array|\WP_Error Array with zone_id, status and name_servers, or an error.
 	 */
 	public function ensure_zone(string $domain, int $site_id) {
@@ -993,6 +1045,11 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 
 		if ('' === $domain || ! str_contains($domain, '.')) {
 			return new \WP_Error('cloudflare-invalid-domain', __('A fully qualified domain name is required to create a Cloudflare zone.', 'ultimate-multisite'));
+		}
+
+		if ( ! $site_id) {
+			$model   = wu_get_domain_by_domain($domain);
+			$site_id = $model ? (int) $model->get_site_id() : 0;
 		}
 
 		if ($this->is_claimed_by_other_customer($domain, $site_id)) {
@@ -1048,7 +1105,8 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 			$created = $created_now;
 		}
 
-		if ( ! empty($state['gave_up'])) {
+		// The first zone gets a full polling window, however many attempts it took to create it.
+		if ( ! empty($state['gave_up']) || empty($state['zone_id'])) {
 			unset($state['gave_up'], $state['since']);
 
 			$state['attempts'] = 0;
@@ -1103,10 +1161,52 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 		if (is_wp_error($result)) {
 			wu_log_add('integration-cloudflare', sprintf('Could not onboard a Cloudflare zone for "%1$s". Reason: %2$s', $domain, $result->get_error_message()), LogLevel::ERROR);
 
+			$this->schedule_onboarding_retry($domain, $site_id, $result);
+
 			return;
 		}
 
 		wu_log_add('integration-cloudflare', sprintf('Cloudflare zone "%1$s" for "%2$s" is %3$s.', $result['zone_id'], $domain, $result['status']));
+	}
+
+	/**
+	 * Schedules another onboarding attempt for a domain that has no zone yet.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string         $domain  The mapped domain.
+	 * @param int            $site_id The site ID.
+	 * @param \WP_Error|null $error   Why the last attempt failed, if there was one.
+	 * @return void
+	 */
+	private function schedule_onboarding_retry(string $domain, int $site_id, ?\WP_Error $error = null): void {
+
+		$domain = $this->normalize_dns_name($domain);
+		$state  = $this->get_zone_state($domain);
+
+		if ( ! empty($state['zone_id'])) {
+			return;
+		}
+
+		$permanent = ['cloudflare-zone-onboarding-disabled', 'cloudflare-invalid-domain', 'cloudflare-domain-not-owned', 'cloudflare-zone-unavailable'];
+
+		if ($error && in_array($error->get_error_code(), $permanent, true)) {
+			delete_network_option(null, $this->get_domain_option_name(self::ZONE_STATE_OPTION, $domain));
+
+			return;
+		}
+
+		// Trying again after giving up starts a new window.
+		if ( ! empty($state['gave_up'])) {
+			$state = [];
+		}
+
+		$state['site_id']    = $site_id;
+		$state['since']    ??= time();
+		$state['attempts'] ??= 0;
+
+		$this->save_zone_state($domain, $state);
+		$this->schedule_zone_check($domain, $site_id, $state);
 	}
 
 	/**
@@ -1254,7 +1354,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 	}
 
 	/**
-	 * Polls a pending zone and advances it. Runs from Action Scheduler.
+	 * Polls a pending zone and advances it, or retries creating it. Runs from Action Scheduler.
 	 *
 	 * @since n.e.x.t
 	 *
@@ -1268,7 +1368,7 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 		$site_id = (int) $site_id;
 		$state   = $this->get_zone_state($domain);
 
-		if (empty($state['zone_id']) || ! $this->get_cloudflare()->is_zone_onboarding_enabled()) {
+		if (empty($state) || ! $this->get_cloudflare()->is_zone_onboarding_enabled()) {
 			return;
 		}
 
@@ -1280,12 +1380,20 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 
 			if ($model) {
 				$model->update_meta('cloudflare_zone_status', '');
+				$model->update_meta('cloudflare_zone_stalled', '');
 			}
 
 			return;
 		}
 
 		$state['attempts'] = (int) ($state['attempts'] ?? 0) + 1;
+
+		if (empty($state['zone_id'])) {
+			$this->save_zone_state($domain, $state);
+			$this->maybe_onboard_zone($domain, $site_id);
+
+			return;
+		}
 
 		$zone = $this->get_cloudflare()->get_zone($state['zone_id']);
 
@@ -1635,6 +1743,11 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 			$model->update_meta('cloudflare_zone_id', $state['zone_id'] ?? '');
 			$model->update_meta('cloudflare_zone_status', $state['status'] ?? '');
 			$model->update_meta('cloudflare_name_servers', $state['name_servers'] ?? []);
+
+			// Retries ended for a reason other than unchanged nameservers.
+			$stalled = ! empty($state['gave_up']) && (empty($state['zone_id']) || 'active' === ($state['status'] ?? ''));
+
+			$model->update_meta('cloudflare_zone_stalled', $stalled ? '1' : '');
 		}
 	}
 
@@ -1682,9 +1795,20 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 
 		$state = $this->get_zone_state($domain);
 
-		// The deferred stage already ran for this zone: reopen it so these records are published too.
-		if (in_array('deferred', (array) ($state['done'] ?? []), true)) {
-			$state['done']     = array_values(array_diff($state['done'], ['deferred']));
+		if (empty($state['zone_id'])) {
+			// Onboarding failed or has not run yet. Domains that are not mapped wait until they are.
+			if (wu_get_domain_by_domain($domain) && ! $this->is_network_domain($domain)) {
+				$this->schedule_onboarding_retry($domain, $site_id);
+			}
+
+			return true;
+		}
+
+		$done = (array) ($state['done'] ?? []);
+
+		// The deferred stage already ran, or its retries ended: reopen it so these records are published too.
+		if (in_array('deferred', $done, true) || ('active' === ($state['status'] ?? '') && ! empty($state['gave_up']))) {
+			$state['done']     = array_values(array_diff($done, ['deferred']));
 			$state['complete'] = false;
 			$state['since']    = time();
 			$state['attempts'] = 0;
@@ -2268,15 +2392,19 @@ class Cloudflare_Domain_Mapping extends Base_Capability_Module implements Domain
 			return;
 		}
 
-		$status = (string) $domain->get_meta('cloudflare_zone_status', '');
+		$status  = (string) $domain->get_meta('cloudflare_zone_status', '');
+		$stalled = (bool) $domain->get_meta('cloudflare_zone_stalled', '');
 
-		if ('' === $status || 'active' === $status) {
+		if ( ! $stalled && ('' === $status || 'active' === $status)) {
 			return;
 		}
 
 		$name_servers = array_filter((array) $domain->get_meta('cloudflare_name_servers', []));
 
-		if ('expired' === $status || ! $name_servers) {
+		if ($stalled) {
+			$message      = __('We could not finish setting up the DNS records for this domain. Please contact support.', 'ultimate-multisite');
+			$status_label = __('Setup incomplete', 'ultimate-multisite');
+		} elseif ('expired' === $status || ! $name_servers) {
 			$message      = __('We could not detect a nameserver change for this domain. Remove and add the domain again to restart the check.', 'ultimate-multisite');
 			$status_label = __('Stopped checking', 'ultimate-multisite');
 		} else {
