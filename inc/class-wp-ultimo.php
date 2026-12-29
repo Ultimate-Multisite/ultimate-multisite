@@ -1243,7 +1243,8 @@ final class WP_Ultimo {
 			}
 		}
 
-		if ( ! $access_token) {
+		// Skip the marker if the connection was replaced while the refresh was in flight.
+		if ( ! $access_token && md5((string) wu_get_option('wu-refresh-token')) === $connection) {
 			set_site_transient('wu_update_check_auth_failed', $connection, HOUR_IN_SECONDS);
 		}
 

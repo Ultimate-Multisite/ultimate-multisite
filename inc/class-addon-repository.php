@@ -142,7 +142,11 @@ class Addon_Repository {
 					$response = json_decode($body, true);
 					if ( ! empty($response['access_token'])) {
 						$access_token = $response['access_token'];
-						set_transient('wu-access-token', $response['access_token'], $response['expires_in']);
+
+						// Only cache the token if the connection was not replaced while the refresh was in flight.
+						if (wu_get_option('wu-refresh-token') === $refresh_token) {
+							set_transient('wu-access-token', $response['access_token'], $response['expires_in']);
+						}
 					}
 				}
 			}
