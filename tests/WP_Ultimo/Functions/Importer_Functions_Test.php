@@ -29,11 +29,24 @@ class Importer_Functions_Test extends WP_UnitTestCase {
 	private array $temporary_import_files = [];
 
 	/**
+	 * The installing state found before the test, restored afterwards.
+	 *
+	 * @var bool
+	 */
+	private bool $was_installing = false;
+
+	/**
 	 * Set up before each test.
 	 */
 	public function set_up(): void {
 
 		parent::set_up();
+
+		// While WordPress is "installing", site transients are written only to the object
+		// cache. Earlier tests can leak that state, and queued imports must reach the database.
+		$this->was_installing = (bool) wp_installing();
+
+		wp_installing(false);
 
 		wp_clear_scheduled_hook('wu_import_site');
 		wp_clear_scheduled_hook('wu_import_network');
@@ -61,6 +74,8 @@ class Importer_Functions_Test extends WP_UnitTestCase {
 
 		$this->pending_import_hashes  = [];
 		$this->temporary_import_files = [];
+
+		wp_installing($this->was_installing);
 
 		parent::tear_down();
 	}
