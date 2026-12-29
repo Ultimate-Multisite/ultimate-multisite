@@ -1,7 +1,7 @@
 /* global cy, Cypress, describe, beforeEach, it, expect */
 describe('Optional money values', () => {
 	beforeEach(() => {
-		cy.loginByApi(Cypress.env('admin').username, Cypress.env('admin').password);
+		cy.loginByApi(Cypress.expose('admin').username, Cypress.expose('admin').password);
 		cy.visit('/wp-admin/network/admin.php?page=wp-ultimo-edit-product');
 		cy.window().should('have.property', 'Vue');
 		cy.window().then((win) => {

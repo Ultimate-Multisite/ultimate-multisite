@@ -250,7 +250,12 @@ class View_Logs_Admin_Page extends Edit_Admin_Page {
 			$folder = realpath(Logger::get_logs_folder());
 			$parent = realpath(dirname($file));
 
-			if (false !== $folder && false !== $parent && ($parent === $folder || str_starts_with($parent, trailingslashit($folder)))) {
+			if (false !== $folder && $parent === $folder) {
+				// An open page may still poll the legacy path of a log migrated since it loaded.
+				return $this->resolve_log_file(Logger::get_log_file(basename($file, '.log')));
+			}
+
+			if (false !== $folder && false !== $parent && str_starts_with($parent, trailingslashit($folder))) {
 				return false;
 			}
 		}

@@ -3,7 +3,7 @@
 const shellQuote = (value) => `'${ String(value).replace(/'/g, "'\"'\"'") }'`;
 
 const runWpCliFixture = (relativePath, args = []) => {
-	const localWpPath = Cypress.env("WP_CLI_PATH");
+	const localWpPath = Cypress.expose("WP_CLI_PATH");
 	const wpCommand = localWpPath
 		? `wp --path=${ shellQuote(localWpPath) }`
 		: "pnpm exec wp-env run tests-cli wp";
@@ -12,7 +12,7 @@ const runWpCliFixture = (relativePath, args = []) => {
 		: `/var/www/html/wp-content/plugins/ultimate-multisite/${ relativePath }`;
 	const cliArgs = args.map(shellQuote).join(" ");
 
-	return cy.exec(
+	return cy.runShell(
 		`${ wpCommand } eval-file ${ shellQuote(fixturePath) }${ cliArgs ? ` ${ cliArgs }` : "" }`,
 		{
 			log: false,
@@ -51,14 +51,16 @@ describe("Stripe Recurring Multi-step Pending Site", () => {
 		);
 
 	before(() => {
-		const pkKey = Cypress.env("STRIPE_TEST_PK_KEY");
-		const skKey = Cypress.env("STRIPE_TEST_SK_KEY");
-		const setupArgs = pkKey && skKey ? [ pkKey, skKey ] : [];
+		cy.env(["STRIPE_TEST_PK_KEY", "STRIPE_TEST_SK_KEY"]).then((env) => {
+			const pkKey = env.STRIPE_TEST_PK_KEY;
+			const skKey = env.STRIPE_TEST_SK_KEY;
+			const setupArgs = pkKey && skKey ? [ pkKey, skKey ] : [];
 
-		return runWpCliFixture(setupFixture, setupArgs).then((result) => {
-			const data = JSON.parse(result.stdout.trim());
+			return runWpCliFixture(setupFixture, setupArgs).then((result) => {
+				const data = JSON.parse(result.stdout.trim());
 
-			expect(data.success, data.error || "Stripe setup failed").to.equal(true);
+				expect(data.success, data.error || "Stripe setup failed").to.equal(true);
+			});
 		});
 	});
 
