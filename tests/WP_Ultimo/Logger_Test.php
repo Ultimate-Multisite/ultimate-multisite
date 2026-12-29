@@ -40,6 +40,212 @@ class Logger_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Test get_log_file uses a hashed name and migrates a legacy file.
+	 */
+	public function test_get_log_file_migrates_legacy_file(): void {
+
+		$handle      = 'test_migration_' . uniqid();
+		$legacy_file = Logger::get_logs_folder() . $handle . '.log';
+
+		file_put_contents($legacy_file, 'Legacy log entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$log_file = Logger::get_log_file($handle);
+
+		$this->assertNotSame($legacy_file, $log_file);
+		$this->assertStringStartsWith(Logger::get_logs_folder() . $handle . '-', $log_file);
+		$this->assertStringEndsWith('.log', $log_file);
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertFileExists($log_file);
+		$this->assertSame('Legacy log entry', file_get_contents($log_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		Logger::clear($handle);
+	}
+
+	/**
+	 * Test opening the logs folder migrates every predictable legacy file.
+	 */
+	public function test_get_logs_folder_migrates_existing_legacy_files(): void {
+
+		$folder      = Logger::get_logs_folder();
+		$handle      = 'test_folder_migration_' . uniqid();
+		$legacy_file = $folder . $handle . '.log';
+		$log_file    = $folder . $handle . '--' . wp_hash($handle) . '.log';
+
+		file_put_contents($legacy_file, 'Legacy folder entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$reflection = new \ReflectionClass(Logger::class);
+		$property   = $reflection->getProperty('legacy_logs_migrated');
+		$property->setValue(null, false);
+
+		Logger::get_logs_folder();
+
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertFileExists($log_file);
+
+		wp_delete_file($log_file);
+	}
+
+	/**
+	 * Test folder migration prefers the current hash when multiple protected files exist.
+	 */
+	public function test_get_logs_folder_prefers_current_hash_destination(): void {
+
+		$folder        = Logger::get_logs_folder();
+		$handle        = 'test_hash_precedence_' . uniqid();
+		$legacy_file   = $folder . $handle . '.log';
+		$current_file  = $folder . $handle . '--' . wp_hash($handle) . '.log';
+		$fallback_file = $folder . $handle . '--' . str_repeat('a', 32) . '.log';
+
+		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents($current_file, "Current entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents($fallback_file, "Fallback entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$reflection = new \ReflectionClass(Logger::class);
+		$property   = $reflection->getProperty('legacy_logs_migrated');
+		$property->setValue(null, false);
+
+		Logger::get_logs_folder();
+
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertSame("Current entry\nLegacy entry\n", file_get_contents($current_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertSame("Fallback entry\n", file_get_contents($fallback_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		wp_delete_file($current_file);
+		wp_delete_file($fallback_file);
+	}
+
+	/**
+	 * Test migration preserves restrictive legacy file permissions.
+	 */
+	public function test_get_log_file_preserves_legacy_permissions(): void {
+
+		$handle      = 'test_permissions_' . uniqid();
+		$legacy_file = Logger::get_logs_folder() . $handle . '.log';
+
+		file_put_contents($legacy_file, 'Restricted entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		chmod($legacy_file, 0600); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+
+		$log_file = Logger::get_log_file($handle);
+
+		clearstatcache(true, $log_file);
+		$this->assertSame(0600, fileperms($log_file) & 0777);
+
+		Logger::clear($handle);
+	}
+
+	/**
+	 * Test merging a read-only legacy file keeps the log private and writable.
+	 */
+	public function test_merging_read_only_legacy_file_keeps_log_writable(): void {
+
+		$handle      = 'test_read_only_' . uniqid();
+		$log_file    = Logger::get_log_file($handle, true);
+		$legacy_file = Logger::get_logs_folder() . $handle . '.log';
+
+		file_put_contents($log_file, "Protected entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		chmod($log_file, 0644); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+		chmod($legacy_file, 0400); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+
+		Logger::get_log_file($handle);
+
+		clearstatcache(true, $log_file);
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertSame(0600, fileperms($log_file) & 0777);
+
+		Logger::clear($handle);
+	}
+
+	/**
+	 * Test protected filenames remain within the common filesystem limit.
+	 */
+	public function test_get_log_file_bounds_long_handles(): void {
+
+		$handle   = str_repeat('a', 219);
+		$log_file = Logger::get_log_file($handle);
+
+		$this->assertLessThanOrEqual(255, strlen(basename($log_file)));
+		$this->assertStringEndsWith('-' . wp_hash($handle) . '.log', $log_file);
+	}
+
+	/**
+	 * Test long handles with the same beginning never share a file.
+	 */
+	public function test_long_handles_do_not_share_a_file(): void {
+
+		$handle_a = str_repeat('b', 218);
+		$handle_b = $handle_a . 'c';
+		$file_a   = Logger::get_log_file($handle_a, true);
+
+		file_put_contents($file_a, "Entry A\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$this->assertNotSame($file_a, Logger::get_log_file($handle_b));
+
+		Logger::clear($handle_b);
+
+		$this->assertSame(['Entry A'], Logger::read_lines($handle_a));
+
+		Logger::clear($handle_a);
+	}
+
+	/**
+	 * Test a legacy handle that ends in a hash is still migrated.
+	 */
+	public function test_get_logs_folder_migrates_hash_shaped_legacy_handle(): void {
+
+		$handle      = 'test_report_' . uniqid() . '-' . str_repeat('a', 32);
+		$legacy_file = Logger::get_logs_folder() . $handle . '.log';
+
+		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		(new \ReflectionClass(Logger::class))->getProperty('legacy_logs_migrated')->setValue(null, false);
+
+		Logger::get_logs_folder();
+
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertSame(['Legacy entry'], Logger::read_lines($handle));
+
+		Logger::clear($handle);
+	}
+
+	/**
+	 * Test migration preserves both files when the protected path exists.
+	 */
+	public function test_get_log_file_merges_legacy_file_into_existing_destination(): void {
+
+		$folder      = Logger::get_logs_folder();
+		$handle      = 'test_migration_collision_' . uniqid();
+		$legacy_file = $folder . $handle . '.log';
+		$log_file    = $folder . $handle . '--' . wp_hash($handle) . '.log';
+
+		file_put_contents($legacy_file, "Legacy entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents($log_file, "Protected entry\n"); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$this->assertSame($log_file, Logger::get_log_file($handle));
+		$this->assertFileDoesNotExist($legacy_file);
+		$this->assertSame("Protected entry\nLegacy entry\n", file_get_contents($log_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		Logger::clear($handle);
+	}
+
+	/**
+	 * Test an existing protected suffix remains stable if WordPress salts change.
+	 */
+	public function test_get_log_file_reuses_existing_protected_suffix(): void {
+
+		$folder        = Logger::get_logs_folder();
+		$handle        = 'test_existing_suffix_' . uniqid();
+		$existing_file = $folder . $handle . '--' . str_repeat('a', 32) . '.log';
+
+		file_put_contents($existing_file, 'Historical entry'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$this->assertSame($existing_file, Logger::get_log_file($handle));
+		$this->assertSame('Historical entry', file_get_contents($existing_file)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		wp_delete_file($existing_file);
+	}
+
+	/**
 	 * Test set_log_file sets the file path.
 	 */
 	public function test_set_log_file(): void {
@@ -192,7 +398,7 @@ class Logger_Test extends \WP_UnitTestCase {
 
 		// Write some log entries
 		$logger   = Logger::get_instance();
-		$log_file = Logger::get_logs_folder() . "/{$handle}.log";
+		$log_file = Logger::get_log_file($handle);
 
 		$logger->set_log_file($log_file);
 
@@ -218,7 +424,7 @@ class Logger_Test extends \WP_UnitTestCase {
 	public function test_clear_removes_file(): void {
 
 		$handle   = 'test_clear_' . uniqid();
-		$log_file = Logger::get_logs_folder() . "/{$handle}.log";
+		$log_file = Logger::get_log_file($handle);
 
 		// Create the file
 		$logger = Logger::get_instance();
@@ -313,7 +519,7 @@ class Logger_Test extends \WP_UnitTestCase {
 		$prop->setValue(\WP_Ultimo()->settings, $settings);
 
 		$handle   = 'test_disabled_' . uniqid();
-		$log_file = Logger::get_logs_folder() . "/{$handle}.log";
+		$log_file = Logger::get_log_file($handle);
 
 		Logger::add($handle, 'Should not be logged');
 
