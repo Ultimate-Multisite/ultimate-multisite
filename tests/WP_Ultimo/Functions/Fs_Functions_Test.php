@@ -64,8 +64,10 @@ class Fs_Functions_Test extends WP_UnitTestCase {
 
 		$contents = file_get_contents($htaccess); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 
-		$this->assertStringContainsString('Require all denied', $contents);
-		$this->assertStringContainsString('Deny from all', $contents);
+		$this->assertSame(
+			"<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n",
+			$contents
+		);
 	}
 
 	/**

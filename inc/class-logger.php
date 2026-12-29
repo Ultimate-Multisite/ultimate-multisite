@@ -93,10 +93,9 @@ class Logger extends AbstractLogger {
 	 */
 	private static function migrate_legacy_logs(string $logs_folder): void {
 
-		$log_files = glob($logs_folder . '*.log') ?: []; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_glob
-
-		foreach ($log_files as $legacy_log_file) {
-			$handle = basename($legacy_log_file, '.log');
+		foreach (self::list_log_files($logs_folder) as $file_name) {
+			$legacy_log_file = $logs_folder . $file_name;
+			$handle          = basename($file_name, '.log');
 
 			if (self::is_protected_log_name($handle)) {
 				continue;
@@ -158,9 +157,15 @@ class Logger extends AbstractLogger {
 
 		// Never leave the merged log readable by more accounts than either file was,
 		// but keep it writable by its owner so new entries are not lost.
+		$destination_stat = fstat($destination);
 		$source_mode      = $source_stat['mode'] & 0777;
-		$destination_mode = fstat($destination)['mode'] & 0777;
+		$destination_mode = $destination_stat['mode'] & 0777;
 		$merged_mode      = ($destination_created ? $source_mode : $source_mode & $destination_mode) | 0600;
+
+		// Group permissions only carry over when both files belong to the same group.
+		if ($source_stat['gid'] !== $destination_stat['gid']) {
+			$merged_mode &= ~0070;
+		}
 
 		if ($merged_mode !== $destination_mode && ! @chmod($log_file, $merged_mode)) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			flock($destination, LOCK_UN);
@@ -229,18 +234,35 @@ class Logger extends AbstractLogger {
 	 */
 	private static function find_protected_log_file(string $logs_folder, string $handle) {
 
-		$prefix  = substr(self::get_protected_log_filename($handle, str_repeat('0', 32)), 0, -36);
-		$matches = glob($logs_folder . $prefix . '*.log') ?: []; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_glob
+		$prefix = substr(self::get_protected_log_filename($handle, str_repeat('0', 32)), 0, -36);
 
-		sort($matches, SORT_STRING);
-
-		foreach ($matches as $log_file) {
-			if (preg_match('/^' . preg_quote($prefix, '/') . '[a-f0-9]{32}\.log$/', basename($log_file))) {
-				return $log_file;
+		foreach (self::list_log_files($logs_folder) as $file_name) {
+			if (preg_match('/^' . preg_quote($prefix, '/') . '[a-f0-9]{32}\.log$/', $file_name)) {
+				return $logs_folder . $file_name;
 			}
 		}
 
 		return false;
+	}
+
+	/**
+	 * Lists the log file names in the logs folder, sorted by name.
+	 *
+	 * Avoids glob(), which reads brackets in the folder path as a pattern.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $logs_folder Absolute logs folder path.
+	 * @return string[]
+	 */
+	private static function list_log_files(string $logs_folder): array {
+
+		$file_names = is_dir($logs_folder) ? scandir($logs_folder) : false;
+
+		return array_filter(
+			$file_names ?: [],
+			static fn(string $file_name): bool => '.' !== $file_name[0] && '.log' === substr($file_name, -4)
+		);
 	}
 
 	/**
