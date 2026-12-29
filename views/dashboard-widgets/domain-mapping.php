@@ -169,6 +169,18 @@ defined('ABSPATH') || exit;
 							$second_row_actions
 						);
 
+						/**
+						 * Fires after a domain row in the domain mapping widget.
+						 *
+						 * Used to show notices tied to one domain, such as the nameservers
+						 * a customer has to switch to.
+						 *
+						 * @since n.e.x.t
+						 *
+						 * @param \WP_Ultimo\Models\Domain $item The domain object.
+						 */
+						do_action('wu_domain_mapping_after_row', $item);
+
 						?>
 
 					</td>

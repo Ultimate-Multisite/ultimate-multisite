@@ -409,6 +409,7 @@ final class WP_Ultimo {
 		require_once wu_path('inc/functions/customer.php');
 		require_once wu_path('inc/functions/discount-code.php');
 		require_once wu_path('inc/functions/domain.php');
+		require_once wu_path('inc/functions/cloudflare-zones.php');
 		require_once wu_path('inc/functions/event.php');
 		require_once wu_path('inc/functions/membership.php');
 		require_once wu_path('inc/functions/payment.php');
