@@ -158,6 +158,7 @@ class Cron_Test extends WP_UnitTestCase {
 
 		$log = implode("\n", (array) \WP_Ultimo\Logger::read_lines('memberships', 20));
 		$this->assertSame(1, substr_count($log, 'Failed to create renewal payment for membership #' . $membership->get_id()));
+		$this->assertMatchesRegularExpression('/error.*Failed to create renewal payment for membership #' . $membership->get_id() . ': \S+/i', $log);
 
 		$this->assertTrue($locked_during_run);
 		$this->assertCount(0, wu_get_payments(['membership_id' => $membership->get_id()]));
