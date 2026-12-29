@@ -150,9 +150,14 @@ class Cron_Test extends WP_UnitTestCase {
 			$payment->set_status('not-a-status');
 		};
 
+		wu_log_clear('memberships');
+
 		add_action('wu_membership_new_payment_pre_totals', $fail_payment);
 		$this->cron->async_create_renewal_payment($membership->get_id());
 		remove_action('wu_membership_new_payment_pre_totals', $fail_payment);
+
+		$log = implode("\n", (array) \WP_Ultimo\Logger::read_lines('memberships', 20));
+		$this->assertSame(1, substr_count($log, 'Failed to create renewal payment for membership #' . $membership->get_id()));
 
 		$this->assertTrue($locked_during_run);
 		$this->assertCount(0, wu_get_payments(['membership_id' => $membership->get_id()]));
