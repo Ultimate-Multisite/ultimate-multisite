@@ -104,7 +104,7 @@ Feature: Test MU-Migration import commands.
         And save STDOUT as {DB_PREFIX}
         And I run `wp db prefix --url=example.com/site-2`
         And save STDOUT as {SUB_DB_PREFIX}
-        And I run `wp mu-migration import tables tables.sql --blog_id=2 --old_prefix={DB_PREFIX} --new_prefix={SUB_DB_PREFIX} --old_url=http://singlesite.com --new_url=http://example.com/site-2`
+        And I run `wp mu-migration import tables tables.sql --blog_id=2 --old_prefix={DB_PREFIX} --new_prefix={SUB_DB_PREFIX} --old_url=http://singlesite.com --new_url=http://example.com/site-2 --overwrite`
         Then STDOUT should be:
         """
         Database imported
@@ -128,7 +128,7 @@ Feature: Test MU-Migration import commands.
         And save STDOUT as {DB_PREFIX}
         And I run `wp db prefix --url=example.com/site-2`
         And save STDOUT as {SUB_DB_PREFIX}
-        And I run `wp mu-migration import tables tables.sql --blog_id=2 --original_blog_id=3 --old_prefix={DB_PREFIX} --new_prefix={SUB_DB_PREFIX} --old_url=http://example.com/site-3 --new_url=http://example.com/site-2`
+        And I run `wp mu-migration import tables tables.sql --blog_id=2 --original_blog_id=3 --old_prefix={DB_PREFIX} --new_prefix={SUB_DB_PREFIX} --old_url=http://example.com/site-3 --new_url=http://example.com/site-2 --overwrite`
         Then STDOUT should be:
         """
         Database imported
@@ -148,7 +148,7 @@ Feature: Test MU-Migration import commands.
         And save STDOUT as {DB_PREFIX}
         And I run `wp db prefix --url=example.com`
         And save STDOUT as {SUB_DB_PREFIX}
-        And I run `wp mu-migration import tables tables.sql --blog_id=1 --original_blog_id=3 --old_prefix={DB_PREFIX} --new_prefix={SUB_DB_PREFIX} --old_url=http://example.com/site-3 --new_url=http://example.com`
+        And I run `wp mu-migration import tables tables.sql --blog_id=1 --original_blog_id=3 --old_prefix={DB_PREFIX} --new_prefix={SUB_DB_PREFIX} --old_url=http://example.com/site-3 --new_url=http://example.com --overwrite`
         Then STDOUT should be:
         """
         Database imported
@@ -173,7 +173,7 @@ Feature: Test MU-Migration import commands.
         And save STDOUT as {DB_PREFIX}
         And I run `wp db prefix --path=singlesite`
         And save STDOUT as {SINGLE_DB_PREFIX}
-        And I run `wp mu-migration import tables tables.sql --blog_id=1 --original_blog_id=3 --old_prefix={DB_PREFIX} --new_prefix={SINGLE_DB_PREFIX} --old_url=http://example.com/site-3 --new_url=http://singlesite.com --path=singlesite`
+        And I run `wp mu-migration import tables tables.sql --blog_id=1 --original_blog_id=3 --old_prefix={DB_PREFIX} --new_prefix={SINGLE_DB_PREFIX} --old_url=http://example.com/site-3 --new_url=http://singlesite.com --path=singlesite --overwrite`
         Then STDOUT should be:
         """
         Database imported

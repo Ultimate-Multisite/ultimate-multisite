@@ -50,6 +50,7 @@ class Importer_Functions_Test extends WP_UnitTestCase {
 		foreach ($this->pending_import_hashes as $hash) {
 			wu_exporter_delete_transient("wu_pending_site_import_{$hash}");
 			wu_exporter_delete_transient("wu_pending_network_import_{$hash}");
+			wu_exporter_delete_import_recovery($hash);
 		}
 
 		foreach ($this->temporary_import_files as $file) {
@@ -148,6 +149,47 @@ class Importer_Functions_Test extends WP_UnitTestCase {
 
 		$this->assertIsString($result);
 		$this->assertSame(32, strlen($result));
+	}
+
+	/**
+	 * Re-queuing an identical pending import keeps its durable recovery record.
+	 */
+	public function test_add_pending_import_accepts_identical_queued_transient(): void {
+
+		$tmp   = $this->create_valid_zip_file();
+		$first = wu_exporter_add_pending_import($tmp);
+
+		$this->assertIsString($first);
+
+		$this->pending_import_hashes[] = $first;
+
+		$second = wu_exporter_add_pending_import($tmp);
+
+		$this->assertSame($first, $second);
+		$this->assertFileExists(wu_exporter_get_import_recovery_path($first));
+	}
+
+	/**
+	 * A transient failure message wins over an older recovery-file snapshot.
+	 */
+	public function test_pending_import_recovery_preserves_transient_error(): void {
+
+		$tmp  = $this->create_valid_zip_file();
+		$hash = wu_exporter_add_pending_import($tmp);
+
+		$this->assertIsString($hash);
+
+		$this->pending_import_hashes[] = $hash;
+		$state                         = [$tmp, ['running' => false], $hash];
+
+		$this->assertTrue(wu_exporter_save_import_recovery($hash, $state));
+
+		$state[1]['error'] = 'Import failed after database replacement.';
+		wu_exporter_set_transient("wu_pending_site_import_{$hash}", $state, 2 * HOUR_IN_SECONDS);
+
+		$pending = wu_exporter_get_pending_imports();
+
+		$this->assertSame($state[1]['error'], $pending[ $hash ]->options[1]['error']);
 	}
 
 	/**

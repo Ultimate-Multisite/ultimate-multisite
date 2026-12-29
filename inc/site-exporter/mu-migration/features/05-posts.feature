@@ -17,7 +17,7 @@ Feature: Test MU-Migration posts command.
         And save STDOUT as {DB_PREFIX}
         And I run `wp db prefix --url=example.com/site-2`
         And save STDOUT as {SUB_DB_PREFIX}
-        And I run `wp mu-migration import tables tables.sql --blog_id=2 --old_prefix={DB_PREFIX} --new_prefix={SUB_DB_PREFIX} --old_url=http://singlesite.com --new_url=http://example.com/site-2`
+        And I run `wp mu-migration import tables tables.sql --blog_id=2 --old_prefix={DB_PREFIX} --new_prefix={SUB_DB_PREFIX} --old_url=http://singlesite.com --new_url=http://example.com/site-2 --overwrite`
         And I run `wp mu-migration posts update_author users-mapping.json --blog_id=2 --uid_fields='_a_userid_field'`
         Then STDOUT should not contain:
         """
