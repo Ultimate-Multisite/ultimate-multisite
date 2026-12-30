@@ -111,4 +111,21 @@ class Thank_You_Element_Test extends WP_UnitTestCase {
 
 		$this->assertSame($expected, $message);
 	}
+
+	/**
+	 * Only the default message of an order without a charge changes.
+	 */
+	public function test_free_order_is_not_thanked_for_a_payment(): void {
+
+		$element = Thank_You_Element::get_instance();
+		$default = $element->defaults()['thank_you_message'];
+		$free    = wu_mock_payment();
+		$paid    = wu_mock_payment();
+		$free->set_total(0);
+		$paid->set_total(35);
+
+		$this->assertSame('Thank you for signing up! You were not charged today.', $element->get_completed_thank_you_message($free, $default));
+		$this->assertSame($default, $element->get_completed_thank_you_message($paid, $default));
+		$this->assertSame('Custom message.', $element->get_completed_thank_you_message($free, 'Custom message.'));
+	}
 }
