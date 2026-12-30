@@ -414,6 +414,28 @@ class Thank_You_Element extends Base_Element {
 	}
 
 	/**
+	 * Returns the completed message, without thanking for a payment when nothing was charged.
+	 *
+	 * Customized messages are kept.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param \WP_Ultimo\Models\Payment $payment The payment being displayed.
+	 * @param string                    $message The configured message.
+	 * @return string
+	 */
+	public function get_completed_thank_you_message($payment, $message) {
+
+		$default_message = __('Thank you for your payment! Your transaction has been completed and a receipt for your purchase has been emailed to you.', 'ultimate-multisite');
+
+		if ($default_message === $message && (float) $payment->get_total() <= 0) {
+			return __('Thank you for signing up! You were not charged today.', 'ultimate-multisite');
+		}
+
+		return $message;
+	}
+
+	/**
 	 * Returns the confirmation of a scheduled plan change, if the payment made one.
 	 *
 	 * Nothing is charged on that day, so thanking for a payment is misleading.
@@ -527,6 +549,8 @@ class Thank_You_Element extends Base_Element {
 		$atts = wp_parse_args($atts, $this->defaults());
 
 		$atts['thank_you_message_pending'] = $this->get_pending_thank_you_message($this->payment, $atts['thank_you_message_pending']);
+
+		$atts['thank_you_message'] = $this->get_completed_thank_you_message($this->payment, $atts['thank_you_message']);
 
 		$scheduled_change_message = $this->get_scheduled_change_message($this->payment, $this->membership);
 

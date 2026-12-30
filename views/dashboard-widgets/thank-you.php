@@ -16,6 +16,19 @@ $enhanced = ! empty($provisioning_enabled);
 
 	<?php if (in_array($payment->get_status(), ['completed'], true)) : ?>
 
+		<?php
+		/**
+		 * Fires above the thank-you message of a completed payment.
+		 *
+		 * @since n.e.x.t
+		 *
+		 * @param \WP_Ultimo\Models\Payment    $payment    The payment.
+		 * @param \WP_Ultimo\Models\Membership $membership The membership.
+		 * @param \WP_Ultimo\Models\Customer   $customer   The customer.
+		 */
+		do_action('wu_thank_you_before_message', $payment, $membership, $customer);
+		?>
+
 		<!-- Thank You -->
 		<div id="wu-thank-you-message-block">
 
