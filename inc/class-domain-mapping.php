@@ -73,6 +73,29 @@ class Domain_Mapping {
 	}
 
 	/**
+	 * Checks if the current script defines WP_INSTALLING but still needs domain mapping.
+	 *
+	 * Activation and the database upgrade run on the mapped host, so they must resolve
+	 * to the right site. The end of SCRIPT_NAME is compared because WordPress can live
+	 * in a subdirectory (e.g. /wp/wp-admin/upgrade.php). Real installs stay skipped.
+	 *
+	 * @since n.e.x.t
+	 * @return bool
+	 */
+	protected static function is_mappable_installing_script(): bool {
+
+		$script_name = isset($_SERVER['SCRIPT_NAME']) ? (string) $_SERVER['SCRIPT_NAME'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+
+		foreach (['/wp-activate.php', '/wp-admin/upgrade.php'] as $allowed) {
+			if (substr($script_name, -strlen($allowed)) === $allowed) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Run the checks to make sure the requirements for Domain mapping are in place and execute it.
 	 *
 	 * @since 2.0.0
@@ -82,7 +105,7 @@ class Domain_Mapping {
 		/*
 		 * Don't run during installation...
 		 */
-		if (defined('WP_INSTALLING') && '/wp-activate.php' !== $_SERVER['SCRIPT_NAME']) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		if (defined('WP_INSTALLING') && ! self::is_mappable_installing_script()) {
 			return;
 		}
 
