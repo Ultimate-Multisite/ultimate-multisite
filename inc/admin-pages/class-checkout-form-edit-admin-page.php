@@ -1233,7 +1233,8 @@ class Checkout_Form_Edit_Admin_Page extends Edit_Admin_Page {
 
 			$limitations = $product->get_limitations();
 
-			if ( ! $limitations || ! isset($limitations->site_templates)) {
+			// Limitations builds modules lazily via __get() and has no __isset(), so isset() is always false.
+			if ( ! $limitations) {
 				$names[] = $product->get_name();
 				continue;
 			}
