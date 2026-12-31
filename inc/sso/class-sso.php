@@ -1574,14 +1574,17 @@ class SSO {
 			 * redirect_to branch above. Suffixes already stacked by previous
 			 * versions are collapsed so in-flight URLs self-heal.
 			 */
-			$clean_url = rtrim($return_url, '/');
+			// Only the path is normalised; a query string (and its values) stays untouched.
+			$query_start = strpos($return_url, '?');
+			$suffix      = false === $query_start ? '' : substr($return_url, $query_start);
+			$clean_url   = rtrim(false === $query_start ? $return_url : substr($return_url, 0, $query_start), '/');
 
 			while ( preg_match('#/(wp/)?wp-admin$#', $clean_url) ) {
 				$clean_url = rtrim(preg_replace('#/(wp/)?wp-admin$#', '', $clean_url), '/');
 			}
 
-			// A query string means this is a page address, not a directory: no slash.
-			return esc_url_raw(str_contains($clean_url, '?') ? $clean_url : trailingslashit($clean_url));
+			// A URL that has a query string is a page address: no slash appended.
+			return esc_url_raw('' === $suffix ? trailingslashit($clean_url) : $clean_url . $suffix);
 		}
 
 		return esc_url_raw($redirect_to ?: admin_url());
@@ -1616,7 +1619,13 @@ class SSO {
 
 				$_COOKIE['wu_sso_denied'] = '1';
 
-				$landing = $this->strip_sso_arguments($this->input('redirect_to', '') ?: $this->get_current_url());
+				$landing = (string) ($this->input('redirect_to', '') ?: $this->input('return_url', '') ?: $this->get_current_url());
+				$landing = $this->strip_sso_arguments($this->unwrap_sso_handoff_url($landing));
+
+				// Never land on the broker endpoint itself: it would start the handshake again.
+				if (untrailingslashit((string) wp_parse_url($landing, PHP_URL_PATH)) === untrailingslashit('/' . $this->get_url_path())) {
+					$landing = home_url('/');
+				}
 
 				wp_safe_redirect(wp_validate_redirect($landing, home_url('/')), 302, 'WP-Ultimo-SSO');
 				exit;
@@ -1647,7 +1656,7 @@ class SSO {
 	 */
 	private function strip_sso_arguments(string $url): string {
 
-		return remove_query_arg(['wu_sso_token', 'redirect_to', $this->get_url_path()], $url);
+		return remove_query_arg(['wu_sso_token', 'redirect_to', 'return_url', $this->get_url_path()], $url);
 	}
 
 	/**
