@@ -1233,14 +1233,16 @@ class Checkout_Form_Edit_Admin_Page extends Edit_Admin_Page {
 
 			$limitations = $product->get_limitations();
 
-			if ( ! $limitations || ! isset($limitations->site_templates)) {
+			// Limitations builds modules lazily via __get() and has no __isset(), so isset() is always false.
+			if ( ! $limitations) {
 				$names[] = $product->get_name();
 				continue;
 			}
 
-			$mode = $limitations->site_templates->get_mode();
+			$module = $limitations->site_templates;
 
-			if (\WP_Ultimo\Limitations\Limit_Site_Templates::MODE_ASSIGN_TEMPLATE !== $mode) {
+			// A disabled module does not force a template at checkout, even in assign mode.
+			if ( ! $module->is_enabled() || \WP_Ultimo\Limitations\Limit_Site_Templates::MODE_ASSIGN_TEMPLATE !== $module->get_mode()) {
 				$names[] = $product->get_name();
 			}
 		}
