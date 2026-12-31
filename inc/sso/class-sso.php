@@ -587,6 +587,16 @@ class SSO {
 			return;
 		}
 
+		/*
+		 * A broker request that carries a token is the return leg of a
+		 * handshake the server already completed. Leave it for
+		 * handle_cookie_less_sso_token() on `init`; starting another
+		 * handshake here would bounce between both sites forever.
+		 */
+		if ( ! is_main_site() && is_string($this->input('wu_sso_token', '')) && '' !== $this->input('wu_sso_token', '')) {
+			return;
+		}
+
 		header('Access-Control-Allow-Headers: Content-Type');
 
 		remove_filter('determine_current_user', [$this, 'determine_current_user'], 90);
@@ -1570,7 +1580,8 @@ class SSO {
 				$clean_url = rtrim(preg_replace('#/(wp/)?wp-admin$#', '', $clean_url), '/');
 			}
 
-			return esc_url_raw(trailingslashit($clean_url));
+			// A query string means this is a page address, not a directory: no slash.
+			return esc_url_raw(str_contains($clean_url, '?') ? $clean_url : trailingslashit($clean_url));
 		}
 
 		return esc_url_raw($redirect_to ?: admin_url());
@@ -1593,6 +1604,24 @@ class SSO {
 
 		if ( is_wp_error($result) ) {
 			wu_log_add(self::LOG_FILE_NAME, $result->get_error_message(), LogLevel::ERROR);
+
+			/*
+			 * A refused token ends the exchange like a denial: remember it and
+			 * land on the page without SSO arguments, never another round trip.
+			 */
+			if ( ! is_main_site() && ! is_user_logged_in()) {
+				if ( ! headers_sent()) {
+					setcookie('wu_sso_denied', '1', time() + 300, COOKIEPATH, COOKIE_DOMAIN);
+				}
+
+				$_COOKIE['wu_sso_denied'] = '1';
+
+				$landing = $this->strip_sso_arguments($this->input('redirect_to', '') ?: $this->get_current_url());
+
+				wp_safe_redirect(wp_validate_redirect($landing, home_url('/')), 302, 'WP-Ultimo-SSO');
+				exit;
+			}
+
 			return;
 		}
 
@@ -1602,11 +1631,23 @@ class SSO {
 		wp_set_current_user($user_id);
 		$this->clear_sso_denied_cookie();
 
-		$redirect_to = $this->input('redirect_to', admin_url());
-		$redirect_to = remove_query_arg('wu_sso_token', $redirect_to);
+		$redirect_to = $this->strip_sso_arguments((string) $this->input('redirect_to', admin_url()));
 
 		wp_safe_redirect(wp_validate_redirect($redirect_to, admin_url()), 302, 'WP-Ultimo-SSO');
 		exit;
+	}
+
+	/**
+	 * Remove the SSO handshake arguments from a URL.
+	 *
+	 * @since n.e.x.t
+	 *
+	 * @param string $url URL to clean.
+	 * @return string
+	 */
+	private function strip_sso_arguments(string $url): string {
+
+		return remove_query_arg(['wu_sso_token', 'redirect_to', $this->get_url_path()], $url);
 	}
 
 	/**

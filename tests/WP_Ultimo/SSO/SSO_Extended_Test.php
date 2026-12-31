@@ -383,6 +383,35 @@ class SSO_Extended_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * A broker request carrying a token must not start another handshake (#2380).
+	 */
+	public function test_handle_requests_leaves_broker_token_request_for_init(): void {
+		$blog_id = self::factory()->blog->create();
+
+		switch_to_blog($blog_id);
+
+		$_REQUEST['sso']          = 'login';
+		$_REQUEST['wu_sso_token'] = 'some-token';
+
+		$calls    = 0;
+		$listener = function () use (&$calls): void {
+			++$calls;
+		};
+
+		add_action('wu_sso_handle_sso', $listener);
+
+		try {
+			SSO::get_instance()->handle_requests();
+
+			$this->assertSame(0, $calls);
+		} finally {
+			remove_action('wu_sso_handle_sso', $listener);
+			unset($_REQUEST['sso'], $_REQUEST['wu_sso_token']);
+			restore_current_blog();
+		}
+	}
+
+	/**
 	 * Test handle_auth_redirect returns null when broker must redirect.
 	 */
 	public function test_handle_auth_redirect_returns_null_when_broker_must_redirect(): void {
