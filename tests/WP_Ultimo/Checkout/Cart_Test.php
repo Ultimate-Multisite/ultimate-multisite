@@ -2973,9 +2973,18 @@ class Cart_Test extends WP_UnitTestCase {
 
 			$data = $cart->to_membership_data();
 
+			$this->assertTrue($cart->is_valid());
+			$this->assertCount(count($products), $cart->get_all_products());
 			$this->assertSame('year', $cart->get_duration_unit());
 			$this->assertSame('year', $data['duration_unit']);
 		}
+
+		// Without a requested period, the service first must not pin the plan's period.
+		$cart = new Cart(['products' => [$service->get_id(), $plan->get_id()]]);
+
+		$this->assertTrue($cart->is_valid());
+		$this->assertCount(2, $cart->get_all_products());
+		$this->assertSame('month', $cart->get_duration_unit());
 	}
 
 	/**

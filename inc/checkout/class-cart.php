@@ -2032,7 +2032,7 @@ class Cart implements \JsonSerializable {
 		 * If a price variation doesn't exist, we add an error to
 		 * the cart.
 		 */
-		if ($product->is_free() === false && ! $product->is_pay_what_you_want() && ! wu_has_independent_billing_cycle($product->get_type())) {
+		if ($product->is_recurring() && $product->is_free() === false && ! $product->is_pay_what_you_want() && ! wu_has_independent_billing_cycle($product->get_type())) {
 			if (absint($this->duration) !== $product->get_duration() || $product->get_duration_unit() !== $this->duration_unit) {
 				$price_variation = $product->get_price_variation($this->duration, $this->duration_unit);
 
