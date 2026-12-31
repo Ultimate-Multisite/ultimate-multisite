@@ -264,6 +264,7 @@ Version [n.e.x.t] - Released on 2026-XX-XX
 - Fix: REST API and MCP: Creating or updating a membership with a status of active, trialing, expired or on-hold is no longer rejected as an invalid value. Payment-only statuses such as completed or refunded are now rejected for memberships.
 - Improved: REST API and MCP: Fewer fields are required on create. Sites no longer need a path, events only need a slug and checkout forms no longer need the active flag; the defaults are used instead.
 - Improved: WP-CLI: wp wu create and update commands show a description for each field in their help.
+- Fix: Stripe: customers with more than one saved card now see all of them on the checkout form, not only the last one.
 
 = 2.22.1 =
 Version [2.22.1] - Released on 2026-12-24

@@ -4447,11 +4447,6 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		$customer_id = $customer->get_id();
 
-		/**
-		 * Ensure the correct api keys are set
-		 */
-		$this->setup_api_keys();
-
 		try {
 			/*
 			 * Declare static to prevent multiple calls.
@@ -4474,6 +4469,11 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 			$stripe_customer_id = current(array_column($stripe_customer_id, 'gateway_customer_id'));
 
+			/**
+			 * Ensure the correct api keys are set
+			 */
+			$this->setup_api_keys();
+
 			$payment_methods = $this->get_stripe_client()->paymentMethods->all(
 				[
 					'customer' => $stripe_customer_id,
@@ -4491,6 +4491,31 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		} catch (\Throwable $exception) {
 			return [];
 		}
+	}
+
+	/**
+	 * Returns the payment methods.
+	 *
+	 * @since 2.0.0
+	 * @return array
+	 */
+	public function payment_methods() {
+
+		$fields = [];
+
+		$card_options = $this->get_saved_card_options();
+
+		if ($card_options) {
+			foreach ($card_options as $payment_method => $card) {
+				$fields[ "payment_method_{$payment_method}" ] = [
+					'type'          => 'text-display',
+					'title'         => __('Saved Cards', 'ultimate-multisite'),
+					'display_value' => $card,
+				];
+			}
+		}
+
+		return $fields;
 	}
 
 	/**
