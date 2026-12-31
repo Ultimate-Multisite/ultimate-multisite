@@ -156,6 +156,16 @@ class Cart implements \JsonSerializable {
 	protected $duration_unit;
 
 	/**
+	 * Whether the cart period came from a non-recurring product's default.
+	 *
+	 * A recurring product added later replaces such a fallback period.
+	 *
+	 * @since n.e.x.t
+	 * @var bool
+	 */
+	protected $duration_is_fallback = false;
+
+	/**
 	 * The number of billing cycles.
 	 *
 	 * 0 means unlimited cycles (a.k.a until cancelled).
@@ -1923,6 +1933,13 @@ class Cart implements \JsonSerializable {
 			}
 		}
 
+		// A period borrowed from a one-time product must not constrain a recurring one.
+		if ($this->duration_is_fallback && $product->is_recurring() && ! wu_has_independent_billing_cycle($product->get_type())) {
+			$this->duration             = false;
+			$this->duration_unit        = false;
+			$this->duration_is_fallback = false;
+		}
+
 		// Here we check if the product is recurring and if so, get the correct variation.
 		// Products with independent billing cycles (e.g. domain registrations) are skipped.
 		if ($product->is_recurring() && ! wu_has_independent_billing_cycle($product->get_type()) && ! empty($this->duration) && ($product->get_duration() !== $this->duration || $product->get_duration_unit() !== $this->duration_unit)) {
@@ -1967,12 +1984,13 @@ class Cart implements \JsonSerializable {
 		 * We need to do this because we
 		 * want access this to fetch price variations.
 		 */
-		if (empty($this->duration) || $product->is_recurring() === false) {
+		if (empty($this->duration)) {
 			// Products with independent billing cycles (e.g. domain registrations)
 			// should not set the cart's duration, as they bill on their own schedule.
 			if ( ! wu_has_independent_billing_cycle($product->get_type())) {
-				$this->duration      = $product->get_duration();
-				$this->duration_unit = $product->get_duration_unit();
+				$this->duration             = $product->get_duration();
+				$this->duration_unit        = $product->get_duration_unit();
+				$this->duration_is_fallback = ! $product->is_recurring();
 			}
 		}
 

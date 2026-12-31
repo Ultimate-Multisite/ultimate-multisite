@@ -2944,6 +2944,52 @@ class Cart_Test extends WP_UnitTestCase {
 		$this->assertGreaterThan(time(), $result, 'get_billing_next_charge_date() must return a future timestamp when membership is null');
 	}
 
+	/**
+	 * A one-time product must not reset a yearly plan period, in either order.
+	 */
+	public function test_one_time_product_keeps_yearly_period() {
+		$plan = $this->create_plan([
+			'amount'           => 99.00,
+			'price_variations' => [
+				[
+					'duration'      => 1,
+					'duration_unit' => 'year',
+					'amount'        => 990.00,
+				],
+			],
+		]);
+
+		$service = $this->create_service(['amount' => 199.00]);
+
+		foreach ([[$plan->get_id()], [$plan->get_id(), $service->get_id()], [$service->get_id(), $plan->get_id()]] as $products) {
+			$cart = new Cart(
+				[
+					'products'      => $products,
+					'duration'      => 1,
+					'duration_unit' => 'year',
+					'country'       => 'US',
+				]
+			);
+
+			$data = $cart->to_membership_data();
+
+			$this->assertSame('year', $cart->get_duration_unit());
+			$this->assertSame('year', $data['duration_unit']);
+		}
+	}
+
+	/**
+	 * A cart with only a one-time product still gets a period.
+	 */
+	public function test_one_time_only_cart_gets_fallback_period() {
+		$service = $this->create_service();
+
+		$cart = new Cart(['products' => [$service->get_id()]]);
+
+		$this->assertSame(1, $cart->get_duration());
+		$this->assertSame('month', $cart->get_duration_unit());
+	}
+
 	public static function tear_down_after_class() {
 		global $wpdb;
 		self::$customer->delete();
