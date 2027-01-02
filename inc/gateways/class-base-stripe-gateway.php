@@ -2491,12 +2491,25 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		$line_items = [];
 
 		$membership_products = [];
+		$products_by_id      = [];
 
 		if ($this->membership) {
 			$m_products = $this->membership->get_all_products();
 
 			foreach ($m_products as $array) {
-				$membership_products[ $array['product']->get_name() ] = $array['product'];
+				if (empty($array['product'])) {
+					continue;
+				}
+
+				$name     = $array['product']->get_name();
+				$quantity = (int) $array['quantity'];
+
+				$membership_products[ $name ] = $array['product'];
+
+				// Prices for several units are created under a "x2 Name" product.
+				foreach (array_unique([$name, "x$quantity $name"]) as $stripe_name) {
+					$products_by_id[ $this->get_existing_stripe_product_id($stripe_name) ] ??= $array['product'];
+				}
 			}
 		}
 
@@ -2507,22 +2520,39 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 			$quantity = $s_line_item->quantity;
 
-			$description_pattern = "/{$quantity} × (.*) - .*/";
+			/*
+			 * Webhook events can carry renewal lines without a description,
+			 * so the Stripe product is the most reliable reference.
+			 */
+			$stripe_product_id = (string) ($s_line_item->pricing->price_details->product ?? '');
 
-			$title = preg_replace($description_pattern, '$1', (string) $s_line_item->description);
+			$product = $products_by_id[ $stripe_product_id ] ?? null;
+
+			$title = $this->get_title_from_invoice_description((string) $s_line_item->description, array_keys($membership_products));
+
+			if ( ! $product) {
+				$product = $membership_products[ $title ] ?? null;
+			}
+
+			if ('' === $title) {
+				$title = $product ? $product->get_name() : __('Subscription', 'ultimate-multisite');
+			}
 
 			$has_taxes = ! empty($s_line_item->taxes);
 
 			$line_item_data = [
 				'title'         => $title,
-				'description'   => $s_line_item->description,
 				'tax_inclusive' => $has_taxes && 'inclusive' === $s_line_item->taxes[0]->tax_behavior,
 				'unit_price'    => (float) $s_line_item->pricing->unit_amount_decimal / $currency_multiplier,
 				'quantity'      => $quantity,
 			];
 
-			if (wu_get_isset($membership_products, $title)) {
-				$line_item_data['product'] = wu_get_isset($membership_products, $title);
+			if ( ! empty($s_line_item->description)) {
+				$line_item_data['description'] = $s_line_item->description;
+			}
+
+			if ($product) {
+				$line_item_data['product'] = $product;
 			}
 
 			$line_item = new Line_Item($line_item_data);
@@ -2545,6 +2575,33 @@ class Base_Stripe_Gateway extends Base_Gateway {
 		}
 
 		return $line_items;
+	}
+
+	/**
+	 * Extracts the product name from a Stripe invoice line description.
+	 *
+	 * Stripe writes "1 × Name (at $29.00 / month)"; older plans use "1 × Name - details".
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param string   $description   The line description.
+	 * @param string[] $product_names Names of the membership products.
+	 * @return string The product name, or the description when it has another format.
+	 */
+	private function get_title_from_invoice_description(string $description, array $product_names): string {
+
+		if ( ! preg_match('/^\d+ × (.+)$/u', $description, $matches)) {
+			return $description;
+		}
+
+		$name = (string) preg_replace('/ \(at [^()]*\)$/u', '', $matches[1]);
+
+		// A product name can contain " - " itself.
+		if (in_array($name, $product_names, true)) {
+			return $name;
+		}
+
+		return (string) preg_replace('/^(.*) - .*$/u', '$1', $name);
 	}
 
 	/**
@@ -4268,6 +4325,46 @@ class Base_Stripe_Gateway extends Base_Gateway {
 	}
 
 	/**
+	 * Generates the Stripe product ID used for a product name.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param string $name Product name.
+	 * @return string
+	 */
+	private function generate_stripe_product_id(string $name): string {
+
+		$product_id = strtolower(str_replace(' ', '', sanitize_title_with_dashes($name)));
+
+		return (string) preg_replace('/[^a-z0-9_\-]/', '-', sprintf('wu-%s', $product_id));
+	}
+
+	/**
+	 * Returns the ID of the Stripe product that new subscriptions reuse for a product name.
+	 *
+	 * @since 2.21.0
+	 *
+	 * @param string $name       Product name.
+	 * @param string $product_id Optional. Product ID. Automatically generated based on the name.
+	 * @return string
+	 */
+	private function get_existing_stripe_product_id(string $name, string $product_id = ''): string {
+
+		if ('' === $product_id) {
+			$product_id = $this->generate_stripe_product_id($name);
+		}
+
+		/**
+		 * Filters the ID of the product to check for. If this exists, the new subscription will
+		 * use this product.
+		 *
+		 * @param string $product_id ID of the Stripe product to check for.
+		 * @param string $name       Product name.
+		 */
+		return (string) apply_filters('wu_stripe_existing_product_id', $product_id, $name);
+	}
+
+	/**
 	 * Checks to see if a product exists with the provided arguments, and if so, returns the ID of
 	 * that product. If not, a new product is created.
 	 *
@@ -4284,13 +4381,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 			return new \WP_Error('missing_name', __('Missing product name.', 'ultimate-multisite'));
 		}
 
-		if (empty($id)) {
-			$product_id = strtolower(str_replace(' ', '', sanitize_title_with_dashes($name)));
-			$product_id = sprintf('wu-%s', $product_id);
-			$product_id = preg_replace('/[^a-z0-9_\-]/', '-', $product_id);
-		} else {
-			$product_id = $id;
-		}
+		$product_id = empty($id) ? $this->generate_stripe_product_id((string) $name) : (string) $id;
 
 		if (empty($product_id)) {
 			return new \WP_Error('empty_product_id', __('Empty product ID.', 'ultimate-multisite'));
@@ -4298,14 +4389,7 @@ class Base_Stripe_Gateway extends Base_Gateway {
 
 		// First check to see if a product exists with this ID. If so, return that.
 		try {
-			/**
-			 * Filters the ID of the product to check for. If this exists, the new subscription will
-			 * use this product.
-			 *
-			 * @param string $product_id ID of the Stripe product to check for.
-			 * @param string $name       Product name.
-			 */
-			$existing_product_id = apply_filters('wu_stripe_existing_product_id', $product_id, $name);
+			$existing_product_id = $this->get_existing_stripe_product_id((string) $name, $product_id);
 
 			$product = $this->get_stripe_client()->products->retrieve($existing_product_id);
 

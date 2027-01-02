@@ -573,6 +573,60 @@ class Stripe_Webhook_Process_Test extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Renewal lines as Stripe sends them: description and Stripe product ID.
+	 *
+	 * @return array
+	 */
+	public static function renewal_line_shapes(): array {
+		return [
+			'no description, product ID'      => [null, true, true],
+			'price description, no product'   => ['1 × %s (at $29.00 / month)', false, true],
+			'legacy description, no product'  => ['1 × %s - Monthly', false, true],
+			'no description, unknown product' => [null, false, false],
+		];
+	}
+
+	/**
+	 * A renewal payment must name its product, or receipts show a blank name.
+	 *
+	 * @dataProvider renewal_line_shapes
+	 *
+	 * @param string|null $description     Line description, with %s for the product name.
+	 * @param bool        $send_product_id Whether the line names the Stripe product.
+	 * @param bool        $matched         Whether the membership product should be found.
+	 */
+	public function test_renewal_line_item_names_the_product(?string $description, bool $send_product_id, bool $matched): void {
+		$this->subscriptions_mock->method('retrieve')->willReturn($this->make_stripe_subscription());
+		$this->invoice_payments_mock->method('all')->willThrowException(new \Exception('API unavailable'));
+
+		$plan    = wu_get_membership($this->membership->get_id())->get_plan();
+		$invoice = $this->make_basil_invoice('in_basil_line', 'subscription_cycle');
+		$line    = &$invoice['lines']['data'][0];
+
+		$line['description'] = null === $description ? null : str_replace('%s', $plan->get_name(), $description);
+
+		if ($send_product_id) {
+			$line['pricing']['price_details'] = ['product' => 'wu-' . sanitize_title_with_dashes($plan->get_name())];
+		}
+
+		unset($line);
+
+		$this->dispatch_webhook($this->make_stripe_event('invoice.payment_succeeded', $invoice));
+
+		$payments = wu_get_payments(['membership_id' => $this->membership->get_id()]);
+		$this->assertCount(1, $payments);
+
+		$line_items = array_values($payments[0]->get_line_items());
+		$this->assertCount(1, $line_items);
+		$this->assertSame($matched ? $plan->get_name() : 'Subscription', $line_items[0]->get_title());
+		$this->assertSame($matched ? $plan->get_id() : 0, (int) $line_items[0]->get_product_id());
+		$this->assertEquals(29, $line_items[0]->get_unit_price());
+		$this->assertEquals(29, $line_items[0]->get_total());
+
+		$payments[0]->delete();
+	}
+
+	/**
 	 * The first subscription invoice is recorded by checkout, not the webhook.
 	 */
 	public function test_basil_create_invoice_without_pending_payment_is_ignored(): void {
