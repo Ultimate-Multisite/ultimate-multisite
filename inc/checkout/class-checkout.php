@@ -1981,7 +1981,13 @@ class Checkout {
 			}
 
 			if ($payment->get_gateway() !== $this->gateway_id) {
+				/*
+				 * Retire the previous gateway's references so an obsolete ID
+				 * is neither recorded against, nor matched to, the new gateway.
+				 */
 				$payment->set_gateway($this->gateway_id);
+				$payment->set_gateway_payment_id('');
+				$payment->delete_meta('stripe_payment_intent_id');
 				$needs_save = true;
 			}
 
