@@ -140,6 +140,10 @@ class Integration_Registry {
 		$this->register(new Providers\CyberPanel\CyberPanel_Integration());
 		$this->register(new Providers\Hostinger\Hostinger_Integration());
 		$this->register(new Providers\BigScoots\BigScoots_Integration());
+
+		if (Providers\Ultimate_Multisite_Domains\Ultimate_Multisite_Domains_Integration::is_available()) {
+			$this->register(new Providers\Ultimate_Multisite_Domains\Ultimate_Multisite_Domains_Integration());
+		}
 	}
 
 	/**
@@ -194,6 +198,10 @@ class Integration_Registry {
 		$this->add_capability('cyberpanel', new Providers\CyberPanel\CyberPanel_Domain_Mapping());
 		$this->add_capability('hostinger', new Providers\Hostinger\Hostinger_Domain_Mapping());
 		$this->add_capability('bigscoots', new Providers\BigScoots\BigScoots_Domain_Mapping());
+
+		if (Providers\Ultimate_Multisite_Domains\Ultimate_Multisite_Domains_Integration::is_available()) {
+			$this->add_capability('ultimate-multisite-domains', new Providers\Ultimate_Multisite_Domains\Ultimate_Multisite_Domains_Domain_Selling());
+		}
 	}
 
 	/**
