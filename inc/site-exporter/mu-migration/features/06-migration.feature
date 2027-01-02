@@ -17,13 +17,13 @@ Feature: MU-Migration import all command
         | blog_id   | url                     | 
         | 4         | http://singlesite2.com/ |
 
-        When I run `wp mu-migration import all single-site.zip --blog_id=4`
+        When I run `wp mu-migration import all single-site.zip --blog_id=4 --overwrite`
         And I run `wp site list --fields=blog_id,url`
         Then STDOUT should be a table containing rows:
         | blog_id   | url                    | 
         | 4         | http://singlesite.com/ |
 
-        When I run `wp mu-migration import all single-site.zip --blog_id=4  --new_url=http://singlesite2.com --verbose`
+        When I run `wp mu-migration import all single-site.zip --blog_id=4 --overwrite --new_url=http://singlesite2.com --verbose`
         Then STDOUT should contain:
         """
         Uploads paths have been successfully updated: wp-content/uploads -> wp-content/uploads/sites/4 |AND|
@@ -98,7 +98,7 @@ Feature: MU-Migration import all command
         And I run `wp mu-migration export all sub-site.zip --themes --plugins --uploads --blog_id=2`
         Then the sub-site.zip file should exist
 
-        When I run `wp mu-migration import all sub-site.zip --blog_id=1 --new_url=http://example.com --verbose`
+        When I run `wp mu-migration import all sub-site.zip --blog_id=1 --overwrite --new_url=http://example.com --verbose`
         Then STDOUT should contain:
         """
         Uploads paths have been successfully updated: wp-content/uploads/sites/2 -> wp-content/uploads |AND|

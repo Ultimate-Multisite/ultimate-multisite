@@ -137,6 +137,471 @@ function get_db_prefix($blog_id) {
 }
 
 /**
+ * Table-name suffixes (after the base prefix) that are network-wide.
+ *
+ * These tables never belong to a single site, so they must never be exported
+ * with, imported from, or dropped by a single-site archive. Anything that
+ * starts with `wu_` is the network-wide Ultimate Multisite schema.
+ *
+ * @since n.e.x.t
+ *
+ * @return array<int,string>
+ */
+function get_network_table_suffixes() {
+	return [
+		'users',
+		'usermeta',
+		'blogs',
+		'blogmeta',
+		'blog_versions',
+		'site',
+		'sitemeta',
+		'registration_log',
+		'signups',
+		'sitecategories',
+	];
+}
+
+/**
+ * Checks whether the part of a table name that follows the base prefix is a
+ * network-wide table.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $suffix Table name without the base prefix.
+ * @return bool
+ */
+function is_network_table_suffix($suffix) {
+	return in_array($suffix, get_network_table_suffixes(), true) || 0 === strpos($suffix, 'wu_');
+}
+
+/**
+ * Checks whether a table belongs to the given blog.
+ *
+ * On multisite every subsite table is `base_prefix + <blog_id> + _*`. That
+ * means the network base prefix also begins every subsite table name, so the
+ * main site cannot be matched by prefix alone: its tables are the ones that
+ * start with the base prefix but are neither another site's tables
+ * (`base_prefix + <digits> + _*`) nor network-wide tables.
+ *
+ * On single-site installs every table with the prefix belongs to the site,
+ * except the network-wide ones.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $table        Table name.
+ * @param int    $blog_id      Blog ID the table should belong to.
+ * @param string $base_prefix  Network base prefix.
+ * @param bool   $is_multisite Whether the install is a multisite.
+ * @return bool
+ */
+function table_belongs_to_blog($table, $blog_id, $base_prefix, $is_multisite = true) {
+	$table   = (string) $table;
+	$blog_id = (int) $blog_id;
+
+	if ( '' === $base_prefix || 0 !== strpos($table, $base_prefix) ) {
+		return false;
+	}
+
+	if ( $is_multisite && $blog_id > 1 ) {
+		return 0 === strpos($table, $base_prefix . $blog_id . '_') && strlen($table) > strlen($base_prefix . $blog_id . '_');
+	}
+
+	$suffix = substr($table, strlen($base_prefix));
+
+	if ( '' === $suffix || is_network_table_suffix($suffix) ) {
+		return false;
+	}
+
+	// Another site's table: base prefix, a numeric blog ID, an underscore.
+	if ( $is_multisite && preg_match('/^\d+_/', $suffix) ) {
+		return false;
+	}
+
+	return true;
+}
+
+/**
+ * Splits a list of tables into those that belong to the blog and the rest.
+ *
+ * @since n.e.x.t
+ *
+ * @param array  $tables       Table names.
+ * @param int    $blog_id      Blog ID.
+ * @param string $base_prefix  Network base prefix.
+ * @param bool   $is_multisite Whether the install is a multisite.
+ * @return array{allowed: array<int,string>, rejected: array<int,string>}
+ */
+function partition_tables_for_blog(array $tables, $blog_id, $base_prefix, $is_multisite = true) {
+	$allowed  = [];
+	$rejected = [];
+
+	foreach ( $tables as $table ) {
+		$table = trim((string) $table);
+
+		if ( '' === $table ) {
+			continue;
+		}
+
+		if ( table_belongs_to_blog($table, $blog_id, $base_prefix, $is_multisite) ) {
+			$allowed[ $table ] = $table;
+		} else {
+			$rejected[ $table ] = $table;
+		}
+	}
+
+	return [
+		'allowed'  => array_values($allowed),
+		'rejected' => array_values($rejected),
+	];
+}
+
+/**
+ * Lists the database tables that belong to a blog.
+ *
+ * Unlike `wp db tables`, this includes custom per-site plugin tables, and for
+ * the main site on multisite it leaves out every other site's tables and the
+ * network-wide tables.
+ *
+ * @since n.e.x.t
+ *
+ * @param int $blog_id Blog ID.
+ * @return array<int,string>
+ */
+function get_blog_table_names($blog_id) {
+	global $wpdb;
+
+	$blog_id      = (int) $blog_id;
+	$is_multisite = is_multisite();
+	$prefix       = ( $is_multisite && $blog_id > 1 ) ? $wpdb->base_prefix . $blog_id . '_' : $wpdb->base_prefix;
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Table discovery has no WordPress API.
+	$tables = $wpdb->get_col($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($prefix) . '%'));
+
+	if ( ! is_array($tables) ) {
+		return [];
+	}
+
+	return partition_tables_for_blog($tables, $blog_id, $wpdb->base_prefix, $is_multisite)['allowed'];
+}
+
+/**
+ * Extracts the table names an SQL dump reads or writes.
+ *
+ * Complete statements are buffered before inspection so operands continued on
+ * later lines cannot bypass validation. Names are returned in order of first
+ * appearance. Unsupported executable statements are reported as unparseable.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $filename SQL file path.
+ * @return array<int,string>
+ */
+function extract_sql_table_names($filename) {
+	$handle = is_readable($filename) ? fopen($filename, 'r') : false;
+
+	if ( false === $handle ) {
+		return [];
+	}
+
+	$pattern   = '/^\s*(?:\/\*!\d+\s+)?(DROP\s+TABLES?(?:\s+IF\s+EXISTS)?|CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|INSERT(?:\s+IGNORE)?\s+INTO|REPLACE(?:\s+INTO)?|LOCK\s+TABLES|ALTER\s+TABLE|TRUNCATE(?:\s+TABLE)?|DELETE\s+FROM|UPDATE|RENAME\s+TABLE)\s+/is';
+	$tables    = [];
+	$statement = '';
+
+	while ( false !== ($line = fgets($handle)) ) {
+		$trimmed = trim($line);
+
+		if ( '' === $trimmed || 0 === strpos($trimmed, '--') || 0 === strpos($trimmed, '#') ) {
+			continue;
+		}
+
+		$statement .= $line;
+
+		if ( ! preg_match('/;\s*(?:(?:--|#).*)?$/', $trimmed) ) {
+			continue;
+		}
+
+		if ( preg_match($pattern, $statement, $matches) ) {
+			foreach ( parse_sql_statement_tables(strtoupper(preg_replace('/\s+/', ' ', $matches[1])), substr($statement, strlen($matches[0]))) as $name ) {
+				$tables[ $name ] = true;
+			}
+		} elseif ( ! preg_match('/^\s*(?:\/\*!\d+\s+)?(?:SET\b|START\s+TRANSACTION\b|COMMIT\b|ROLLBACK\b|UNLOCK\s+TABLES\b)/i', $statement) ) {
+			$tables[ UNPARSEABLE_SQL_TABLE ] = true;
+		}
+
+		$statement = '';
+	}
+
+	fclose($handle);
+
+	if ( '' !== trim($statement) ) {
+		$tables[ UNPARSEABLE_SQL_TABLE ] = true;
+	}
+
+	return array_map('strval', array_keys($tables));
+}
+
+/**
+ * Name reported for a statement the extractor cannot fully parse.
+ *
+ * It never starts with a valid table prefix, so validation rejects it.
+ *
+ * @since n.e.x.t
+ */
+const UNPARSEABLE_SQL_TABLE = '(unparseable SQL statement)';
+
+/**
+ * Parses the table operands of one SQL statement line.
+ *
+ * Every operand of DROP/LOCK/RENAME lists is returned, quoted identifiers are
+ * read in full (hyphens, escaped backticks), and anything the parser cannot
+ * account for (a second statement on the line, `INSERT ... SELECT`, trailing
+ * operands) yields UNPARSEABLE_SQL_TABLE so the archive is refused.
+ *
+ * @since n.e.x.t
+ *
+ * @param string $kind Normalised statement keywords, e.g. `DROP TABLE IF EXISTS`.
+ * @param string $rest The line after the statement keywords.
+ * @return array<int,string>
+ */
+function parse_sql_statement_tables($kind, $rest) {
+	$ident = '(?:`((?:[^`]|``)+)`|([A-Za-z0-9_$]+))';
+	$names = [];
+	$read  = static function (&$text) use ($ident, &$names) {
+		if ( ! preg_match('/^\s*' . $ident . '/', $text, $m) ) {
+			return false;
+		}
+
+		$name    = isset($m[2]) && '' !== $m[2] ? $m[2] : str_replace('``', '`', $m[1]);
+		$names[] = $name;
+		$text    = substr($text, strlen($m[0]));
+
+		return true;
+	};
+	$collect_references = static function ($text) use ($ident, &$names) {
+		if ( ! preg_match_all('/\bREFERENCES\s+' . $ident . '/i', $text, $matches, PREG_SET_ORDER) ) {
+			return;
+		}
+
+		foreach ( $matches as $match ) {
+			$names[] = isset($match[2]) && '' !== $match[2] ? $match[2] : str_replace('``', '`', $match[1]);
+		}
+	};
+
+	if ( ! $read($rest) ) {
+		return [ UNPARSEABLE_SQL_TABLE ];
+	}
+
+	$is_list = 0 === strpos($kind, 'DROP') || 0 === strpos($kind, 'LOCK') || 0 === strpos($kind, 'RENAME');
+
+	if ( $is_list ) {
+		while ( true ) {
+			if ( 0 === strpos($kind, 'LOCK') ) {
+				$rest = (string) preg_replace('/^\s+(?:AS\s+' . $ident . '\s+)?(?:READ(?:\s+LOCAL)?|(?:LOW_PRIORITY\s+)?WRITE)\b/i', '', $rest);
+			} elseif ( 0 === strpos($kind, 'RENAME') ) {
+				if ( ! preg_match('/^\s+TO\b/i', $rest, $m) ) {
+					return [ UNPARSEABLE_SQL_TABLE ];
+				}
+
+				$rest = substr($rest, strlen($m[0]));
+
+				if ( ! $read($rest) ) {
+					return [ UNPARSEABLE_SQL_TABLE ];
+				}
+			}
+
+			if ( ! preg_match('/^\s*,/', $rest, $m) ) {
+				break;
+			}
+
+			$rest = substr($rest, strlen($m[0]));
+
+			if ( ! $read($rest) ) {
+				return [ UNPARSEABLE_SQL_TABLE ];
+			}
+		}
+
+		if ( ! preg_match('/^\s*(?:(?:RESTRICT|CASCADE)\s*)?;?\s*(?:(?:--|#).*)?$/i', $rest) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return $names;
+	}
+
+	// Remove quoted values and identifiers before looking for another executable
+	// statement. Semicolons inside values are data, while an unquoted semicolon
+	// followed by anything except a SQL comment is a second statement.
+	$stripped = (string) preg_replace(
+		[
+			"/'(?:[^'\\\\]|\\\\.|'')*'/s",
+			'/"(?:[^"\\\\]|\\\\.|"")*"/s',
+			'/`(?:[^`]|``)*`/',
+		],
+		'',
+		$rest
+	);
+
+	if ( preg_match('/;\s*(?!(?:--|#))\S/', $stripped) ) {
+		$names[] = UNPARSEABLE_SQL_TABLE;
+	}
+
+	if ( 0 === strpos($kind, 'INSERT') || 0 === strpos($kind, 'REPLACE') ) {
+		if ( ! preg_match('/^\s*(?:\([^)]*\)\s*)?(?:VALUES?|SET)\b/i', $rest) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'CREATE TABLE') ) {
+		$collect_references($rest);
+
+		if ( preg_match('/\b(?:AS\s+)?SELECT\b|\b(?:FROM|JOIN)\b/i', $stripped) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'ALTER TABLE') ) {
+		$collect_references($rest);
+
+		if ( preg_match('/^\s+RENAME\s+(?:TO\s+)?/i', $rest, $matches) ) {
+			$rest = substr($rest, strlen($matches[0]));
+
+			if ( ! $read($rest) || ! preg_match('/^\s*;?\s*(?:(?:--|#).*)?$/', $rest) ) {
+				$names[] = UNPARSEABLE_SQL_TABLE;
+			}
+		} elseif ( preg_match('/\b(?:SELECT|FROM|JOIN|USING)\b/i', $stripped) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'UPDATE') ) {
+		if ( ! preg_match('/^(.*?)\bSET\b/is', $rest, $target_clause) || preg_match('/\bJOIN\b|,|\b(?:SELECT|FROM|USING)\b/i', $target_clause[1]) || preg_match('/\b(?:SELECT|FROM|JOIN|USING)\b/i', $stripped) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'DELETE FROM') ) {
+		if ( ! preg_match('/^\s*(?:(?:AS\s+)?[A-Za-z0-9_$]+\s+)?(?:WHERE\b|ORDER\s+BY\b|LIMIT\b|;|--|#)/i', $rest) || preg_match('/\b(?:SELECT|FROM|JOIN|USING)\b/i', $stripped) ) {
+			$names[] = UNPARSEABLE_SQL_TABLE;
+		}
+
+		return array_values(array_unique($names));
+	}
+
+	if ( 0 === strpos($kind, 'TRUNCATE') && ! preg_match('/^\s*;?\s*(?:(?:--|#).*)?$/', $rest) ) {
+		$names[] = UNPARSEABLE_SQL_TABLE;
+	}
+
+	return array_values(array_unique($names));
+}
+
+/**
+ * Validates the tables found in an archive's SQL against the source site.
+ *
+ * Returns a list of human-readable problems; an empty list means the archive
+ * is safe to rewrite onto a target prefix. Checks:
+ *
+ * - every table starts with the source prefix, so the prefix rewrite maps it
+ *   to the target site (anything else would be written to a live table name);
+ * - no network-wide table is present when the source is the main site;
+ * - when the archive declares the tables it was exported with, nothing else
+ *   is present;
+ * - for archives that declare nothing (older exports) of a main site, no
+ *   table of another site (`base_prefix + <digits> + _*`) is present, since
+ *   those would be recreated as `target_prefix + <digits> + _*`.
+ *
+ * @since n.e.x.t
+ *
+ * @param array      $sql_tables     Tables found in the SQL file.
+ * @param string     $old_prefix     Source site table prefix.
+ * @param int        $source_blog_id Source blog ID.
+ * @param array|null $allowed_tables      Tables the archive declares, if any.
+ * @param bool|null  $source_is_multisite Whether the source is multisite. Null preserves conservative legacy handling.
+ * @return array<int,string>
+ */
+function validate_source_tables(array $sql_tables, $old_prefix, $source_blog_id, $allowed_tables = null, $source_is_multisite = null) {
+	$problems            = [];
+	$source_main         = (int) $source_blog_id <= 1;
+	$source_is_multisite = null === $source_is_multisite ? null : (bool) $source_is_multisite;
+	$multisite_main      = $source_main && false !== $source_is_multisite;
+	$allowed_map         = null === $allowed_tables ? null : array_flip(array_map('strval', $allowed_tables));
+	$prefix_len          = strlen((string) $old_prefix);
+	$unexpected          = [];
+	$foreign             = [];
+	$network             = [];
+	$undeclared          = [];
+
+	foreach ( $sql_tables as $table ) {
+		if ( '' === $old_prefix || 0 !== strpos($table, $old_prefix) ) {
+			$unexpected[] = $table;
+			continue;
+		}
+
+		$suffix = substr($table, $prefix_len);
+
+		if ( $multisite_main && is_network_table_suffix($suffix) ) {
+			$network[] = $table;
+			continue;
+		}
+
+		if ( null !== $allowed_map ) {
+			if ( ! isset($allowed_map[ $table ]) ) {
+				$undeclared[] = $table;
+			}
+
+			continue;
+		}
+
+		if ( $multisite_main && preg_match('/^\d+_/', $suffix) ) {
+			$foreign[] = $table;
+		}
+	}
+
+	$messages = [
+		'unexpected' => [
+			$unexpected,
+			/* translators: %s: comma separated list of table names */
+			__('tables outside the source site prefix: %s', 'mu-migration'),
+		],
+		'network'    => [
+			$network,
+			/* translators: %s: comma separated list of table names */
+			__('network-wide tables: %s', 'mu-migration'),
+		],
+		'undeclared' => [
+			$undeclared,
+			/* translators: %s: comma separated list of table names */
+			__('tables the archive does not declare: %s', 'mu-migration'),
+		],
+		'foreign'    => [
+			$foreign,
+			/* translators: %s: comma separated list of table names */
+			__('tables that belong to other sites: %s', 'mu-migration'),
+		],
+	];
+
+	foreach ( $messages as $entry ) {
+		[$list, $format] = $entry;
+
+		if ( ! empty($list) ) {
+			$shown      = array_slice($list, 0, 5);
+			$extra      = count($list) - count($shown);
+			$list_label = implode(', ', $shown) . ( $extra > 0 ? sprintf(' (+%d)', $extra) : '' );
+			$problems[] = sprintf($format, $list_label);
+		}
+	}
+
+	return $problems;
+}
+
+/**
  * Does the same thing that add_user_to_blog does, but without calling switch_to_blog().
  *
  * @param int    $blog_id
@@ -393,13 +858,14 @@ function runcommand($command, $args = [], $assoc_args = [], $global_args = []) {
 	 * Web/AJAX context - implement commands using pure PHP
 	 * This is the polyfill implementation that works without WP-CLI
 	 */
-	$stdout = '';
+	$stdout      = '';
+	$stderr      = '';
+	$return_code = 0;
 
 	if (strpos($full_command, 'db tables') === 0) {
-		// Get list of tables for the current site
-		$sql     = $wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($wpdb->prefix) . '%');
-		$results = $wpdb->get_col($sql); // phpcs:ignore
-		$stdout  = implode(',', $results);
+		// Tables of the current site only. For the main site on multisite this
+		// must not include the tables of every other site in the network.
+		$stdout = implode(',', get_blog_table_names(get_current_blog_id()));
 	} elseif (strpos($full_command, 'db export') === 0) {
 		// Export database using mysqldump-php
 		$table_list = [];
@@ -435,6 +901,12 @@ function runcommand($command, $args = [], $assoc_args = [], $global_args = []) {
 			true, // force_drop_tables
 			$wu_site_exporter_site_id
 		);
+
+		// The importer never throws; it records SQL errors and stops at the first one.
+		if ($import->has_errors()) {
+			$return_code = 1;
+			$stderr      = implode("\n", $import->get_errors());
+		}
 	} elseif (strpos($full_command, 'theme enable') === 0) {
 		/*
 		 * Theme activation polyfill for web/AJAX context.
@@ -459,8 +931,8 @@ function runcommand($command, $args = [], $assoc_args = [], $global_args = []) {
 
 	return (object) [
 		'stdout'      => $stdout,
-		'stderr'      => '',
-		'return_code' => 0,
+		'stderr'      => $stderr,
+		'return_code' => $return_code,
 	];
 }
 
@@ -510,6 +982,18 @@ function launch_self($command, $args = [], $assoc_args = [], $exit_on_error = tr
 		$dbm           = new \WP_Ultimo\Site_Exporter\Database\Manager($wpdb);
 		$replacer      = new \WP_Ultimo\Site_Exporter\Database\Replace($dbm, $max_execution);
 		$tables        = $dbm->get_tables($site->blog_id);
+
+		/*
+		 * Callers pass the tables they imported after the two search/replace
+		 * arguments. Restrict the run to those that also belong to the target
+		 * site, so a crafted or mistaken list can never touch another site's
+		 * tables.
+		 */
+		$requested_tables = array_slice($args, 2);
+
+		if (! empty($requested_tables)) {
+			$tables = array_values(array_intersect($tables, $requested_tables));
+		}
 
 		$replacer->set_dry_run(false);
 
