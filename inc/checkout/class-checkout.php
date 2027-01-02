@@ -1980,7 +1980,32 @@ class Checkout {
 				$needs_save = true;
 			}
 
-			if ($payment->get_gateway() !== $this->gateway_id) {
+			/*
+			 * Only unpaid payments change gateway; a completed payment keeps
+			 * its transaction reference for refunds and reconciliation.
+			 */
+			if ($payment->get_gateway() !== $this->gateway_id && Payment_Status::PENDING === $payment->get_status()) {
+				/*
+				 * Cancel the old gateway's remote object first, so it cannot be
+				 * paid later alongside the new gateway's object.
+				 */
+				$old_gateway = '' !== (string) $payment->get_gateway() ? wu_get_gateway($payment->get_gateway()) : false;
+
+				if ($old_gateway) {
+					$cancelled = $old_gateway->cancel_pending_payment($payment);
+
+					if (is_wp_error($cancelled)) {
+						return $cancelled;
+					}
+
+					if (false === $cancelled) {
+						return new \WP_Error(
+							'pending-payment-cancellation-failed',
+							__('The previous pending payment could not be cancelled. Please try again.', 'ultimate-multisite')
+						);
+					}
+				}
+
 				/*
 				 * Retire the previous gateway's references so an obsolete ID
 				 * is neither recorded against, nor matched to, the new gateway.
@@ -1988,6 +2013,8 @@ class Checkout {
 				$payment->set_gateway($this->gateway_id);
 				$payment->set_gateway_payment_id('');
 				$payment->delete_meta('stripe_payment_intent_id');
+				$payment->delete_meta('stripe_session_id');
+				$payment->delete_meta('stripe_checkout_payment_intent_id');
 				$needs_save = true;
 			}
 
